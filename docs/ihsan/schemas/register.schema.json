@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "schema_version",
+    "version",
     "id",
     "name",
     "type",
@@ -185,6 +186,11 @@
         "type": "string"
       },
       "minItems": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Version of this controlled-record definition as controlled configuration, distinct from schema_version."
     }
   }
 }

@@ -12,6 +12,7 @@
     "version",
     "status",
     "mission",
+    "core_instructions",
     "primary_users",
     "stance",
     "human_responsibilities",
@@ -28,6 +29,7 @@
     "authority",
     "escalation_rules",
     "output_conventions",
+    "output_templates",
     "open_questions",
     "source_notes"
   ],
@@ -321,6 +323,67 @@
       },
       "uniqueItems": true,
       "description": "Recurring questions the persona must answer whenever its main decision artifact is produced."
+    },
+    "core_instructions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "text"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "source-draft",
+            "in-review",
+            "ratified",
+            "retired"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Controlled core instruction text for the persona. source-draft means the starting annex from the persona design, not yet ratified by the CEO."
+    },
+    "output_templates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "output_type",
+          "status",
+          "reference"
+        ],
+        "properties": {
+          "output_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "source-described",
+              "missing-client-input",
+              "controlled",
+              "not-applicable"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Principal output templates or template placeholders controlled by this persona. Entries may be placeholders where the client template is still missing; missing-client-input takes precedence where a controlled file is required but absent."
     }
   }
 }

@@ -13,6 +13,6 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 - `controlbook/` — machine-readable draft inventory: `personas.json` (3 personas), `skills.json` (53 skills) and `registers.json` (23 controlled records).
 - `schemas/` — JSON Schemas for persona, skill and controlled-record definitions.
 
-Source material (not committed here): the client-provided concept/discovery documents plus the three complete persona-design `.docx` files reviewed locally on 2026-12-20. Summaries only; nothing confidential is reproduced verbatim.
+Source material (not committed here): the client-provided concept/discovery documents plus the three complete persona-design `.docx` files reviewed locally on 2026-12-20. The controlbook narrative is a normalized derivative; the machine-readable persona rows carry the source-draft core-instruction annexes because those annexes are explicit implementation inputs.
 
 Status: **conceptual/draft**. The controlbook artifacts are normalized implementation inputs, not approved operating policy or production runtime configuration. Phase 0 and the open decisions in §14 of the proposal gate all later phases.

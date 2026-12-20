@@ -9,6 +9,7 @@
     "schema_version",
     "id",
     "legacy_ref",
+    "version",
     "name",
     "owner_persona",
     "description",
@@ -169,7 +170,8 @@
           "name",
           "type",
           "external",
-          "classification"
+          "classification",
+          "template"
         ],
         "properties": {
           "name": {
@@ -211,6 +213,35 @@
           },
           "notes": {
             "type": "string"
+          },
+          "template": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "reference"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "source-described",
+                  "missing-client-input",
+                  "controlled",
+                  "not-applicable"
+                ]
+              },
+              "reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "description": "Template provenance for this output. A null reference means no controlled template file has been supplied. Use missing-client-input when a controlled file is required but absent, even if the source describes the content; use source-described only when the source structure is enough and no separate controlled file is required."
           }
         }
       },
@@ -443,6 +474,11 @@
         "type": "string"
       },
       "minItems": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Version of this skill definition as controlled configuration, distinct from schema_version."
     }
   }
 }

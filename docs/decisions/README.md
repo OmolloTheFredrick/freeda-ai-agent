@@ -122,6 +122,7 @@ Format follows the spec: question, finding, consequence.
 - `0230-ihsan-scan-reminders.md` — the timed Ihsan scan adds one owner reminder per new flagged mail (fraud due +2 h, needs-the-CEO due next 09:00; `source=ihsan:<id>:fraud|ceo`) behind `FREEDA_IHSAN_SCAN_REMINDERS`; seeded and flag-off paths unchanged.
 - `0231-deskdive-desktop-control.md` — DeskDive is Freeda's desktop-control provider (`docs/DESKDIVE_PLAN.md`, DD0–DD5), superseding 0211 (Open Skydive, never built); grounded in `mcp_stdio`/`m365_session`/`agent.select_tools`/`freeda.modes.json`/`policy`/`approvals`, with the retry hazard and the unverified macOS/Confirm-gate facts flagged.
 - `0232-ihsan-persona-controlbook.md` — the three Ihsan persona designs are normalized into a draft controlbook plus machine-readable persona/skill/register inventories (3 personas, 53 skills, 23 controlled records) and JSON Schemas; personas are behavioural configuration, not new modes, and blank authority inputs remain UNKNOWN, while the source consultation matrix is encoded as controlled draft configuration.
+- `0233-ihsan-controlbook-schema-completeness.md` — rechecking the controlbook against the plan exposed missing controlled-configuration versions, explicit core instructions and output-template provenance; the schemas now represent all three without inventing unavailable client templates.
 
 ## Template
 

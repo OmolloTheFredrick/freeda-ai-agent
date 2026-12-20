@@ -147,6 +147,48 @@ def test_register_write_ownership_matches_owner_personas(registers):
     assert actual == expected
 
 
+def test_persona_core_instructions_and_output_templates_are_controlled(personas):
+    expected_text = {
+        "executive-assistant": "You never sign, pay, commit Ihsan, speak for her",
+        "investment-analyst": "You never agree terms, sign, pay, contact government offices",
+        "chief-of-staff": "You never sign, file, contact authorities",
+    }
+    for row in personas:
+        instructions = row["core_instructions"]
+        assert instructions["status"] == "source-draft"
+        assert expected_text[row["id"]] in instructions["text"]
+        assert row["output_templates"], row["id"]
+        output_types = [template["output_type"] for template in row["output_templates"]]
+        assert len(output_types) == len(set(output_types))
+        for template in row["output_templates"]:
+            assert template["reference"] is None, (row["id"], template["output_type"])
+
+
+def test_definitions_are_versioned_and_output_templates_are_explicit(personas, skills, registers):
+    assert {row["version"] for row in skills} == {"0.2.0"}
+    assert {row["version"] for row in registers} == {"0.2.0"}
+    assert {row["version"] for row in personas} == {"0.2.0"}
+    by_id = {row["id"]: row for row in skills}
+    model_outputs = by_id["ia.financial-model"]["outputs"]
+    assert any(
+        output["type"] == "excel-workbook"
+        and output["template"]["status"] == "missing-client-input"
+        for output in model_outputs
+    )
+    for row in skills:
+        for output in row["outputs"]:
+            template = output["template"]
+            assert template["status"] in {
+                "source-described",
+                "missing-client-input",
+                "controlled",
+                "not-applicable",
+            }
+            assert template["reference"] is None, (row["id"], output["name"])
+            if output["type"] in {"alert", "approval-request", "calendar-update", "record-update", "task-list"}:
+                assert template["status"] == "not-applicable", (row["id"], output["name"])
+
+
 def test_no_skill_exposes_level_3_or_executes_external_effect_without_approval(skills):
     for row in skills:
         assert row["approval"]["highest_tool_level"] in (1, 2)

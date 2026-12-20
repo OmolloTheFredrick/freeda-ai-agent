@@ -42,14 +42,24 @@
         "external": false,
         "classification": "confidential",
         "system_of_record": "deal-files",
-        "notes": "Covers opportunity, sector/location, ask/structure, partners, strategy fit, headline economics, assumptions/sources, first risk rating, community effect, missing information and recommendation."
+        "notes": "Covers opportunity, sector/location, ask/structure, partners, strategy fit, headline economics, assumptions/sources, first risk rating, community effect, missing information and recommendation.",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       },
       {
         "name": "deal register entry",
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-register"
+        "system_of_record": "deal-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [
@@ -109,7 +119,8 @@
     ],
     "source_notes": [
       "IA-1: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -149,7 +160,12 @@
         "type": "draft-document",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -186,7 +202,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-2: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -227,7 +244,12 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -266,7 +288,8 @@
     ],
     "source_notes": [
       "IA-3: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -315,14 +338,24 @@
         "type": "excel-workbook",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "one-page model summary",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -384,7 +417,8 @@
     ],
     "source_notes": [
       "IA-4: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -432,14 +466,24 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "risk rating",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -483,7 +527,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-5: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -523,7 +568,12 @@
         "type": "draft-document",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -566,7 +616,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-6: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -615,20 +666,35 @@
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "due-diligence-trackers"
+        "system_of_record": "due-diligence-trackers",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "findings report with recommendation",
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "document request draft",
         "type": "draft-email",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -686,7 +752,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-7: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -721,13 +788,23 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "question/data request draft",
         "type": "draft-email",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -768,7 +845,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-8: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -815,14 +893,24 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "term risk note",
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -873,7 +961,8 @@
     ],
     "source_notes": [
       "IA-9: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -914,14 +1003,24 @@
         "type": "draft-document",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       },
       {
         "name": "review pack",
         "type": "draft-document",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -998,7 +1097,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-10: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1035,14 +1135,24 @@
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-register"
+        "system_of_record": "deal-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "weekly pipeline report",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-register"
+        "system_of_record": "deal-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1089,7 +1199,8 @@
     ],
     "source_notes": [
       "IA-11: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1129,21 +1240,36 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "100-day plan",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "weekly status report",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1187,7 +1313,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-12: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1226,14 +1353,24 @@
         "type": "record-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "partner-coinvestor-register"
+        "system_of_record": "partner-coinvestor-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "short background note",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "partner-coinvestor-register"
+        "system_of_record": "partner-coinvestor-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1269,7 +1406,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-13: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1303,7 +1441,12 @@
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "deal-files"
+        "system_of_record": "deal-files",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [
@@ -1343,7 +1486,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-14: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1383,14 +1527,24 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "JV/minority monitoring note",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1435,7 +1589,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-15: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1475,14 +1630,24 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "recovery plan and weekly tracker",
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1539,7 +1704,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-16: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1579,21 +1745,36 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "exit options paper",
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "portfolio-watchlist"
+        "system_of_record": "portfolio-watchlist",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "post-investment lessons note",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "sector-playbooks"
+        "system_of_record": "sector-playbooks",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1649,7 +1830,8 @@
     "open_questions": [],
     "source_notes": [
       "IA-17: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1683,7 +1865,12 @@
         "name": "one-page daily briefing",
         "type": "report",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -1732,7 +1919,8 @@
     ],
     "source_notes": [
       "EA-1: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1773,7 +1961,12 @@
         "name": "confirmation list with drafts attached",
         "type": "task-list",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [
@@ -1827,7 +2020,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-2: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1867,13 +2061,23 @@
         "name": "sorted inbox",
         "type": "record-update",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "draft replies",
         "type": "draft-email",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -1935,7 +2139,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-3: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -1976,13 +2181,23 @@
         "type": "calendar-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "calendar-meeting-state"
+        "system_of_record": "calendar-meeting-state",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "meeting reply draft",
         "type": "draft-email",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2031,7 +2246,8 @@
     ],
     "source_notes": [
       "EA-4: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2071,7 +2287,12 @@
         "name": "one-page meeting brief",
         "type": "report",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2118,7 +2339,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-5: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2152,20 +2374,35 @@
         "name": "meeting notes and action list",
         "type": "report",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "follow-up drafts",
         "type": "draft-email",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "commitments update",
         "type": "record-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "commitments-log"
+        "system_of_record": "commitments-log",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2204,7 +2441,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-6: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2238,13 +2476,23 @@
         "type": "record-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "commitments-log"
+        "system_of_record": "commitments-log",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "chaser drafts",
         "type": "draft-email",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2284,7 +2532,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-7: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2316,7 +2565,12 @@
         "name": "weekly look-ahead section",
         "type": "report",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2361,7 +2615,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-8: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2401,13 +2656,23 @@
         "name": "Word document in Ihsan template",
         "type": "draft-document",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       },
       {
         "name": "PDF for signature when needed",
         "type": "draft-document",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source describes the output contents, but the controlled Ihsan template file is still missing."
+        }
       }
     ],
     "deterministic_checks": [
@@ -2450,7 +2715,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-9: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2489,7 +2755,12 @@
         "name": "translated document or summary",
         "type": "translation",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2525,7 +2796,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-10: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2566,13 +2838,23 @@
         "name": "trip pack",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "booking approval request",
         "type": "approval-request",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2621,7 +2903,8 @@
     ],
     "source_notes": [
       "EA-11: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2662,13 +2945,23 @@
         "type": "calendar-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "calendar-meeting-state"
+        "system_of_record": "calendar-meeting-state",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "invitation/paper-send drafts",
         "type": "draft-email",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2712,7 +3005,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-12: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2745,7 +3039,12 @@
         "type": "record-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "contact-directory"
+        "system_of_record": "contact-directory",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2781,7 +3080,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-13: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2820,7 +3120,12 @@
         "name": "short answer with source links",
         "type": "report",
         "external": false,
-        "classification": "inherits-input"
+        "classification": "inherits-input",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2856,7 +3161,8 @@
     "open_questions": [],
     "source_notes": [
       "EA-14: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -2897,7 +3203,12 @@
         "name": "complete board pack seven days before meeting",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -2966,7 +3277,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-1: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3006,20 +3318,35 @@
         "name": "draft minutes",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "draft resolutions",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "decision log update",
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "decision-log"
+        "system_of_record": "decision-log",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3070,7 +3397,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-2: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3111,13 +3439,23 @@
         "name": "governance framework drafts",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "change summary",
         "type": "report",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3160,7 +3498,8 @@
     ],
     "source_notes": [
       "CoS-3: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3195,13 +3534,23 @@
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "restructure-tracker"
+        "system_of_record": "restructure-tracker",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "weekly restructure note",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3244,7 +3593,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-4: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3285,13 +3635,23 @@
         "type": "draft-document",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "contract-register"
+        "system_of_record": "contract-register",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "drafting cover note",
         "type": "report",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3331,7 +3691,8 @@
     ],
     "source_notes": [
       "CoS-5: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3372,7 +3733,12 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "contract-register"
+        "system_of_record": "contract-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -3429,7 +3795,8 @@
     ],
     "source_notes": [
       "CoS-6: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3468,7 +3835,12 @@
         "name": "advisor brief ready to send",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3516,7 +3888,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-7: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3557,13 +3930,23 @@
         "type": "record-update",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "advisor-consultant-register"
+        "system_of_record": "advisor-consultant-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "quarterly advisor cost report",
         "type": "report",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3618,7 +4001,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-8: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3658,14 +4042,24 @@
         "name": "compliance alerts",
         "type": "alert",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "monthly compliance status report",
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "compliance-calendar"
+        "system_of_record": "compliance-calendar",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -3713,7 +4107,8 @@
     ],
     "source_notes": [
       "CoS-9: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3746,7 +4141,12 @@
         "name": "current group registers",
         "type": "record-update",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3788,7 +4188,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-10: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3824,14 +4225,24 @@
         "type": "draft-document",
         "external": false,
         "classification": "internal",
-        "system_of_record": "policy-sop-register"
+        "system_of_record": "policy-sop-register",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "policy register update",
         "type": "record-update",
         "external": false,
         "classification": "internal",
-        "system_of_record": "policy-sop-register"
+        "system_of_record": "policy-sop-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3882,7 +4293,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-11: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -3920,7 +4332,12 @@
         "name": "fundraising partner report draft",
         "type": "draft-document",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -3970,7 +4387,8 @@
     ],
     "source_notes": [
       "CoS-12: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4010,7 +4428,12 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "entity-register"
+        "system_of_record": "entity-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4073,7 +4496,8 @@
     ],
     "source_notes": [
       "CoS-13: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4106,14 +4530,24 @@
         "type": "draft-document",
         "external": false,
         "classification": "internal",
-        "system_of_record": "policy-sop-register"
+        "system_of_record": "policy-sop-register",
+        "template": {
+          "status": "missing-client-input",
+          "reference": null,
+          "notes": "The source requires a controlled or lawyer-reviewed template, but that template file has not yet been supplied."
+        }
       },
       {
         "name": "SOP register update",
         "type": "record-update",
         "external": false,
         "classification": "internal",
-        "system_of_record": "policy-sop-register"
+        "system_of_record": "policy-sop-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4152,7 +4586,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-14: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4191,7 +4626,12 @@
         "name": "group finance reports",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4238,7 +4678,8 @@
     ],
     "source_notes": [
       "CoS-15: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4277,13 +4718,23 @@
         "name": "draft company and group budgets",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "revised forecast",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4337,7 +4788,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-16: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4377,13 +4829,23 @@
         "name": "monthly one-page business reports and group summary",
         "type": "report",
         "external": false,
-        "classification": "confidential"
+        "classification": "confidential",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       },
       {
         "name": "business manager reminder drafts",
         "type": "draft-email",
         "external": false,
-        "classification": "internal"
+        "classification": "internal",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4437,7 +4899,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-17: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4476,7 +4939,12 @@
         "type": "report",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "operational-gap-register"
+        "system_of_record": "operational-gap-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4524,7 +4992,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-18: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4563,13 +5032,23 @@
         "name": "audit file",
         "type": "record-update",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "audit query tracker",
         "type": "record-update",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4606,7 +5085,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-19: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4644,7 +5124,12 @@
         "name": "tax review brief and workpapers",
         "type": "report",
         "external": false,
-        "classification": "restricted"
+        "classification": "restricted",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4689,7 +5174,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-20: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4728,14 +5214,24 @@
         "type": "record-update",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "related-party-register"
+        "system_of_record": "related-party-register",
+        "template": {
+          "status": "not-applicable",
+          "reference": null,
+          "notes": "This output is a controlled record/event/action rather than a document template."
+        }
       },
       {
         "name": "grant paper",
         "type": "draft-document",
         "external": false,
         "classification": "restricted",
-        "system_of_record": "grant-register"
+        "system_of_record": "grant-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [
@@ -4786,7 +5282,8 @@
     "open_questions": [],
     "source_notes": [
       "CoS-21: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   },
   {
     "schema_version": 1,
@@ -4820,7 +5317,12 @@
         "type": "report",
         "external": false,
         "classification": "confidential",
-        "system_of_record": "operational-gap-register"
+        "system_of_record": "operational-gap-register",
+        "template": {
+          "status": "source-described",
+          "reference": null,
+          "notes": "The output structure is described in the source skill; no separate controlled template file is referenced yet."
+        }
       }
     ],
     "deterministic_checks": [],
@@ -4858,6 +5360,7 @@
     "open_questions": [],
     "source_notes": [
       "CoS-22: Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
-    ]
+    ],
+    "version": "0.2.0"
   }
 ]

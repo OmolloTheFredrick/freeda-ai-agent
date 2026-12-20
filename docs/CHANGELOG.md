@@ -1,3 +1,14 @@
+## 2026-12-20 — docs: complete Ihsan controlbook schema metadata
+
+- Why: rechecking the first controlbook artifacts against the original plan showed that the schemas validated the inventory but did not yet represent controlled-configuration versions, explicit core instructions or output-template provenance.
+- What changed: persona rows now carry the source-draft core instruction annexes and principal output-template placeholders; every skill and register definition has a controlled-configuration `version`; every skill output states whether its template is source-described, missing client input, controlled or not applicable. No missing template reference is invented. Added decision 0233 and regression tests.
+- Flags: none (documentation and validation fixtures only).
+- Verification (2026-12-20): `tests/test_ihsan_controlbook.py` **19 passed**;
+  full suite **1,796 passed / 6 pre-existing failed**; evals `eval_memory`
+  **41/41** and `eval_recall` **11/11** from the same task run.
+- Rollback: revert this commit.
+- References: decisions 0232 and 0233.
+
 ## 2026-12-20 — docs: Ihsan persona controlbook and machine-readable inventory
 
 - Why: the three complete Ihsan persona designs needed one normalized control model before implementation, without turning personas into permission boundaries or inventing missing client controls.

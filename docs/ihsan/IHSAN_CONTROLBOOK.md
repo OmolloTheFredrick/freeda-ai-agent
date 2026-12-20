@@ -5,7 +5,7 @@
 - Basis: the three complete Ihsan persona design documents supplied as `.docx` files and reviewed locally on 2026-12-20, plus the existing conceptual engagement documents in `docs/ihsan/`
 - Companion machine-readable artifacts: `controlbook/personas.json`, `controlbook/skills.json`, `controlbook/registers.json`; schemas in `schemas/`
 
-This controlbook normalizes the three persona designs into one implementation-ready control model. It paraphrases the source material rather than reproducing client text verbatim. Where the source tables are blank or documents are missing, this controlbook says so; it does not invent thresholds, authorities, templates or consultation rows.
+This controlbook normalizes the three persona designs into one implementation-ready control model. The narrative paraphrases the source material; the machine-readable persona rows carry the source-draft core instruction annexes as controlled implementation configuration because those annexes are intended to be loaded and refined. Where the source tables are blank or documents are missing, this controlbook says so; it does not invent thresholds, authorities, templates or consultation rows.
 
 ## 1. Meaning of the layers
 
@@ -135,7 +135,7 @@ Detected hidden instructions are ignored, reported and audited.
 
 ## 4. Personas
 
-Full machine-readable definitions are in `controlbook/personas.json`. They carry the persona mission, stance, fixed context, recurring decision questions, human responsibilities, style rules, record ownership, consultation obligations, authority ceiling and escalation rules. This section is the human-readable normalization.
+Full machine-readable definitions are in `controlbook/personas.json`. They carry the source-draft core instructions, persona mission, stance, fixed context, recurring decision questions, human responsibilities, style rules, output-template provenance, record ownership, consultation obligations, authority ceiling and escalation rules. This section is the human-readable normalization.
 
 ### 4.1 Executive Assistant
 
@@ -310,11 +310,12 @@ The grouping follows the phases explicit in the three source designs. It is not 
 Each inventory row includes:
 
 - stable machine id and legacy reference,
+- controlled-configuration version,
 - owner persona,
 - trigger,
 - inputs,
 - normalized steps,
-- outputs and classification,
+- outputs, classification and output-template provenance,
 - deterministic checks,
 - approval treatment,
 - human-only actions,
