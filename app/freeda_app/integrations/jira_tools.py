@@ -18,6 +18,7 @@ select_tools():
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -140,7 +141,7 @@ class JiraGetTool(BaseTool):
             return ToolResult.text("jira_get: `key` is required.", is_error=True)
         try:
             url = f"{_site_url()}/rest/api/3/issue/{key}?fields=summary,description,status,priority,assignee,comment,issuetype"
-            r = requests.get(url, headers=_auth_headers(), timeout=15)
+            r = await asyncio.to_thread(requests.get, url, headers=_auth_headers(), timeout=15)
             if r.status_code == 401:
                 return ToolResult.text("jira_get: 401 Unauthorized — check JIRA_EMAIL/JIRA_TOKEN.", is_error=True)
             if r.status_code == 404:
@@ -242,7 +243,7 @@ class JiraCreateTool(BaseTool):
         }
         try:
             url = f"{_site_url()}/rest/api/3/issue"
-            r = requests.post(url, headers=_auth_headers(), data=json.dumps(payload), timeout=20)
+            r = await asyncio.to_thread(requests.post, url, headers=_auth_headers(), data=json.dumps(payload), timeout=20)
             if r.status_code == 401:
                 return ToolResult.text("jira_create: 401 Unauthorized.", is_error=True)
             if r.status_code == 400:
