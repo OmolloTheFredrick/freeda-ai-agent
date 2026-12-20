@@ -567,13 +567,11 @@ def main() -> None:
     webview.start(IDENTITY.on_gui_ready, debug=False)
 
 
-if __name__ == "__main__":
-    workspace.load_env()
-    main()
-
 # Re-exported lazily (PEP 562): keeps the leaf importable on its own.
 _LEAF_NAMES = {'MODE_STORE': 'freeda_app.surfaces.workspace_improved_page', 'MODE_STORE_MAX': 'freeda_app.surfaces.workspace_improved_page', 'VALID_MODES': 'freeda_app.surfaces.workspace_improved_page', '_APPROVAL_CSS': 'freeda_app.surfaces.workspace_improved_page', '_BRIDGE_JS': 'freeda_app.surfaces.workspace_improved_page', '_LUCIDE': 'freeda_app.surfaces.workspace_improved_page', '_ORB_CSS': 'freeda_app.surfaces.workspace_improved_page', '_ORB_JS': 'freeda_app.surfaces.workspace_improved_page', '_SVG_RE': 'freeda_app.surfaces.workspace_improved_page', '_TRANSPARENCY_CSS': 'freeda_app.surfaces.workspace_improved_page', '_approval_dialog_markup': 'freeda_app.surfaces.workspace_improved_page', '_data_uri': 'freeda_app.surfaces.workspace_improved_page', '_embed_ide': 'freeda_app.surfaces.workspace_improved_page', '_freeda_avatars': 'freeda_app.surfaces.workspace_improved_page', '_lucide_icons': 'freeda_app.surfaces.workspace_improved_page', '_modes_path': 'freeda_app.surfaces.workspace_improved_page', '_norm_svg': 'freeda_app.surfaces.workspace_improved_page', '_replace_hologram': 'freeda_app.surfaces.workspace_improved_page', '_session_info_icons': 'freeda_app.surfaces.workspace_improved_page', '_session_key': 'freeda_app.surfaces.workspace_improved_page', '_session_log_hook': 'freeda_app.surfaces.workspace_improved_page', 'build_page': 'freeda_app.surfaces.workspace_improved_page', 'read_session_modes': 'freeda_app.surfaces.workspace_improved_page', 'remember_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'stored_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'write_session_modes': 'freeda_app.surfaces.workspace_improved_page'}
 
+
+_LEAF_NAMES['SOURCE'] = 'freeda_app.surfaces.workspace_improved_page'
 
 def __getattr__(name):
     leaf = _LEAF_NAMES.get(name)
@@ -601,3 +599,8 @@ def _facade():
             return g["__getattr__"](name)
 
     return _Shim()
+
+
+if __name__ == "__main__":
+    workspace.load_env()
+    main()
