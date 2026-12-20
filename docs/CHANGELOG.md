@@ -1,3 +1,12 @@
+## 2026-12-20 — docs: turn-lifecycle race-condition audit
+
+- Why: the owner asked for a check of every race condition in the shared turn lifecycle (mobile, desktop, journal) with suggested fixes, documented.
+- What changed: added `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md` — eleven races with per-line evidence (dropped idempotency keys and a duplicate-send window, pid-reuse in stale detection, missing cross-surface single-turn enforcement, one-shot stop markers, post-finish stream appends, duplicate reconciler finishes, write ordering, non-idempotent replay, prompt-text reconciliation, poll regression flicker) plus a sequenced fix order. Added decision 0239, indexed the file in both document maps and `IMPLEMENTATION_PLAN.md`. No code changed.
+- Flags: none (documentation only).
+- Verification (2026-12-20): documentation-only change; cited lines re-grepped against `b319035`. No runtime tests required because no Python, JavaScript or workflow code changed.
+- Rollback: revert this commit.
+- References: decision 0239.
+
 ## 2026-12-20 — fix(workspace): restore career leaf runtime imports
 
 - Why: the PR Python static check failed after the career surface extraction because `wsapi_career.py` used `json` and `Optional` without importing them. Existing tests missed the cached-form and JSON-string override branches.

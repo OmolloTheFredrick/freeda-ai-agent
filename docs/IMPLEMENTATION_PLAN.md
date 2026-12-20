@@ -1884,3 +1884,23 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: DD0 probe (DeskDive install, `tools/list`, Confirm-gate shape, macOS/arm64 permissions);
   owner answers to plan §11 Q1–Q5.
 - How to verify: read `docs/DESKDIVE_PLAN.md`.
+
+### Turn-lifecycle race audit   [status: planned]
+- Flag: none (documentation only) · Branch: `feat/turn-lifecycle-plan` · Commits: none yet
+- What shipped: audit only — `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md` catalogues eleven
+  races in the shared live-turn lifecycle with per-line evidence at `b319035` (2026-12-20):
+  dropped `idempotencyKey` plus a check-then-acquire duplicate-send window (R1), pid-reuse
+  defeating stale detection (R2), no cross-surface single-active-turn enforcement per
+  conversation (R3), one-shot consumed stop markers (R4), stream records that can land
+  after the finish record (R5), duplicate reconciler finishes (R6), snapshot-before-journal
+  write ordering (R7), non-idempotent `since` replay for tool blocks (R8), prompt-text
+  reconciliation matching on the phone (R9), poll-versus-socket regression flicker (R10),
+  and smaller structural notes (R11). No code changed.
+- Verification (2026-12-20): read-only audit; no tests run because nothing was built.
+- Flag-off behaviour: unchanged (no code).
+- Decisions: 0239.
+- Deviations from the plan: none (audit is the plan's first step).
+- Open items: the fixes themselves, in the documented order R1 → R3 → R2 → R4 → R5/R6 →
+  R8/R9/R10 → R7/R11, each with a regression test proving the flag-off path unchanged.
+- How to verify: read `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md`; each cited line was
+  re-grepped against `b319035` on 2026-12-20.
