@@ -5,6 +5,8 @@ so the real ``~/.freeda`` is never read or written.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from freeda_core import career
@@ -270,6 +272,18 @@ def test_role_detail_carries_the_drafts(freeda_home, monkeypatch):
     assert out["drafts"]["cover.md"].startswith("Dear Acme")
 
 
+def test_role_detail_reads_the_cached_form_json(freeda_home, monkeypatch):
+    from freeda_core.career import tailor
+
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    jid = _job("https://jobs.example.com/form", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    form = {"job_id": jid, "fields": [{"id": "first_name", "label": "First Name"}]}
+    (tailor.application_dir(jid) / "form.json").write_text(json.dumps(form), encoding="utf-8")
+    out = workspace.WorkspaceApi().career_role_detail(jid)
+    assert out["form"] == form
+
+
 def test_save_drafts_edits_job_local_and_keeps_tailored(freeda_home, monkeypatch):
     monkeypatch.setenv("FREEDA_CAREER", "1")
     jid = _job("https://jobs.example.com/sv", title="Senior Web Engineer", score=75)
@@ -308,6 +322,21 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     workspace.WorkspaceApi._APPLY_THREADS[jid].join(timeout=2)
     assert started and started[0]["job"] == jid
     assert started[0]["overrides"] == {"phone": "+254711111111"}
+
+
+def test_apply_start_accepts_a_json_override_string(freeda_home, monkeypatch):
+    monkeypatch.setenv("FREEDA_CAREER", "1")
+    monkeypatch.setenv("FREEDA_CAREER_APPLY", "1")
+    jid = _job("https://jobs.example.com/apjson", title="Senior Web Engineer", score=75)
+    _tailored(jid)
+    started: list[dict] = []
+    monkeypatch.setattr("freeda_app.integrations.career_browser.start",
+                        lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
+    api = workspace.WorkspaceApi()
+    out = api.career_apply_start(jid, overrides='{"phone": "+254711111111"}')
+    assert out["ok"] is True and out["status"] == "started"
+    workspace.WorkspaceApi._APPLY_THREADS[jid].join(timeout=2)
+    assert started and started[0]["overrides"] == {"phone": "+254711111111"}
 
 
 def test_preview_form_returns_the_detail(freeda_home, monkeypatch):

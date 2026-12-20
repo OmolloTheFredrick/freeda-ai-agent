@@ -1,3 +1,12 @@
+## 2026-12-20 — fix(workspace): restore career leaf runtime imports
+
+- Why: the PR Python static check failed after the career surface extraction because `wsapi_career.py` used `json` and `Optional` without importing them. Existing tests missed the cached-form and JSON-string override branches.
+- What changed: restored the missing imports and added regression coverage for reading cached `form.json` in the role detail and parsing a JSON override string in `career_apply_start`. Decision 0238 records the extraction-validation lesson.
+- Flags: none added or changed. `FREEDA_CAREER` and `FREEDA_CAREER_APPLY` keep their existing gates; flag-off behaviour is unchanged.
+- Verification (2026-12-20): `tests/test_career_home.py` **25 passed**; `.venv/bin/python -m ruff check .` passed exactly as CI runs it; full suite **1,842 passed** (immediately preceding branch state **1,840 passed**); evals `eval_memory` **41/41** and `eval_recall` **11/11**; `scripts/check_file_length.py` clean (**536 files**).
+- Rollback: revert this commit. An already-running workspace process needs an owner restart to pick up either the fix or the rollback.
+- References: decision 0238.
+
 ## 2026-12-20 — ihsan: control-plane schemas, workbook/access prototypes and acceptance harness
 
 - Why: the first offline persona prototype proved the operating shape but still used structured workbook data rather than a real `.xlsx`, had no machine-readable authority matrix or audit-event schema, did not model SharePoint permission enforcement, and had no repeatable acceptance/second-model harness.

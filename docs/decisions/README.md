@@ -127,6 +127,7 @@ Format follows the spec: question, finding, consequence.
 - `0235-repo-structure-merge-regression-sweep.md` — the post-merge failures separated one real launcher-icon/package-metadata regression from stale exact-string tests; the newer repo-structure behaviour is preserved, `freeda-core` packages the Ihsan modules and declares `jsonschema`, and the four focused regression files pass 99 tests.
 - `0236-ihsan-persona-delivery-phase-docs.md` — the consolidated three-persona architecture and phase 0-9 production contract live in `IHSAN_PERSONA_DELIVERY_PLAN.md` plus `persona-phases/`; they are planning documents, while the offline prototype and production status remain recorded separately.
 - `0237-ihsan-controlplane-upgrade-prototypes.md` — the offline persona control plane now has authority/audit schemas, exact-approver enforcement, a real local formula-live `.xlsx` builder/validator, offline SharePoint permission enforcement, a vendor-independent model interface and a repeatable 15-check acceptance harness; live Graph/Excel/transcription/ERP/second-model gaps remain explicit.
+- `0238-workspace-career-leaf-imports.md` — the extracted workspace career leaf restored its runtime `json`/`Optional` imports after CI F821 failures; regression coverage now exercises cached form JSON and JSON-string apply overrides, and exact `ruff check .` is required for extraction work.
 
 ## Template
 

@@ -6,10 +6,11 @@ these methods through ``_leaf_career``.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 import traceback
-from typing import Any
+from typing import Any, Optional
 
 
 def _facade():

@@ -1632,6 +1632,10 @@ un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md`
   `tests/test_career_form.py` **5**, `test_career_apply.py` +2,
   `test_career_home.py` +1; full suite **1,449 passed, 5 failed**. Live headless
   snapshot: 42 fields, 6 fills, 12 blank, 24 skipped.
+- Fix (2026-12-20, 0238): the extracted `wsapi_career` leaf restored missing
+  runtime imports found by CI static checks; regression tests now cover cached
+  `form.json` and JSON-string apply overrides. `tests/test_career_home.py`
+  **25 passed**; full suite **1,842 passed**.
 - Open items: a "Tailor this role" button for a not-yet-tailored role (run
   `career_tailor draft` from the modal) is not built; multi-page forms; optional
   auto-preview on modal open; model-drafted suggestions for blank free-text.
