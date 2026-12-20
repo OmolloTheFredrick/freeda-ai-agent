@@ -295,3 +295,43 @@ Ordered by risk, each its own branch + owner approval:
   `_describe = staticmethod(_describe)` in the class body).
   pytest 6 failed / 1645 passed throughout — baseline set only; eval_memory
   41/41 after the archive split.
+
+- **2026-12-20 (giant-splitting, phase 3 — the program completes):** the last six
+  pins graduated in one push, and the ratchet file now reads **zero grandfathered
+  pins, nothing over budget** across 484 files. `live_turn` 1,496 -> 688
+  (journal/fold reading to `live_turn_journal`, inquiry/claim to
+  `live_turn_inquiry`), `code_task_tools` 982 -> 619 (shared state classes to
+  `code_task_state`, finalization/worktree to `code_task_finalize`), `mini_orb`
+  947 -> 390 (window plumbing and the interaction state machine to
+  `mini_orb_windows` — the write-through-facade pattern: every state mutation in
+  the leaf assigns `_facade().NAME` so test monkeypatching sees it), `freeda.py`
+  2,009 -> 665 (widget data, loops, layout maths, mini-apps and entry points to
+  five `freeda_*` leaves), `local_qwen_client` 3,548 -> 688 (the 87-method
+  client class split into thirteen `lqc_*` leaves with one-line delegates in the
+  facade class), and `workspace.py` 6,172 -> 681 (homefeed/calendar rendering,
+  page assembly and the project service out; `WorkspaceApi`'s 153 methods split
+  into six `wsapi_*` leaves by contiguous method region). New lessons, codified:
+  (7) by-path loading breaks `sys.modules[__name__]` — surfaces load without
+  registering, so `_facade()` falls back to a globals-backed shim;
+  (8) canonical mutable state lives in the facade when tests patch it there —
+  leaf reads *and writes* go through the facade or the bindings diverge
+  silently (the suite deadlocked on the owner's real file lock before this was
+  understood); (9) same-leaf internal calls to patched names must also route
+  through the facade (`test_brain_order`); (10) blanket regex rewriting
+  corrupts local variables that share a patched name — scan for shadowing
+  first; (11) giant-class extraction: methods become plain functions taking
+  `self` first, the facade class keeps compacted one-line delegates, and each
+  leaf family needs its own resolver helper — one shared `_leaf()` name
+  misroutes everything; (12) `_facade().CONST` in a def signature evaluates at
+  import time — circular-import death; (13) `@classmethod`/`@staticmethod`/
+  `@property` must survive as delegates with the same decorator;
+  (14) the regex rewrite pass hits user-facing strings, docstring prose and
+  f-string prompt text — an AST/tokenize scan-and-repair pass over string
+  literals is part of every extraction now; (15) a nested extraction must not
+  append a second `_facade()` shadowing the first — one such shadow broke every
+  home page render (46 suite failures) and was caught only by the full suite.
+  Verification: pytest 6 failed / 1645 passed — the identical pre-existing
+  baseline set; ruff clean; brain-rotation, media-history and inplace-restart
+  harnesses green; `check_file_length.py` reports 484 files, 0 pins. Commit
+  `be1a586` on `feat/repo-structure`. **R4's file-length goal is met: every
+  Python file in the repository is under 700 lines.**
