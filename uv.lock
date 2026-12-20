@@ -1050,6 +1050,7 @@ version = "0.1.0"
 source = { editable = "core" }
 dependencies = [
     { name = "github-copilot-sdk" },
+    { name = "jsonschema" },
     { name = "openclaw-py" },
     { name = "psutil" },
 ]
@@ -1057,6 +1058,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "github-copilot-sdk", specifier = ">=1.0.34" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "openclaw-py", specifier = ">=0.3.0" },
     { name = "psutil", specifier = ">=7.2.2" },
 ]

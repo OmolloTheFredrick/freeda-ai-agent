@@ -115,8 +115,8 @@ def test_the_new_project_button_is_rendered_under_the_projects(improved):
 def test_a_project_session_transcript_is_rendered(improved):
     js = improved._BRIDGE_JS
     assert "bridgeCall('open_project_session'" in js
-    assert "function renderItems(items)" in js
-    assert "else if (kind === 'tool') logLine(" in js
+    assert "function renderItems(items, target)" in js
+    assert "else if (kind === 'tool') toolCard(item, false);" in js
 
 
 # ---------------------------------------------------------------------------
@@ -205,22 +205,22 @@ def test_a_missing_or_broken_store_reads_as_empty(improved, monkeypatch, tmp_pat
 # ---------------------------------------------------------------------------
 def test_an_approval_card_sends_its_option_and_fields(improved):
     js = improved._BRIDGE_JS
-    assert "data-approval-field" in js
-    assert "data-approval-option" in js
+    assert "approvalFields = Array.isArray(p.fields)" in js
+    assert "wrap.dataset.key = key;" in js
+    assert "function collectApprovalAnswers()" in js
     # One resolver, with the option and the collected answers.
-    assert "bridgeCall('resolve_approval', id, !!approved, option || '', payload)" in js
-    assert "const payload = Object.keys(answers).length ? answers : null;" in js
+    assert "bridgeCall('resolve_approval', id, !!approved, option || '', Object.keys(answers).length ? answers : null);" in js
     # The card shows what the broker sent, never just a bare summary.
-    assert "esc(p.title || 'Approval needed')" in js
-    assert "esc(p.approve_label || 'Approve')" in js
+    assert "p.title || 'Freeda needs your approval'" in js
+    assert "p.approve_label || 'Approve'" in js
 
 
 def test_a_mode_change_card_is_the_live_workspace_one(improved):
     # The gate itself lives in WorkspaceApi and arrives as an approval request,
     # so the preview shows it through the same card.
     js = improved._BRIDGE_JS
-    assert "else if (kind === 'approval_request') { approvalCard(p); }" in js
-    assert "else if (kind === 'mode') { if (p.mode) setModeUI(p.mode); }" in js
+    assert "else if (kind === 'approval_request') { addEventBlock('approval requested', p, false); approvalCard(p); }" in js
+    assert "else if (kind === 'mode') { if (cur) addEventBlock('mode changed', p, false); if (p.mode) setModeUI(p.mode); }" in js
 
 
 # ---------------------------------------------------------------------------

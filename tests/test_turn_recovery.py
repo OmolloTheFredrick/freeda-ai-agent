@@ -184,7 +184,9 @@ def test_continue_starts_the_turn_once_in_the_failed_turns_mode(tmp_path, monkey
     assert len(api.asked) == 1
     text, mode = api.asked[0]
     assert mode == "code"
-    assert "Continue from where you stopped" in text or "carry on" in text.lower()
+    assert "Continue the interrupted turn" in text
+    assert "inspect what actually completed" in text
+    assert "Original user request" in text
 
     again = api.turn_recovery_action(turn_id, "continue")
     assert again["ok"] is False

@@ -515,7 +515,9 @@ def test_codex_adapter_result_and_usage_recording(monkeypatch, freeda_home,
     assert recorded and recorded[0]["source"] == "codex"
     assert recorded[0]["usage"]["completion_tokens"] == 5
     # Events the backend emitted through ``emit`` carry the provenance slots.
-    assert [k for k, _ in seen] == ["text", "tool_start"]
+    assert [k for k, _ in seen] == ["prompt_details", "text", "tool_start"]
+    assert seen[0][1]["system_label"]
+    assert seen[0][1]["system_prompt"]
     assert all(p["agent"] == "codex" and p["child_session"] == "cs-c" for _, p in seen)
     # The whole request is handed to the atomic submit call, not split.
     args, kwargs = fake.calls[0]

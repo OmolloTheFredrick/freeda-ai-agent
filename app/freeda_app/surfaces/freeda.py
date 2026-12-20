@@ -113,7 +113,7 @@ from freeda_app.surfaces.freeda_widget_data import (
 FREEDA_IDENTITY = macos_app.Identity(
     name="Freeda",
     bundle_id="ai.freeda.mini",
-    icons=("mini-icon.png", "freeda-avatar.png"),
+    icons=("mini-icon.png", "freeda-avatar.jpg"),
     script=__file__,
 )
 
