@@ -538,16 +538,6 @@ def _cli() -> None:
         _control("--pid" if arg == "--pid" else "--restart")
 
 
-if __name__ == "__main__":
-    _cli()
-    try:
-        asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
-    finally:
-        from freeda_app.bridges.mobile_bridge_loops import _clear_pidfile
-        _clear_pidfile()
-
 # Re-exported lazily (PEP 562): the leaves reach module state and each other
 # through this facade, so top-level imports here would circularly break a
 # direct leaf import.
@@ -576,3 +566,14 @@ def _facade():
             return g["__getattr__"](name)
 
     return _Shim()
+
+
+if __name__ == "__main__":
+    _cli()
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
+    finally:
+        from freeda_app.bridges.mobile_bridge_loops import _clear_pidfile
+        _clear_pidfile()
