@@ -1,3 +1,12 @@
+## 2026-12-21 — Plan Ihsan project packs and optional persona model drafts
+
+- Why: the owner asked for an implementation plan covering project-specific folders, documents and background, and asked how persona runs could use a live model.
+- What changed: extended `docs/ihsan/IHSAN_PERSONA_DEMO_IMPLEMENTATION.md` with proposed D5 project packs under the disposable demo home, D6 bounded/tainted source loading and provenance, and D7 separate default-off model-written drafts. The plan preserves synthetic-only sources, the existing deterministic default, safe fallback, no-model authority, and explicitly excludes unapproved confidential `.docx` material. Decision 0248 grounds current implementation facts; the Ihsan and repository document indexes now point to the plan.
+- Runtime/flags: documentation only; no code or model settings changed. `FREEDA_IHSAN_DEMO_MODEL` remains the existing walkthrough-writer flag and is not redefined for `--personas`.
+- Verification (2026-12-21, base `c455e53`): baseline tests **1,853 passed / 1 known unrelated calendar failure**; evals **41/41** and **11/11**. Manually verified plan references against `fixtures.py`, `m365.py`, `persona_journey.py`, `ihsan_personas/models.py`, and `ihsan_demo/writer.py`; `git diff --check` and documentation privacy/reference scan passed. No documentation linter/link checker found in `scripts/`.
+- Restart: none; docs only. No process was restarted.
+- References: decision 0248.
+
 ## 2026-12-21 — Ihsan persona demo: three project examples and broader team input
 
 - Why: the owner asked for two more test projects and for each of the three personas to contribute more visibly.

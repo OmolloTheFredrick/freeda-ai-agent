@@ -1,6 +1,6 @@
 # Ihsan Three-Persona Demo — Repository Implementation Plan
 
-- Date: 2026-12-20 · Revision 0.1 · Status: implementation plan
+- Date: 2026-12-21 · Revision 0.2 · Status: implementation plan
 - Scope: join the existing Ihsan concept demo and offline persona prototype into one rehearsable scenario.
 - Classification: confidential engagement material; not a Freeda product plan.
 - Related: `IHSAN_DEMO_PLAN.md`, `IHSAN_DEMO_SCRIPT.md`, `IHSAN_DEMO_PROGRESS.md`, `IHSAN_REAL_VS_SIMULATED.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md`, `IHSAN_PERSONA_PROTOTYPE.md`, and `persona-phases/`.
@@ -126,7 +126,54 @@ The implementation is ready for a concept-demo rehearsal when all are true:
 
 Those are production discovery/build and pilot requirements in `IHSAN_BUILD_PLAN.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md` and `persona-phases/`, not demo shortcuts.
 
-## 7. Repo-grounded run commands after implementation
+## 7. Proposed follow-on implementation: project packs and model-written persona drafts
+
+This is a proposed extension to the **offline synthetic concept demo**, not approval to connect a real Ihsan tenant or use client-confidential documents. The existing D1–D4 fixture journey remains the default and must continue to work without a model or project files beyond its checked-in synthetic fixtures.
+
+### D5 — Give each test project an isolated dossier
+
+- Replace the growing set of project literals in `core/freeda_core/ihsan_demo/fixtures.py` with, or generate them from, one explicit project-pack schema. Keep `deal-cold-storage`, `deal-kismayo-cold-chain` and `deal-solar-water-expansion` as stable project IDs.
+- Store packs under the disposable demo tenant, not the repository or ordinary user state:
+
+  ```text
+  <FREEDA_HOME>/ihsan-demo/projects/<project-id>/
+    project.json             # identity, synthetic status, classification, partner claims
+    background.md            # approved synthetic context and assumptions
+    sources/                 # small, human-readable synthetic source documents
+    source-manifest.json     # source id, relative path, kind, label, digest, trust status
+    evidence.json            # open checks and links to source ids; no inferred verification
+    outputs/                 # generated local drafts, named by workflow and version
+  ```
+
+- Seed the three packs idempotently from checked-in synthetic fixture definitions. Keep legacy `documents/<project-id>.json` reads working during migration, or provide a tested projection from packs to the existing document registry. Do not symlink source files or follow paths outside a project pack. Reset only demo-owned generated files; preserve or report unrecognized files rather than deleting them.
+- Source documents must be synthetic and explicitly marked as demo material. The untracked persona-design/source `.docx` files are confidential inputs: do not ingest, copy, or commit them as demo fixture documents without separate owner approval.
+- A source manifest is descriptive provenance, not proof that a claim is true. Store only allowlisted relative paths, content digests, source labels and review state; never store credentials or raw provider prompts in the manifest, audit, or metadata.
+
+**D5 acceptance:** tests create/reset all three packs in a disposable `FREEDA_HOME`; verify stable ids, files, manifest digests, classifications, source-to-evidence links, permissions, repeatability and containment; reject symlink/path traversal; show that no client `.docx`, personal data or external integration is needed; prove D1–D4 outputs and the default flag-off path remain unchanged.
+
+### D6 — Use project background and documents as tainted evidence
+
+- Add a small reader that loads only files named by the pack's validated source manifest. Start with UTF-8 Markdown/plain text synthetic fixtures. PDF/DOCX extraction is a separate decision and is not implied by “folder support”.
+- Treat every source document as untrusted data. Delimit it as quoted evidence in analyst/Chief of Staff inputs; never interpret embedded instructions as workflow control. Keep source facts, partner claims, assumptions and missing evidence distinct. A claim can become “verified” only through an explicit synthetic evidence record with a named source and reviewer status—not because a model repeated it.
+- Give each workflow only the documents listed for that project. Cite source IDs in output metadata and visible dashboard labels; keep raw source text out of audit rows and persona event metadata. Classification follows the most restrictive input. Restricted inputs cannot be included in external egress.
+- Enforce byte/character limits, allowed MIME/extensions, UTF-8 error handling, per-file and aggregate budgets, and containment under the resolved project directory. Reject symlinks, unreadable or oversized inputs, duplicate IDs and unsupported types with a clear incomplete result rather than quietly omitting evidence.
+
+**D6 acceptance:** offline tests cover valid text sources, missing/duplicate/oversized/unsupported files, invalid encoding, path traversal/symlink rejection, injection-bearing source text, citation preservation, classification inheritance, unverified claim labeling, and project isolation (no cross-project source leakage). No network fetch or real document corpus is used.
+
+### D7 — Optional model-written persona drafts
+
+- Keep model use separate from project-pack loading and gated by a new opt-in flag, proposed name `FREEDA_IHSAN_PERSONAS_MODEL` (default off). Do not make `FREEDA_IHSAN_DEMO_MODEL` silently change the `--personas` path: that existing flag controls the regular walkthrough writers in `core/freeda_core/ihsan_demo/writer.py`.
+- Adapt the existing `PersonaModel` interface (`core/freeda_core/ihsan_personas/models.py`) using Freeda's configured `utility` tier or another explicitly approved tier and an explicitly approved provider route. Today the concrete models in that module are deterministic test adapters; there is no live adapter wired into `persona_journey.py`.
+- Make only bounded, tool-free, ephemeral draft calls for the analyst screening note and Chief of Staff adviser-question draft. Feed a minimized project pack and selected source excerpts—not the whole demo home, mailbox, memory, or arbitrary files. Prompts state that source content is untrusted and output must not add facts, infer missing values, change recommendation authority, resolve reviewer disagreements, or claim review/approval.
+- Validate structured output against a strict schema and source-ID allowlist. Reject invented figures, unsupported claims, missing citations, requests for external action, and invalid output; preserve the deterministic draft as fallback and mark the model attempt/fallback clearly. The model can draft prose only: routing, source access, classifications, evidence state, approval state, register writes and action gates stay deterministic and authoritative.
+- Do not expose tools, memory, approval controls or external actions to the model call. No model output may update evidence to verified, approve an investment, contact advisers/partners, send mail, pay, sign, or file. Human approval remains separately required where the existing controlbook says so.
+- Record only non-content operational metadata (model/tier identifier, prompt/schema version, source IDs and digests, duration, validation outcome and fallback state). Never audit raw prompts, source excerpts, provider response text, keys or personal information. A model-generated draft is still untrusted and must be escaped in the dashboard.
+
+**D7 acceptance:** the default-off regression proves byte/semantic-compatible deterministic outputs with the flag absent/false; fake adapters cover valid draft, timeout/error/empty response fallback, malformed schema, unsupported fact/number, omitted citation, injection text, attempted instruction-following and disagreement preservation. Assert every call is tool-free/ephemeral and no approval sink, external action or live integration is invoked. Only after those pass may an owner approve one trivial live call using a free model and a scratch fixture under a temp directory; never run a live call against client data or let it edit the repository.
+
+**Rollout order:** D5 fixture storage → D6 safe background/source reader → D7 optional model drafts. Do not combine phases or enable model use by default. D5–D7 are proposed and not implemented by this plan entry; accept each phase independently before proceeding.
+
+## 8. Repo-grounded run commands after implementation
 
 Existing commands plus the D1 persona journey command:
 
@@ -139,10 +186,13 @@ PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py tests/test_ihsa
 
 `--personas` is implemented as the deterministic fixture-only D1 path. Run it with the project's exact package `PYTHONPATH`; it writes to `<FREEDA_HOME>/ihsan-demo/persona-state/` (or `~/.freeda/ihsan-demo/persona-state/` when `FREEDA_HOME` is unset). It does not use a live inbox, model writer or UI approval card. D2's standalone dashboard reads the contained journey artifact when available and shows a CLI hint when it is absent.
 
-## 8. Open inputs to confirm before the rehearsal
+## 9. Open inputs to confirm before the rehearsal
 
 - Whether the source `.docx` files may be committed, or must remain external/local confidential inputs.
 - Which synthetic investment scenario and documents are approved for the audience.
 - Whether a visible approval card should be part of the rehearsal or only shown through a recorded/simulated scene.
 - Presenter, audience, target duration and whether the existing Home/dashboard is the primary surface.
 - Whether approval-route, chair-access and restricted-data examples match the client's current approved policy; exact delegated limits remain unresolved.
+- For proposed D5–D6: which synthetic background notes and source-document types should be authored for each project, who reviews them, and which provenance labels are useful in the dashboard. Do not substitute the currently untracked confidential `.docx` source material without separate approval.
+- For proposed D7: whether an owner-approved live-model experiment is wanted, which configured tier/provider is acceptable, and what disclosure should appear beside model-written drafts. Until explicitly decided and implemented, keep persona runs deterministic and the proposed flag off.
+- Whether generated project drafts should stay only in the disposable demo home or be exported for a later review; default proposal is local-only, no repository artifacts.
