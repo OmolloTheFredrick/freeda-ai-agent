@@ -1,3 +1,12 @@
+## 2026-12-21 — Refresh project atlas for the uv workspace and Ihsan demo
+
+- Why: `docs/PROJECT_ATLAS.md` still described the old root-module layout and pre-workspace branch context.
+- What changed: refreshed the structural map for the uv workspace (`core/`, `app/`, `freeda-cli/`), current package subdirectories, Ihsan demo/persona modules, configuration paths, CI jobs and scan-point branch facts. Corrected stale claims about root Python modules, test counts, decision-record count and the Ihsan scenario docs.
+- Flags/runtime: documentation only; no code, flags, config or processes changed.
+- Verification (2026-12-21, `ff7dfe0`): atlas references checked against the working tree, `git diff --check` passed; no documentation linter or link checker found in `scripts/`. Existing code baseline at this commit: full suite **1,863 passed / 1 known unrelated calendar failure**; evals **41/41** and **11/11** (not rerun for this docs-only edit).
+- Restart: none.
+- References: none (structural refresh).
+
 ## 2026-12-21 — Ihsan persona demo D6: load project sources as tainted evidence
 
 - Why: implement D6 of decision 0248 so each project’s dossier background and source files can inform the offline persona journey safely and traceably.
