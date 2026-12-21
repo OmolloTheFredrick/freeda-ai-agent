@@ -1,3 +1,13 @@
+## 2026-12-21 — Ihsan persona demo D3: offline control-boundary regressions
+
+- Why: prove the offline persona journey and its dashboard keep human approvals, refusals, isolation, DLP and untrusted-content boundaries intact.
+- What changed: expanded `tests/test_ihsan_personas_controlplane.py` with synthetic regressions for Level 3 sign/pay/file/ERP side effects, edited-draft approval invalidation, missing external reviews, preserved reviewer disagreement, injection-safe routing, and CEO-only library isolation. Updated the D3 evidence in `IHSAN_PERSONA_DEMO_IMPLEMENTATION.md`; decision 0243 records the no-live-side-effects test boundary.
+- Flags: no runtime flags changed. Home and live/model paths remain unchanged; tests use local fakes and disposable fixtures only.
+- Verification (2026-12-21, base `75dc370`): baseline full suite **1,848 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D3: full suite **1,854 passed**; focused Ihsan tests **106 passed**; evals **41/41** and **11/11**; Ruff passed; file-length check clean (**565 files**); `git diff --check` passed.
+- D3 status: regression coverage implemented and verified. No restart required; no runtime/workspace/bridge code changed.
+- Rollback: revert the D3 test/documentation commit.
+- References: decision 0243.
+
 ## 2026-12-21 — Ihsan persona demo D2: clickable project dossier dashboard
 
 - Why: the D1 journey artifact needed a presenter-facing local view that makes the synthetic project context, persona contributions and open human decisions easy to inspect.

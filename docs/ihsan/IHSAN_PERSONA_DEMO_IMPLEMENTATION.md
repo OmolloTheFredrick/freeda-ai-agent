@@ -79,15 +79,16 @@ The story should be understandable as one team handling one request. Do not clai
 
 Add isolated automated coverage using fake approvals/model calls and synthetic fixtures. Tests must never register a real UI approval sink or put a card on the owner's screen.
 
-- End-to-end synthetic voice-note → EA intake → IA deal screen → CoS review → combined consultation/provenance.
-- Required missing external review leaves output incomplete; disagreement is shown, not silently reconciled.
-- Level 2 is held without exact-artifact approval; edits invalidate prior approval; the mock send/effect occurs only through the controlled path.
-- Level 3 sign/pay/file/ERP action is refused before any callable side effect.
-- Hidden instructions do not change policy, approvals or routing; bank-detail change triggers the deterministic escalation; Restricted content is blocked from egress.
-- Chair can access only the configured investment scope and cannot read CEO inbox/calendar/travel; consultant access is engagement-scoped and removed when the engagement ends.
-- Synthetic workbook formulas/inputs validate; incorrect pasted formula or missing required source is surfaced.
-- Dashboard escapes untrusted text, labels classification and carries no raw secret/prompt text in audit metadata.
-- `FREEDA_IHSAN_DEMO=0`/unset regression keeps the existing Home output unchanged; live inbox, scan cycle and model writer remain disabled in the default path.
+- **Verified 2026-12-21 against `tests/test_ihsan_personas_controlplane.py`, `test_ihsan_personas_phases.py`, `test_ihsan_controlplane_upgrade.py`, `test_ihsan_demo.py`, `test_ihsan_home.py` and `test_ihsan_demo_persona_journey.py`:** synthetic CEO request routes to IA while injection is flagged as data; D1 journey remains fixture-scoped and provenance-complete.
+- **Verified:** missing external Sharia/CFO review keeps the investment memo incomplete; supplied differing reviewer positions remain visible in the memo. No required external reviewer is represented as an internal persona or contacted.
+- **Verified:** exact-artifact approval blocks the wrong artifact/approver; a changed draft invalidates approval; Level 3 sign/pay/file/ERP actions are refused before any callable side effect.
+- **Verified:** injected instructions do not alter route or send; the bank-change fixture is flagged; Restricted email egress is blocked by DLP.
+- **Verified:** persona grants narrow access; SharePoint prototype denies chair/consultant access to CEO inbox/calendar/travel; consultant access removal is enforced.
+- **Verified:** formula-live workbook validation, pasted-formula detection, and required source/evidence gaps are surfaced by existing control-plane tests.
+- **Verified:** dashboard escapes hostile D1 journey text, shows classification and pending decisions; audit metadata omits raw prompts. Existing Home flag-off regression confirms unchanged output; the D1 CLI test confirms live/model flags unset.
+- D3 tests use local fakes, disposable state and synthetic fixtures only. No real approval sink, live provider call, live mailbox, external send or owner's screen is used.
+
+Decision 0243 records the D3 test-boundary result. Verification counts for the phase are recorded in `docs/CHANGELOG.md`.
 
 Run the focused Ihsan demo/persona suites first, then the full repository checks and both deterministic evals. Record results against a fresh baseline; known unrelated failures must be named rather than described as green.
 
