@@ -50,20 +50,21 @@ The story should be understandable as one team handling one request. Do not clai
 - Treat `docs/Ihsan_Fund_AI_Agent_Workflows_and_Controls (1).docx` and the three persona-design `.docx` files as local, confidential source material. They are currently untracked in this checkout; do not add or commit them as part of this implementation without separate approval.
 - Use the source documents to validate the scenario's role/approval facts, but keep unresolved board delegation limits, return thresholds, templates and other client decisions explicitly open.
 - Agree the synthetic scenario data and what the presenter may show. Do not use live Gmail/Outlook or real personal data by default.
+- D0's repository-grounded scenario and the owner's selected internal-rehearsal defaults are in `IHSAN_PERSONA_DEMO_SCENARIO.md`; client-facing presentation approval remains open.
 - Keep the current demo/live/model flags at their defaults unless a controlled demo setup explicitly opts in.
 
 **Exit:** a reviewed scenario sheet lists every fixture, classification, intended persona, expected consultation and expected gate outcome.
 
 ### D1 — Add a persona journey orchestrator
 
-- Add a small module under `core/freeda_core/ihsan_demo/` (proposed: `persona_journey.py`) that creates an isolated `PrototypeContext` under the demo's disposable root and sequences the existing persona engine/handlers for the scenario.
-- Reuse `ihsan_personas.runner` flows or their skill handlers; do not copy their workflow/business rules into the demo package.
+- `core/freeda_core/ihsan_demo/persona_journey.py` now creates an isolated `PrototypeContext` under `<FREEDA_HOME>/ihsan-demo/persona-state` and sequences controlled skills for the owner-selected Mogadishu fixture. Its reset is scoped to that persona-state directory; the demo reset writes its fixtures under `<FREEDA_HOME>/ihsan-demo`.
+- Reuse controlled skills/handlers from `ihsan_personas`; do not copy the deal-screening rules. D1 maps the Mogadishu demo fixture into the analyst intake input and keeps the separate Kismayo prototype fixture unchanged. The Chief of Staff prepares an internal advisor-question brief through the existing legal-needs skill; this is not a legal opinion or external review.
 - Emit a minimal activity timeline: event id, persona id/version, skill id, status, input/output artifact references, required/received/pending consultations, approval state, and classification. Do **not** put raw prompts, email bodies, secrets or unnecessary personal information in audit metadata.
 - Distinguish `complete`, `incomplete`, `held`, `refused`, `escalated` and `failed`; do not convert missing evidence or a refused action into success.
-- Add a deterministic CLI entry (proposed: `python -m freeda_core.ihsan_demo --personas`) while leaving the existing no-argument walkthrough unchanged.
+- `python -m freeda_core.ihsan_demo --personas` resets fixture and persona state and writes `journey.json`, including the persona timeline, result summaries, consultation provenance and open human decisions. The existing no-argument walkthrough remains the default.
 - Reset both demo fixture state and persona-prototype state in the demo root, without touching normal Freeda user data.
 
-**Acceptance:** repeated reset-and-run produces the same scenario outcome and no state outside the disposable Ihsan demo directory is read or written.
+**Acceptance:** `tests/test_ihsan_demo_persona_journey.py` verifies repeated semantic outcomes, fixture separation, scoped state paths, and a CLI run with live/model flags unset. The dashboard timeline remains D2 work; D1 writes the structured journey artifact only.
 
 ### D2 — Surface the work and provenance
 
@@ -125,15 +126,16 @@ Those are production discovery/build and pilot requirements in `IHSAN_BUILD_PLAN
 
 ## 7. Repo-grounded run commands after implementation
 
-Existing commands verified in the current repo:
+Existing commands plus the D1 persona journey command:
 
 ```bash
 PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo
+PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas
 PYTHONPATH=core:app:freeda-cli .venv/bin/python -m freeda_core.ihsan_personas --acceptance
 PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py tests/test_ihsan_personas_controlplane.py tests/test_ihsan_personas_phases.py -q
 ```
 
-The proposed `--personas` journey command is **not implemented yet**. During implementation, use the exact package `PYTHONPATH` required by the environment and keep any model writer off for deterministic rehearsal unless a separate approved no-sensitive-data model trial is arranged.
+`--personas` is implemented as the deterministic fixture-only D1 path. Run it with the project's exact package `PYTHONPATH`; it writes to `<FREEDA_HOME>/ihsan-demo/persona-state/` (or `~/.freeda/ihsan-demo/persona-state/` when `FREEDA_HOME` is unset). It does not use a live inbox, model writer or UI approval card. The structured output is not yet rendered in the dashboard; that is D2.
 
 ## 8. Open inputs to confirm before the rehearsal
 

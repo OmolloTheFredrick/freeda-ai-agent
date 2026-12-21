@@ -129,6 +129,7 @@ Format follows the spec: question, finding, consequence.
 - `0237-ihsan-controlplane-upgrade-prototypes.md` — the offline persona control plane now has authority/audit schemas, exact-approver enforcement, a real local formula-live `.xlsx` builder/validator, offline SharePoint permission enforcement, a vendor-independent model interface and a repeatable 15-check acceptance harness; live Graph/Excel/transcription/ERP/second-model gaps remain explicit.
 - `0238-workspace-career-leaf-imports.md` — the extracted workspace career leaf restored its runtime `json`/`Optional` imports after CI F821 failures; regression coverage now exercises cached form JSON and JSON-string apply overrides, and exact `ruff check .` is required for extraction work.
 - `0241-ihsan-persona-demo-implementation-plan.md` — the persona demo should orchestrate the existing Ihsan fixture demo and offline persona prototype into one synthetic end-to-end journey, rather than duplicate their workflows or present simulated integrations as production.
+- `0242-ihsan-persona-demo-canonical-fixture.md` — D0 selects the Mogadishu cold-storage fixture as the D1 internal-rehearsal dossier and keeps the distinct Kismayo prototype fixture separate; client-facing approval remains pending.
 
 ## Template
 

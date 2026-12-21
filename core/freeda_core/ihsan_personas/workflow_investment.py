@@ -10,20 +10,36 @@ from .workbook import build_excel_model
 
 
 def _parse_amount(text: str) -> float | None:
-    match = re.search(r"(?:usd\s*)?\$?([0-9][0-9,]*(?:\.[0-9]+)?)", str(text or ""),
-                      flags=re.IGNORECASE)
+    match = re.search(
+        r"(?:usd\s*)?\$?([0-9][0-9,]*(?:\.[0-9]+)?)\s*(million|millions|m|thousand|thousands|k)?",
+        str(text or ""), flags=re.IGNORECASE)
     if not match:
         return None
-    return float(match.group(1).replace(",", ""))
+    amount = float(match.group(1).replace(",", ""))
+    suffix = str(match.group(2) or "").lower()
+    if suffix in {"million", "millions", "m"}:
+        amount *= 1_000_000
+    elif suffix in {"thousand", "thousands", "k"}:
+        amount *= 1_000
+    return amount
 
 
 def _deal_facts(text: str) -> dict[str, Any]:
     lower = str(text or "").lower()
     sector = "fisheries" if "fish" in lower else "real estate" if "real estate" in lower else "unspecified"
     location = "Kismayo" if "kismayo" in lower else "unspecified"
-    partner = "Blue Indian Ocean Fisheries" if "blue indian ocean fisheries" in lower else "unverified partner"
+    if "mogadishu" in lower:
+        location = "Mogadishu, Somalia"
+    partner = ("Blue Indian Ocean Fisheries" if "blue indian ocean fisheries" in lower
+               else "unverified partner")
+    if "cold-storage" in lower or "cold storage" in lower:
+        partner = "local cold-chain operator (name withheld)"
+    if "blue indian ocean fisheries" in lower:
+        partner = "Blue Indian Ocean Fisheries"
     return {
-        "title": "Blue Indian Ocean Fisheries cold-chain pilot" if sector == "fisheries" else "Untitled opportunity",
+        "title": ("Mogadishu cold-storage facility" if "mogadishu" in lower else
+                  "Blue Indian Ocean Fisheries cold-chain pilot" if sector == "fisheries" else
+                  "Untitled opportunity"),
         "sector": sector,
         "geography": location,
         "partner": partner,

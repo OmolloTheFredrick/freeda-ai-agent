@@ -6,6 +6,7 @@ Our response to the Ihsan Fund AI-agent documents. **Confidential · engagement 
 - `IHSAN_BUILD_PLAN.md` — internal build plan and backlog mapped to real files in this repo: reuse vs. build, a Phase 0–4 backlog with files and tests, and the **model & hosting recommendation** (Claude).
 - `IHSAN_DEMO_PLAN.md` — quick demo/MVP: what to build (and fake) to prove the concept and the three-level controls in about a week.
 - `IHSAN_PERSONA_DEMO_IMPLEMENTATION.md` — repo-grounded plan to combine the existing concept demo and offline persona prototype into one fixture-driven, three-persona journey, with scope boundaries, implementation slices and acceptance checks.
+- `IHSAN_PERSONA_DEMO_SCENARIO.md` — D0 scenario sheet: owner-selected Mogadishu synthetic dossier and offline internal-rehearsal defaults; client-facing approval and policy inputs remain open.
 - `IHSAN_DEMO_SCRIPT.md` — the 8–10 minute presenter script (scene by scene, with contingencies).
 - `IHSAN_REAL_VS_SIMULATED.md` — the one-page handout stating what is real in the demo vs simulated.
 - `IHSAN_DEMO_PROGRESS.md` — build progress: gate + mock tenant + workflows + the Level 2 approval card + classification/DLP + audit view (Days 1–4), the model writer, the dashboard, the Day-5 run-through and the workspace wiring, tests, and what is next.

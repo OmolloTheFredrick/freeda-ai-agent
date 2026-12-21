@@ -17,6 +17,10 @@ def voice_note_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[
                       "status": "routed"})
     if any(word in lower for word in ("contract", "compliance", "board", "legal")):
         tasks.append({"lead": "chief-of-staff", "task": "review governance item", "status": "routed"})
+    if any(word in lower for word in ("follow-up checklist", "follow up checklist",
+                                      "internal checklist")):
+        tasks.append({"lead": "executive-assistant",
+                      "task": "prepare internal follow-up checklist", "status": "prepared"})
     if not tasks:
         tasks.append({"lead": "executive-assistant", "task": "clarify the requested action",
                       "status": "confirmation-needed"})
@@ -179,6 +183,26 @@ def contract_review_handler(inputs: dict[str, Any], context: dict[str, Any]) -> 
             "escalations": flags}
 
 
+def legal_needs_brief_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    """Prepare a questions-only advisor brief without supplying legal conclusions."""
+    deal_context = str(inputs.get("deal, company or legal question context") or "")
+    coverage = inputs.get("existing advisor coverage") or "No advisor coverage evidence supplied."
+    text = (
+        "# Draft advisor brief — internal review only\n\n"
+        "Matter context (synthetic demo fixture):\n" + deal_context.strip() + "\n\n"
+        "Questions for qualified counsel:\n"
+        "- Which entity and jurisdiction should hold the proposed investment, and what approvals or reserved-matter consents apply?\n"
+        "- What land-title, licensing and tax evidence must be verified before any recommendation?\n"
+        "- Which draft terms and protections should be reviewed before any agreement is considered?\n\n"
+        "Advisor coverage supplied: " + str(coverage) + "\n\n"
+        "No legal or tax conclusion is made. No advisor has been contacted; CEO approval is required before sending."
+    )
+    return {"outputs": [{
+        "name": "advisor brief ready for internal review", "type": "draft-document",
+        "classification": "restricted", "text": text,
+    }]}
+
+
 def group_finance_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
     """Read-only group finance variance report from ERP fixture data."""
     erp = inputs.get("ERP data") or {}
@@ -206,4 +230,5 @@ def register_handlers(engine: Any) -> None:
     engine.register("ea.email-triage-replies", email_triage_handler)
     engine.register("cos.compliance-calendar", compliance_calendar_handler)
     engine.register("cos.contract-review", contract_review_handler)
+    engine.register("cos.legal-needs-advisor-briefs", legal_needs_brief_handler)
     engine.register("cos.group-finance-reporting", group_finance_handler)

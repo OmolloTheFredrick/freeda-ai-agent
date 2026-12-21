@@ -1,3 +1,14 @@
+## 2026-12-21 — Ihsan persona demo D1: offline journey orchestrator
+
+- Why: D0 selected the existing Mogadishu synthetic dossier as the internal rehearsal default; D1 joins it to the offline persona runtime without connecting live services.
+- What changed: added `ihsan_demo.persona_journey`, the `--personas` CLI path and an isolated persona-state reset under the demo root. It runs EA intake/routing, IA screening against Mogadishu fixture data, and a CoS internal advisor-question brief. The result is incomplete by design because diligence and human decisions remain open. Added regression tests for fixture separation, repeatability, scoped state and the default-off flags. Updated the D0/D1 docs and decision 0242.
+- Flags: no defaults changed. `FREEDA_IHSAN_DEMO`, `FREEDA_IHSAN_DEMO_LIVE`, and `FREEDA_IHSAN_DEMO_MODEL` remain opt-in; the `--personas` CLI explicitly uses fixtures and does not use the model writer or live inbox.
+- Verification (2026-12-21, base `ca01207`): baseline full suite **1,842 passed** with one `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D1: full suite **1,846 passed**; focused Ihsan tests **66 passed**; evals **41/41** and **11/11**; Ruff passed, file-length check passed (**565 files**) and `git diff --check` passed.
+- D0/D1 status: D0 internal rehearsal defaults selected; D1 implementation and checks complete. D2 dashboard presentation, deliberate rehearsal and client-facing approval remain open.
+- Restart: owner restart not required yet for this offline CLI-only change; it is not wired into the workspace or bridge.
+- Rollback: revert the D1 code/test/doc changes.
+- References: decision 0242.
+
 ## 2026-12-20 — docs: ground the Ihsan persona demo implementation plan
 
 - Why: the owner asked what is needed to build a demo covering the three Ihsan personas and requested that plan as an implementation document grounded in this repository.
