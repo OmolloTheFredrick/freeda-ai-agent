@@ -202,10 +202,59 @@ DEAL = {
         "irr": "18-22% (base case)",
         "note": "Figures are a demo fixture and are not investment advice.",
     },
+    "partner_claims": {
+        "revenue_usd": 780_000, "operating_costs_usd": 510_000,
+        "payback_years": 4.5, "irr": "18-22%", "utilization": "70% by year two",
+        "label": "synthetic partner claims; unverified",
+    },
     "risks": ["Cold-chain power reliability", "Partner reporting quality", "Security in transit"],
     "missing": ["Independent cost verification", "Land title", "Offtake agreements"],
     "community_effect": "Local jobs in handling and packaging; reduced post-catch losses.",
 }
+
+DEAL_KISMAYO = {
+    "id": "deal-kismayo-cold-chain",
+    "title": "Kismayo fisheries cold-chain pilot",
+    "sector": "Fisheries and food processing",
+    "location": "Kismayo, Somalia",
+    "classification": "Confidential",
+    "ask_usd": 250_000,
+    "structure": "Proposed equipment partnership; terms not supplied",
+    "partner": "Blue Indian Ocean Fisheries (synthetic demo partner)",
+    "headline_economics": {"note": "No verified economics supplied."},
+    "partner_claims": {
+        "revenue_usd": None, "operating_costs_usd": None,
+        "payback_years": None, "irr": "Not supplied", "utilization": "Not supplied",
+        "label": "Sample opportunity description; commercial claims not supplied or verified",
+    },
+    "risks": ["Landing-site access", "Power availability", "Buyer demand"],
+    "missing": ["Site permissions", "Independent demand evidence", "Equipment and energy costs",
+                "Partner financial statements"],
+    "community_effect": "Potentially less post-catch loss; impact not assessed.",
+}
+
+DEAL_SOLAR_WATER = {
+    "id": "deal-solar-water-expansion",
+    "title": "Solar-powered water utility expansion",
+    "sector": "Water and renewable energy",
+    "location": "Baidoa, Somalia",
+    "classification": "Confidential",
+    "ask_usd": 450_000,
+    "structure": "Proposed utility upgrade; financing and ownership terms not supplied",
+    "partner": "Local water utility (synthetic demo partner)",
+    "headline_economics": {"note": "No verified economics supplied."},
+    "partner_claims": {
+        "revenue_usd": None, "operating_costs_usd": None,
+        "payback_years": None, "irr": "Not supplied", "utilization": "Not supplied",
+        "label": "Sample opportunity description; commercial claims not supplied or verified",
+    },
+    "risks": ["Water-source sustainability", "Tariff affordability", "Equipment maintenance"],
+    "missing": ["Water-source assessment", "Customer and tariff data", "Solar and storage quotations",
+                "Operating and maintenance plan", "Land and permits"],
+    "community_effect": "Potentially improve water access; service and affordability impact not assessed.",
+}
+
+DEALS = [DEAL, DEAL_KISMAYO, DEAL_SOLAR_WATER]
 
 VOICE_NOTE = {
     "language": "en",
@@ -256,7 +305,8 @@ def reset() -> dict[str, Any]:
                                 "created_at": time.time()})
     _write(root / "inbox.json", INBOX)
     _write(root / "calendar.json", CALENDAR)
-    _write(root / "documents" / "deal-cold-storage.json", DEAL)
+    for deal in DEALS:
+        _write(root / "documents" / f"{deal['id']}.json", deal)
     _write(root / "voice_note.json", VOICE_NOTE)
     _write(root / "deadlines.json", DEADLINES)
     _write(root / "commitments.json", COMMITMENTS)
@@ -266,7 +316,7 @@ def reset() -> dict[str, Any]:
     try:
         from . import scans
 
-        _write(root / "scans.json", scans.build_scans(INBOX, [DEAL]))
+        _write(root / "scans.json", scans.build_scans(INBOX, DEALS))
     except Exception:  # noqa: BLE001 - a scan build must never fail a reset
         pass
     # The Home widgets cache the rendered body; a reset makes it stale.
@@ -277,7 +327,7 @@ def reset() -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - clearing a cache must never fail a reset
         pass
     return {"root": str(root), "inbox": len(INBOX), "calendar": len(CALENDAR),
-            "documents": 1, "voice_note": True, "deadlines": len(DEADLINES),
+            "documents": len(DEALS), "voice_note": True, "deadlines": len(DEADLINES),
             "commitments": len(COMMITMENTS), "banner": BANNER}
 
 

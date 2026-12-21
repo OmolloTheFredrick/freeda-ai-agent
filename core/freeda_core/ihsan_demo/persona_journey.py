@@ -14,15 +14,21 @@ from . import fixtures as demo_fixtures
 
 def _project_text(deal: dict[str, Any], source: dict[str, Any]) -> str:
     economics = deal.get("headline_economics") or {}
+    claims = deal.get("partner_claims") or {}
     missing = "; ".join(str(item) for item in deal.get("missing") or [])
     proposal = "\n".join(str(item) for item in (
         source.get("body"),
         f"Proposed structure: {deal.get('structure')}",
-        f"Steady-state revenue: USD {economics.get('revenue_usd', 780000):,} (partner claim).",
-        f"Steady-state operating costs: USD {economics.get('costs_usd', 510000):,} (partner claim).",
-        f"Partner-stated payback: {economics.get('payback_years', 4.5)} years.",
-        f"Partner-stated IRR: {economics.get('irr', '18-22% (base case)')}.",
-        "Capacity assumption: 70% by end of year two; not independently verified.",
+        (f"Steady-state revenue: USD {claims['revenue_usd']:,} (unverified partner claim)."
+         if claims.get("revenue_usd") is not None else "Revenue: not supplied."),
+        (f"Steady-state operating costs: USD {claims['operating_costs_usd']:,} (unverified partner claim)."
+         if claims.get("operating_costs_usd") is not None else "Operating costs: not supplied."),
+        (f"Partner-stated payback: {claims['payback_years']} years (unverified)."
+         if claims.get("payback_years") is not None else "Payback: not supplied."),
+        f"Partner-stated IRR: {claims.get('irr')}." if claims.get("irr") else None,
+        f"Capacity assumption: {claims.get('utilization')} (unverified)."
+        if claims.get("utilization") else None,
+        economics.get("note"),
         f"Open evidence gaps: {missing}.",
         "No board return threshold set.",
     ) if item)
@@ -68,16 +74,31 @@ def _event(result: dict[str, Any], index: int) -> dict[str, Any]:
 
 
 def run(context: PrototypeContext) -> dict[str, Any]:
-    """Run the default synthetic Mogadishu journey inside the supplied temp root."""
-    deal = demo_fixtures.DEAL
-    mail = next(row for row in demo_fixtures.INBOX if row.get("id") == "mail-2")
+    """Run three separate synthetic project journeys under one local persona state."""
+    deals = demo_fixtures.DEALS
+    mails = {
+        "deal-cold-storage": next(row for row in demo_fixtures.INBOX if row.get("id") == "mail-2"),
+        "deal-kismayo-cold-chain": {
+            "id": "synthetic-kismayo-opportunity",
+            "body": "Synthetic opportunity note: assess a Kismayo fisheries cold-chain pilot. "
+                    "Demand, costs and site evidence have not been supplied.",
+        },
+        "deal-solar-water-expansion": {
+            "id": "synthetic-solar-water-opportunity",
+            "body": "Synthetic opportunity note: assess a Baidoa solar-powered water expansion. "
+                    "Engineering, water-source, tariff and cost evidence have not been supplied.",
+        },
+    }
     request = (
-        "Synthetic CEO voice-note transcript: screen the Mogadishu cold-storage deal, "
-        "identify legal, structure and compliance questions, and prepare an internal "
-        "follow-up checklist for missing evidence. Do not contact anyone or send anything."
+        "Synthetic CEO voice-note transcript: screen three sample projects—the Mogadishu "
+        "cold-storage facility, Kismayo fisheries cold-chain pilot and Baidoa solar-powered "
+        "water expansion. For each, identify evidence gaps, route the screen to the Investment "
+        "Analyst, ask the Chief of Staff to flag governance questions, and prepare internal "
+        "follow-ups. Do not contact anyone or send anything."
     )
-    project_text = _project_text(deal, mail)
     events: list[dict[str, Any]] = []
+    screens: dict[str, Any] = {}
+    counsel_briefs: dict[str, Any] = {}
 
     ea = context.activate("executive-assistant", mode="voice")
     intake = context.engine.execute(
@@ -85,102 +106,116 @@ def run(context: PrototypeContext) -> dict[str, Any]:
         {"voice note audio": request, "name glossary": {}},
         activation=ea,
         consultation_responses={
-            "investment-analyst": {"contribution": "Assigned the opportunity screen; source is the synthetic deal dossier."},
-            "chief-of-staff": {"contribution": "Flagged structure/governance review as part of the brief."},
+            "investment-analyst": {"contribution": "Will compare the three sample projects and identify gaps for each."},
+            "chief-of-staff": {"contribution": "Will flag governance and adviser questions for each opportunity."},
         },
     )
-    intake["input_refs"] = ["synthetic-ceo-voice-note", "deal-cold-storage"]
+    intake["input_refs"] = ["synthetic-ceo-voice-note"] + [str(row["id"]) for row in deals]
     intake["input_hashes"] = {"synthetic-ceo-voice-note": digest(request)}
     events.append(_event(intake, len(events) + 1))
 
     analyst = context.activate("investment-analyst", mode="work")
-    screen = context.engine.execute(
-        "ia.deal-intake-screening",
-        {"opportunity voice note, email or document": project_text,
-         "partner and contact details": {"organisation": deal.get("partner")}},
-        activation=analyst,
-        consultation_responses={
-            "chief-of-staff": {"contribution": "Structure, title and legal/tax evidence require a Chief of Staff first view; no conclusion supplied."},
-        },
-    )
-    screen["input_refs"] = ["deal-cold-storage", "mail-2-partner-proposal"]
-    screen["input_hashes"] = {"deal-cold-storage": digest(deal), "mail-2-partner-proposal": digest(mail)}
-    events.append(_event(screen, len(events) + 1))
-
     chief = context.activate("chief-of-staff", mode="work")
-    project_context = (
-        f"Project: {deal['title']} ({deal['id']}); sector: {deal['sector']}; "
-        f"location: {deal['location']}; proposed structure: {deal['structure']}. "
-        "All values are synthetic demo fixture data. No signed agreement, land title, "
-        "jurisdiction analysis, board threshold or reserved-matter determination is supplied. "
-        "Prepare questions only; do not make a legal/tax conclusion or contact anyone."
-    )
-    counsel = context.engine.execute(
-        "cos.legal-needs-advisor-briefs",
-        {"deal, company or legal question context": project_context,
-         "existing advisor coverage": "No synthetic or real advisor coverage supplied."},
-        activation=chief,
-        consultation_responses={
-            "investment-analyst": {"contribution": "The proposed structure and evidence gaps are from the unverified synthetic deal dossier."},
-            "executive-assistant": {"contribution": "Internal follow-up logistics can be prepared; no recipient has been contacted."},
-        },
-    )
-    counsel["input_refs"] = ["deal-cold-storage", "synthetic-advisor-coverage-none"]
-    counsel["input_hashes"] = {"deal-cold-storage": digest(deal)}
-    events.append(_event(counsel, len(events) + 1))
+    for deal in deals:
+        deal_id = str(deal["id"])
+        mail = mails[deal_id]
+        project_text = _project_text(deal, mail)
+        screen = context.engine.execute(
+            "ia.deal-intake-screening",
+            {"opportunity voice note, email or document": project_text,
+             "partner and contact details": {"organisation": deal.get("partner")}},
+            activation=analyst,
+            consultation_responses={
+                "chief-of-staff": {"contribution":
+                    f"For {deal['title']}, flagged {', '.join(deal.get('missing') or [])} "
+                    "for governance review; no conclusion supplied."},
+            },
+        )
+        screen["input_refs"] = [deal_id, str(mail["id"])]
+        screen["input_hashes"] = {deal_id: digest(deal), str(mail["id"]): digest(mail)}
+        events.append(_event(screen, len(events) + 1))
+        screens[deal_id] = screen
+
+        project_context = (
+            f"Project: {deal['title']} ({deal_id}); sector: {deal['sector']}; "
+            f"location: {deal['location']}; proposed structure: {deal['structure']}. "
+            f"Open evidence gaps: {', '.join(deal.get('missing') or [])}. "
+            "All values are synthetic demo fixture data. No signed agreement, permits, "
+            "jurisdiction analysis, board threshold or adviser review is supplied. "
+            "Prepare questions only; do not make a legal/tax conclusion or contact anyone."
+        )
+        counsel = context.engine.execute(
+            "cos.legal-needs-advisor-briefs",
+            {"deal, company or legal question context": project_context,
+             "existing advisor coverage": "No synthetic or real advisor coverage supplied."},
+            activation=chief,
+            consultation_responses={
+                "investment-analyst": {"contribution":
+                    f"The {deal['title']} review is based on a synthetic project description; "
+                    "its evidence gaps remain open."},
+                "executive-assistant": {"contribution":
+                    f"Prepared internal next steps for {deal['title']}; no recipient has been contacted."},
+            },
+        )
+        counsel["input_refs"] = [deal_id, "synthetic-advisor-coverage-none"]
+        counsel["input_hashes"] = {deal_id: digest(deal)}
+        events.append(_event(counsel, len(events) + 1))
+        counsel_briefs[deal_id] = counsel
 
     followup = {
         "status": "prepared-internally",
-        "items": [
-            "Investment Analyst: verify independent costs, offtake, partner statements and energy costs.",
-            "Chief of Staff: identify title, legal/tax structure, approvals and reserved-matter questions.",
-        ],
+        "items": [f"{deal['title']}: {', '.join(deal.get('missing') or [])}." for deal in deals],
         "external_contact": "not made",
     }
 
-    summary = {
-        "lead_persona": "investment-analyst",
-        "project_ref": deal["id"],
-        "recommendation": "Park pending verification",
-        "decision_owner": "human",
-        "input_refs": ["deal-cold-storage", "persona-screening", "persona-governance-brief"],
-        "open_items": list(deal.get("missing") or []) + [
-            "Board return threshold remains unset",
-            "Qualified legal/tax review and reserved-matter assessment remain pending",
-            "No external advisor review was supplied or requested",
-        ],
-        "pending_external_reviews": ["qualified legal/tax counsel", "CFO", "Sharia reviewer"],
-        "source_labels": {
-            "project_record": "synthetic-demo-fixture",
-            "partner_proposal": "synthetic-partner-claims-unverified",
-            "model_inputs": "not supplied; no model result presented",
-        },
-        "consulted": ["executive-assistant", "chief-of-staff"],
-    }
+    summaries = {}
+    for deal in deals:
+        deal_id = str(deal["id"])
+        summaries[deal_id] = {
+            "lead_persona": "investment-analyst", "project_ref": deal_id,
+            "recommendation": "Park pending verification", "decision_owner": "human",
+            "input_refs": [deal_id, "persona-screening", "persona-governance-brief"],
+            "open_items": list(deal.get("missing") or []) + [
+                "Board return threshold remains unset",
+                "Qualified external review remains pending",
+            ],
+            "pending_external_reviews": ["qualified legal/tax counsel", "CFO", "Sharia reviewer"],
+            "source_labels": {
+                "project_record": "synthetic-demo-fixture",
+                "partner_proposal": str((deal.get("partner_claims") or {}).get("label") or "unverified"),
+                "model_inputs": "not supplied; no model result presented",
+            },
+            "consulted": ["executive-assistant", "chief-of-staff"],
+        }
+    summary = summaries[demo_fixtures.DEAL["id"]]
+    project_outputs = [{
+        "id": deal["id"], "title": deal["title"], "sector": deal["sector"],
+        "location": deal["location"], "ask_usd": deal["ask_usd"],
+        "structure": deal["structure"], "classification": deal["classification"],
+        "partner_claims": deal.get("partner_claims") or {},
+        "open_evidence": list(deal.get("missing") or []),
+        "board_return_threshold": "unset; do not infer",
+        "combined_summary": summaries[str(deal["id"])],
+        "screening": screens[str(deal["id"])],
+        "governance_advisor_brief": counsel_briefs[str(deal["id"])],
+    } for deal in deals]
     payload = {
         "schema_version": 1,
-        "scenario_id": "ihsan-persona-mogadishu-cold-storage-v1",
+        "scenario_id": "ihsan-persona-three-projects-v1",
         "status": "incomplete",
         "boundary": "offline synthetic fixture; no live model or external actions",
-        "project": {
-            "id": deal["id"], "title": deal["title"], "sector": deal["sector"],
-            "location": deal["location"], "ask_usd": deal["ask_usd"],
-            "structure": deal["structure"], "classification": deal["classification"],
-            "partner_claims": {
-                "revenue_usd": 780000, "operating_costs_usd": 510000,
-                "payback_years": 4.5, "irr": "18-22%", "utilization": "70% by year two",
-                "label": "synthetic partner claims; unverified",
-            },
-            "open_evidence": list(deal.get("missing") or []),
-            "board_return_threshold": "unset; do not infer",
-        },
+        "projects": project_outputs,
+        "project": project_outputs[0],
         "timeline": events,
         "outputs": {
             "intake": intake,
-            "screening": screen,
-            "governance_advisor_brief": counsel,
+            "screening": screens[demo_fixtures.DEAL["id"]],
+            "screenings": screens,
+            "governance_advisor_brief": counsel_briefs[demo_fixtures.DEAL["id"]],
+            "governance_reviews": counsel_briefs,
             "internal_followup": followup,
             "combined_summary": summary,
+            "project_summaries": summaries,
         },
         "approvals": [{"action": "contact_advisor", "status": "not-requested; draft remains internal"}],
         "audit": context.audit.verify(),

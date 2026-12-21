@@ -134,6 +134,7 @@ Format follows the spec: question, finding, consequence.
 - `0244-ihsan-persona-demo-d4-offline-rehearsal.md` — D4's disposable offline smoke rehearsal was repeatable and the dashboard structure/permissions checked; pixel-level appearance and timed presenter feedback remain open.
 - `0245-ihsan-dashboard-section-cards.md` — D2's standalone dashboard separates approvals, project details, scenarios, registers, deadlines, commitments and audit into cards to reduce visual density without changing its offline behavior.
 - `0246-ihsan-dashboard-plain-language-navigation.md` — the standalone dashboard leads with a plain-language overview, uses fragment navigation and native foldouts, removes duplicate project details, and keeps its sample-data and human-decision boundaries explicit.
+- `0247-ihsan-three-project-demo.md` — retain Mogadishu and add synthetic Kismayo fisheries and Baidoa solar-water projects; run separate analyst and governance reviews per project, and show each persona's contributions without inventing missing economics or claiming external review.
 
 ## Template
 

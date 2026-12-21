@@ -74,6 +74,9 @@ def test_reset_seeds_the_demo_tenant(freeda_home):
     assert load("voice_note")["transcript"].startswith("Three things")
     assert load("calendar")
     assert load("documents/deal-cold-storage")["title"].startswith("Mogadishu")
+    assert summary["documents"] == 3
+    assert load("documents/deal-kismayo-cold-chain")["location"] == "Kismayo, Somalia"
+    assert load("documents/deal-solar-water-expansion")["location"] == "Baidoa, Somalia"
     assert len(read_audit()) == 1             # a seeded audit line
 
 

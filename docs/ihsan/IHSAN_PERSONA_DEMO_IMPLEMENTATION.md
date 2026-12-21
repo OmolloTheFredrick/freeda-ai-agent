@@ -68,12 +68,12 @@ The story should be understandable as one team handling one request. Do not clai
 
 ### D2 — Surface the work and provenance
 
-- `core/freeda_core/ihsan_demo/dashboard.py` renders a plain-language overview, section navigation, one foldable project detail, separate example scenarios, foldable dates/follow-ups, and folded activity details. The project summary itself opens its matching details. Supporting sections show fixture facts, unverified partner claims, evidence gaps, human decision ownership, persona contributions and sources, and the internal adviser-question draft. Missing journey state displays a CLI run hint rather than invented activity.
+- `core/freeda_core/ihsan_demo/dashboard.py` renders a plain-language overview, section navigation, foldable project details, separate example scenarios, foldable dates/follow-ups, and folded activity details. Each project summary opens its own details. The Team contributions section shows the EA, Analyst and Chief of Staff input for each of three synthetic opportunities, including each analyst screen and internal adviser-question draft. Project facts, unverified or unsupplied claims, evidence gaps and human decision ownership remain clear. Missing journey state displays a CLI run hint rather than invented activity.
 - The water-utility example and suspicious payment-change message are visibly separate from the project. Fixture and journey-derived text is HTML-escaped. The dashboard remains self-contained/local with no scripts, network dependency or new permission path.
 - Updated `IHSAN_DEMO_SCRIPT.md` with the project click-through and `IHSAN_REAL_VS_SIMULATED.md` with the fixture-driven persona journey and local dashboard limitations.
 - Reuse the current Home integration only behind `FREEDA_IHSAN_DEMO`; flag-off Home remains unchanged. Do not make the dashboard or persona prototype an implicit new Freeda product feature.
 
-**Acceptance:** `tests/test_ihsan_demo.py` and `tests/test_ihsan_demo_persona_journey.py` check local navigation, foldable project/review details, separation of other examples, journey provenance and escaping of hostile fixture text. The dashboard does not claim the project journey has a sent/approved external message; it explains that people decide and that independent reviews remain pending.
+**Acceptance:** `tests/test_ihsan_demo.py` and `tests/test_ihsan_demo_persona_journey.py` check three project fixtures and screens, per-project persona contributions, local navigation, foldable project/review details, separation of other examples, journey provenance and escaping of hostile fixture text. The dashboard does not claim the project journey has a sent/approved external message; it explains that people decide and that independent reviews remain pending.
 
 ### D3 — Prove the control boundaries
 

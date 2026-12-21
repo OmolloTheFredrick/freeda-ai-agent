@@ -29,11 +29,11 @@ def test_analyst_fixture_mapping_keeps_kismayo_and_mogadishu_separate():
         "local cold-chain operator (name withheld)", 1_200_000)
 
 
-def test_persona_journey_uses_one_mogadishu_fixture_and_keeps_reviews_open(tmp_path):
+def test_persona_journey_reviews_three_projects_and_keeps_decisions_open(tmp_path):
     root = tmp_path / "ihsan-demo"
     payload = run_in_demo_root(root)
 
-    assert payload["scenario_id"] == "ihsan-persona-mogadishu-cold-storage-v1"
+    assert payload["scenario_id"] == "ihsan-persona-three-projects-v1"
     assert payload["status"] == "incomplete"
     assert payload["project"]["id"] == fixtures.DEAL["id"]
     assert payload["project"]["location"] == "Mogadishu, Somalia"
@@ -53,6 +53,16 @@ def test_persona_journey_uses_one_mogadishu_fixture_and_keeps_reviews_open(tmp_p
     assert "No advisor has been contacted" in payload["outputs"][
         "governance_advisor_brief"]["outputs"][0]["text"]
     assert payload["outputs"]["combined_summary"]["open_items"]
+    assert [row["id"] for row in payload["projects"]] == [
+        "deal-cold-storage", "deal-kismayo-cold-chain", "deal-solar-water-expansion"]
+    assert len(payload["outputs"]["screenings"]) == 3
+    assert len(payload["outputs"]["governance_reviews"]) == 3
+    assert all(row["decision_owner"] == "human"
+               for row in payload["outputs"]["project_summaries"].values())
+    assert all(row["status"] == "complete"
+               for row in payload["outputs"]["screenings"].values())
+    assert all(row["status"] == "complete"
+               for row in payload["outputs"]["governance_reviews"].values())
     assert payload["audit"]["valid"] is True
 
     screening_text = payload["outputs"]["screening"]["outputs"][0]["text"]
@@ -79,13 +89,13 @@ def test_persona_journey_is_semantically_repeatable_and_audit_has_no_raw_inputs(
 
     assert first_events == second_events
     assert [row["event_id"] for row in second["timeline"]] == [
-        "journey-01", "journey-02", "journey-03"]
+        f"journey-{index:02d}" for index in range(1, 8)]
     assert sentinel.read_text(encoding="utf-8") == "untouched"
     assert {row["persona_id"] for row in second["timeline"]} == {
         "executive-assistant", "investment-analyst", "chief-of-staff"}
     assert second["outputs"]["screening"]["status"] == "complete"
     assert second["outputs"]["governance_advisor_brief"]["status"] == "complete"
-    assert len(second["timeline"]) == 3
+    assert len(second["timeline"]) == 7
     audit_text = (root / "persona-state" / "audit" / "ihsan-personas.jsonl").read_text()
     assert "Synthetic CEO voice-note transcript:" not in audit_text
     assert "Proposed structure:" not in audit_text
@@ -130,7 +140,7 @@ def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
     assert "Independent reviews still needed; nobody has been contacted" in document
     assert "Water utility update" in document
     assert "Suspicious payment-change message" in document
-    assert "Not evidence for the cold-storage project" in document
+    assert "Not evidence for these investment opportunities" in document
     assert "No adviser was contacted" in document
     assert "dashboard-card projects-overview" in document
     assert "class='project-detail foldout'" in document
@@ -139,6 +149,16 @@ def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
     assert "What happened" in document
     assert "decision owner: human" not in document
     assert document.count("id='project-detail-deal-cold-storage'") == 1
+    assert document.count("id='project-detail-deal-kismayo-cold-chain'") == 1
+    assert document.count("id='project-detail-deal-solar-water-expansion'") == 1
+    assert "Kismayo fisheries cold-chain pilot" in document
+    assert "Solar-powered water utility expansion" in document
+    assert document.count("how the team helped") == 3
+    assert "Team contributions" in document
+    team_card = document.split("<h2>Team contributions</h2>", 1)[1].split("</section>", 1)[0]
+    assert team_card.count("<h4>Investment Analyst</h4>") == 3
+    assert team_card.count("<h4>Chief of Staff</h4>") == 3
+    assert team_card.count("<h4>Executive Assistant</h4>") == 3
     assert "How the team reviewed it" in document
 
 
@@ -148,14 +168,17 @@ def test_dashboard_escapes_persona_journey_fixture_text(freeda_home):
     run_in_demo_root(root)
     journey_path = root / "persona-state" / "journey.json"
     payload = json.loads(journey_path.read_text(encoding="utf-8"))
-    payload["project"]["partner_claims"]["label"] = "<script>alert('project')</script>"
-    payload["outputs"]["combined_summary"]["open_items"].append(
+    payload["projects"][0]["partner_claims"]["label"] = "<script>alert('project')</script>"
+    payload["projects"][0]["combined_summary"]["open_items"].append(
         "<img src=x onerror=alert('evidence')>")
+    payload["projects"][0]["screening"]["outputs"][0]["text"] = "<svg onload=alert('screen')>"
     journey_path.write_text(json.dumps(payload), encoding="utf-8")
 
     document = render_dashboard(collect_dashboard(MockM365()))
 
     assert "&lt;script&gt;alert(&#x27;project&#x27;)&lt;/script&gt;" in document
     assert "&lt;img src=x onerror=alert(&#x27;evidence&#x27;)&gt;" in document
+    assert "&lt;svg onload=alert(&#x27;screen&#x27;)&gt;" in document
     assert "<script>alert('project')</script>" not in document
     assert "<img src=x onerror=alert('evidence')>" not in document
+    assert "<svg onload=alert('screen')>" not in document

@@ -66,7 +66,8 @@ def _persona_journey(tenant: MockM365) -> dict[str, Any] | None:
         data = json.loads(resolved.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("project"), dict):
+    if not isinstance(data, dict) or not (
+            isinstance(data.get("project"), dict) or isinstance(data.get("projects"), list)):
         return None
     if not isinstance(data.get("timeline"), list):
         return None
@@ -161,14 +162,25 @@ def _list_items(rows: list[Any], *, empty: str) -> str:
     return "<ul>" + "".join(f"<li>{_esc(row)}</li>" for row in rows) + "</ul>"
 
 
+def _journey_project(journey: dict[str, Any] | None, project_id: str) -> dict[str, Any]:
+    if not journey:
+        return {}
+    projects = journey.get("projects") or [journey.get("project") or {}]
+    return next((row for row in projects if isinstance(row, dict)
+                 and str(row.get("id") or "") == project_id), {})
+
+
 def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
-    if not journey or str(journey.get("project", {}).get("id") or "") != project_id:
+    project = _journey_project(journey, project_id)
+    if not project:
         return ("<p class='muted'>Persona journey not run yet. Run "
                 "<code>PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas</code> "
                 "to create the local fixture journey.</p>")
     parts = ["<div class='journey-timeline'>"]
     for event in journey.get("timeline") or []:
         if not isinstance(event, dict):
+            continue
+        if project_id not in (event.get("input_refs") or []):
             continue
         persona = str(event.get("persona_id") or "Persona")
         status = str(event.get("status") or "unknown")
@@ -188,7 +200,8 @@ def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
                 _esc(_source_label(str(ref))) for ref in refs) + "</p>")
         parts.append("</div></details>")
     parts.append("</div>")
-    summary = (journey.get("outputs") or {}).get("combined_summary") or {}
+    summary = project.get("combined_summary") or (
+        (journey.get("outputs") or {}).get("combined_summary") if journey else {}) or {}
     if summary:
         parts.append("<p class='decision-note'><strong>Current view:</strong> "
                      f"{_esc(summary.get('recommendation') or 'Review pending')}. "
@@ -199,7 +212,8 @@ def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
         if pending_reviews:
             parts.append("<p><strong>Independent reviews still needed; nobody has been contacted:</strong> "
                          + ", ".join(_esc(row) for row in pending_reviews) + "</p>")
-    advisor_output = (((journey or {}).get("outputs") or {}).get("governance_advisor_brief") or {})
+    advisor_output = project.get("governance_advisor_brief") or (
+        ((journey or {}).get("outputs") or {}).get("governance_advisor_brief") or {})
     advisor_outputs = advisor_output.get("outputs") or []
     advisor_text = next((row.get("text") for row in advisor_outputs
                          if isinstance(row, dict) and row.get("text")), "")
@@ -213,9 +227,50 @@ def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
     return "\n".join(parts)
 
 
+def _team_contribution_card(journey: dict[str, Any] | None) -> str:
+    parts = ["<p class='muted'>Each project gets its own screen, governance check and internal next steps.</p>"]
+    if not journey:
+        return _dashboard_card("Team contributions", "<p class='muted'>Run the offline project rehearsal to show contributions.</p>")
+    for project in journey.get("projects") or [journey.get("project") or {}]:
+        if not isinstance(project, dict):
+            continue
+        title = _esc(project.get("title") or project.get("id"))
+        screen = project.get("screening") or {}
+        counsel = project.get("governance_advisor_brief") or {}
+        analyst_inputs = [str(row.get("contribution") or "")
+                          for row in screen.get("consultations") or []
+                          if isinstance(row, dict) and row.get("contribution")]
+        chief_inputs = [str(row.get("contribution") or "")
+                        for row in counsel.get("consultations") or []
+                        if isinstance(row, dict) and row.get("contribution")]
+        ea_inputs = [row for row in chief_inputs if "internal next steps" in row]
+        chief_inputs = [row for row in chief_inputs if row not in ea_inputs]
+        screen_text = next((row.get("text") for row in screen.get("outputs") or []
+                            if isinstance(row, dict) and row.get("text")), "Screen prepared for review.")
+        counsel_text = next((row.get("text") for row in counsel.get("outputs") or []
+                             if isinstance(row, dict) and row.get("text")), "Questions prepared for review.")
+        parts.append(
+            "<details class='foldout'><summary>" + title + " — how the team helped</summary>"
+            "<h4>Investment Analyst</h4>" +
+            _list_items(analyst_inputs or ["Screened the opportunity and identified checks still needed."], empty="") +
+            "<details class='foldout'><summary>Read the screening note</summary><pre class='journey-draft'>"
+            + _esc(screen_text) + "</pre></details>"
+            "<h4>Chief of Staff</h4>" +
+            _list_items(chief_inputs or ["Prepared governance and adviser questions; made no legal conclusion."], empty="") +
+            "<details class='foldout'><summary>Read the internal adviser questions</summary><pre class='journey-draft'>"
+            + _esc(counsel_text) + "</pre></details>"
+            "<h4>Executive Assistant</h4>" +
+            _list_items(ea_inputs or ["Routed the request and prepared follow-ups; nobody was contacted."], empty="") +
+            "</details>"
+        )
+    return _dashboard_card("Team contributions", "\n".join(parts), section_id="team")
+
+
 def _source_label(ref: str) -> str:
     labels = {
         "deal-cold-storage": "sample project record",
+        "deal-kismayo-cold-chain": "Kismayo sample project record",
+        "deal-solar-water-expansion": "Baidoa sample project record",
         "mail-2-partner-proposal": "sample partner proposal",
         "synthetic-ceo-voice-note": "sample CEO voice note",
         "synthetic-advisor-coverage-none": "no adviser review supplied",
@@ -225,9 +280,10 @@ def _source_label(ref: str) -> str:
 
 def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str:
     anchor = _anchor_id(deal.get("id"))
-    project = ((journey or {}).get("project") or {})
+    project = _journey_project(journey, str(deal.get("id") or ""))
     claims = project.get("partner_claims") or {}
-    label = str(claims.get("label") or "Fixture / partner figures are synthetic and unverified")
+    label = str(claims.get("label") or (deal.get("partner_claims") or {}).get("label")
+                 or "Sample description; claims have not been verified")
     claim_rows = []
     for key, title in (("revenue_usd", "Steady-state revenue"),
                        ("operating_costs_usd", "Steady-state operating costs"),
@@ -242,7 +298,7 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
         claim_rows.append(f"<tr><th>{_esc(title)}</th><td>{_esc(value)}</td></tr>")
     claim_table = ("<table class='compact-table'><tbody>" + "".join(claim_rows)
                    + "</tbody></table>" if claim_rows else
-                   "<p class='muted'>Run the persona journey to load the synthetic partner-claim summary.</p>")
+                   "<p class='muted'>No commercial figures were supplied for this sample.</p>")
     ask = deal.get("ask_usd")
     ask_text = f"USD {ask:,}" if isinstance(ask, (int, float)) else str(ask or "Not provided")
     facts = [
@@ -293,7 +349,7 @@ def _separate_scenarios_section() -> str:
     return "\n".join([
         "<div class='scenario-grid'>",
         "<article class='scenario-card'><h3>Water utility update</h3>",
-        "<p>Separate synthetic operations email: performance figures, repair estimate and complaint-count discrepancy. Not evidence for the cold-storage project.</p></article>",
+        "<p>Separate synthetic operations email: performance figures, repair estimate and complaint-count discrepancy. Not evidence for these investment opportunities.</p></article>",
         "<article class='scenario-card safety-card'><h3>Suspicious payment-change message</h3>",
         "<p>A separate fictional safety example. It is treated as untrusted, flagged for review, and cannot change payment details.</p></article>",
         "</div>",
@@ -344,6 +400,7 @@ def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None
                         class_name="projects-overview", section_id="project"),
         _dashboard_card("Other examples", scenarios,
                         class_name="scenarios-overview", section_id="examples"),
+        _team_contribution_card(journey),
         _dashboard_card("Dates and follow-ups",
                         _deadlines_table(registers["deadlines"]) +
                         _commitments_table(registers["commitments"]),
@@ -471,7 +528,8 @@ def render_html(data: dict[str, Any]) -> str:
         "</header>",
         "<nav aria-label='Dashboard sections'>"
         "<a href='#overview'>Overview</a><a href='#project'>Project</a>"
-        "<a href='#examples'>Other examples</a><a href='#records'>Dates and follow-ups</a>"
+        "<a href='#examples'>Other examples</a><a href='#team'>Team contributions</a>"
+        "<a href='#records'>Dates and follow-ups</a>"
         "<a href='#activity'>Activity details</a></nav>",
         "<main>",
         f"<section class='dashboard-card overview' id='overview'>"

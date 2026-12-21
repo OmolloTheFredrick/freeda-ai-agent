@@ -1,3 +1,12 @@
+## 2026-12-21 — Ihsan persona demo: three project examples and broader team input
+
+- Why: the owner asked for two more test projects and for each of the three personas to contribute more visibly.
+- What changed: kept the Mogadishu cold-storage fixture and added synthetic Kismayo fisheries cold-chain and Baidoa solar-water projects. Their missing commercial/technical evidence is explicitly not supplied; no new economics were invented. The offline journey now runs a separate Analyst screen and Chief of Staff governance/adviser-question review for each project, and the Executive Assistant routes all three and prepares internal follow-ups. The dashboard lists all projects and shows each persona's contribution and draft evidence per opportunity. All actions remain internal; no contact or approval is requested. Added decision 0247, D2 plan notes and regression tests.
+- Flags: no defaults changed. The default workspace/Home remains unchanged; no live inbox, model or bridge behavior added.
+- Verification (2026-12-21, starting commit `39e53d5`): baseline full suite **1,853 passed / 1 known unrelated calendar test failed**; after changes, full suite **1,853 passed / same 1 unrelated failure**; focused Ihsan tests **59 passed**; evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed. An isolated rerun reconfirmed the workspace calendar test expects an event that the current-time agenda does not render; no workspace files were changed.
+- Restart: no workspace or bridge restart is expected because neither is changed. The disposable dashboard was regenerated and opened once.
+- References: decision 0247.
+
 ## 2026-12-21 — Ihsan dashboard: plain-language navigation and foldouts
 
 - Why: the owner said the dashboard was too full and mechanical for non-technical viewers, and requested foldable sections, navigation and tabs.
