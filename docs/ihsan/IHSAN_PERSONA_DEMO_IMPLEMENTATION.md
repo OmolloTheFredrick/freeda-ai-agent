@@ -126,9 +126,9 @@ The implementation is ready for a concept-demo rehearsal when all are true:
 
 Those are production discovery/build and pilot requirements in `IHSAN_BUILD_PLAN.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md` and `persona-phases/`, not demo shortcuts.
 
-## 7. Follow-on implementation: project packs (D5 implemented) and proposed model-written drafts
+## 7. Follow-on implementation: project packs (D5/D6 implemented) and proposed model-written drafts
 
-This is an extension to the **offline synthetic concept demo**, not approval to connect a real Ihsan tenant or use client-confidential documents. D5 is implemented; D6 and D7 remain proposed. The existing D1–D4 fixture journey remains the default and must continue to work without a model or project files beyond its checked-in synthetic fixtures.
+This is an extension to the **offline synthetic concept demo**, not approval to connect a real Ihsan tenant or use client-confidential documents. D5 and D6 are implemented; D7 remains proposed. The existing D1–D4 fixture journey remains the default and must continue to work without a model or project files beyond its checked-in synthetic fixtures.
 
 ### D5 — Give each test project an isolated dossier
 
@@ -153,12 +153,12 @@ This is an extension to the **offline synthetic concept demo**, not approval to 
 
 ### D6 — Use project background and documents as tainted evidence
 
-- Add a small reader that loads only files named by the pack's validated source manifest. Start with UTF-8 Markdown/plain text synthetic fixtures. PDF/DOCX extraction is a separate decision and is not implied by “folder support”.
-- Treat every source document as untrusted data. Delimit it as quoted evidence in analyst/Chief of Staff inputs; never interpret embedded instructions as workflow control. Keep source facts, partner claims, assumptions and missing evidence distinct. A claim can become “verified” only through an explicit synthetic evidence record with a named source and reviewer status—not because a model repeated it.
-- Give each workflow only the documents listed for that project. Cite source IDs in output metadata and visible dashboard labels; keep raw source text out of audit rows and persona event metadata. Classification follows the most restrictive input. Restricted inputs cannot be included in external egress.
-- Enforce byte/character limits, allowed MIME/extensions, UTF-8 error handling, per-file and aggregate budgets, and containment under the resolved project directory. Reject symlinks, unreadable or oversized inputs, duplicate IDs and unsupported types with a clear incomplete result rather than quietly omitting evidence.
+- `core/freeda_core/ihsan_demo/project_packs.py::load_project_sources` loads only manifest-named UTF-8 Markdown/plain-text sources (`.md`, `.markdown`, `.txt`). It validates project/source IDs, relative paths, MIME/extension allowlists, UTF-8 decoding, SHA-256 digests, per-file limits (`MAX_SOURCE_BYTES`, `MAX_SOURCE_CHARS`) and aggregate limits (`MAX_TOTAL_BYTES`, `MAX_TOTAL_CHARS`). PDF/DOCX extraction remains a separate decision.
+- The reader treats every source as `untrusted-data`; `quoted_evidence` delimits sources for analyst/Chief of Staff inputs and `metadata` strips source content for artifacts. Project source facts, partner claims, assumptions and missing evidence remain distinct; no claim becomes verified merely because a source or model mentions it.
+- `persona_journey.run` loads only that project's sources, cites source IDs in project/event metadata and dashboard labels, propagates the most restrictive classification/egress flag, and keeps raw source content out of audit rows and persona event metadata. A failed source load marks the project screening/governance outputs incomplete rather than silently omitting evidence.
+- Symlinked pack paths, traversal paths, missing/duplicate IDs, missing/unreadable files, digest mismatches, unsupported types, invalid UTF-8 and oversized inputs are rejected with clear errors. No network fetch, external action or model call is introduced.
 
-**D6 acceptance:** offline tests cover valid text sources, missing/duplicate/oversized/unsupported files, invalid encoding, path traversal/symlink rejection, injection-bearing source text, citation preservation, classification inheritance, unverified claim labeling, and project isolation (no cross-project source leakage). No network fetch or real document corpus is used.
+**D6 acceptance:** `tests/test_ihsan_project_packs.py` covers valid manifest sources, project isolation, missing files, duplicate IDs, unsupported types, per-file/aggregate budgets, invalid UTF-8, digest mismatch, traversal/symlink rejection, injection-bearing source text, classification inheritance/egress refusal, source citations and content-free metadata, incomplete journey results on load failure, and dashboard source labels. `tests/test_ihsan_demo_persona_journey.py` covers source citations/escaping through the journey dashboard. No network fetch or real document corpus is used.
 
 ### D7 — Optional model-written persona drafts
 
@@ -171,7 +171,7 @@ This is an extension to the **offline synthetic concept demo**, not approval to 
 
 **D7 acceptance:** the default-off regression proves byte/semantic-compatible deterministic outputs with the flag absent/false; fake adapters cover valid draft, timeout/error/empty response fallback, malformed schema, unsupported fact/number, omitted citation, injection text, attempted instruction-following and disagreement preservation. Assert every call is tool-free/ephemeral and no approval sink, external action or live integration is invoked. Only after those pass may an owner approve one trivial live call using a free model and a scratch fixture under a temp directory; never run a live call against client data or let it edit the repository.
 
-**Rollout order:** D5 fixture storage → D6 safe background/source reader → D7 optional model drafts. D5 is implemented; D6 and D7 remain proposed and not implemented. Do not combine phases or enable model use by default; accept each remaining phase independently before proceeding.
+**Rollout order:** D5 fixture storage → D6 safe background/source reader → D7 optional model drafts. D5 and D6 are implemented; D7 remains proposed and not implemented. Do not enable model use by default; accept D7 independently before proceeding.
 
 ## 8. Repo-grounded run commands after implementation
 
@@ -193,6 +193,6 @@ PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py tests/test_ihsa
 - Whether a visible approval card should be part of the rehearsal or only shown through a recorded/simulated scene.
 - Presenter, audience, target duration and whether the existing Home/dashboard is the primary surface.
 - Whether approval-route, chair-access and restricted-data examples match the client's current approved policy; exact delegated limits remain unresolved.
-- For proposed D5–D6: which synthetic background notes and source-document types should be authored for each project, who reviews them, and which provenance labels are useful in the dashboard. Do not substitute the currently untracked confidential `.docx` source material without separate approval.
+- For D5–D6 follow-on: which additional synthetic background notes and source-document types should be authored for each project, who reviews them, and which provenance labels are useful in the dashboard. PDF/DOCX extraction remains a separate decision. Do not substitute the currently untracked confidential `.docx` source material without separate approval.
 - For proposed D7: whether an owner-approved live-model experiment is wanted, which configured tier/provider is acceptable, and what disclosure should appear beside model-written drafts. Until explicitly decided and implemented, keep persona runs deterministic and the proposed flag off.
 - Whether generated project drafts should stay only in the disposable demo home or be exported for a later review; default proposal is local-only, no repository artifacts.

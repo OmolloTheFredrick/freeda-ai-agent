@@ -366,6 +366,7 @@ def seed_project_packs(root: Path, deals: list[dict[str, Any]] | None = None) ->
                 "label": "synthetic demo fixture; unverified",
                 "classification": str(deal.get("classification") or "Confidential"),
                 "trust": "untrusted-data",
+                "mime_type": "text/markdown",
                 "sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
             })
 

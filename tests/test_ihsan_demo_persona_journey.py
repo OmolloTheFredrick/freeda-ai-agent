@@ -31,6 +31,7 @@ def test_analyst_fixture_mapping_keeps_kismayo_and_mogadishu_separate():
 
 def test_persona_journey_reviews_three_projects_and_keeps_decisions_open(tmp_path):
     root = tmp_path / "ihsan-demo"
+    fixtures.seed_project_packs(root)
     payload = run_in_demo_root(root)
 
     assert payload["scenario_id"] == "ihsan-persona-three-projects-v1"
@@ -79,6 +80,7 @@ def test_persona_journey_is_semantically_repeatable_and_audit_has_no_raw_inputs(
     outside.mkdir()
     sentinel = outside / "keep.txt"
     sentinel.write_text("untouched", encoding="utf-8")
+    fixtures.seed_project_packs(root)
     first = run_in_demo_root(root)
     first_events = [(row["persona_id"], row["skill_id"], row["status"])
                     for row in first["timeline"]]
@@ -156,10 +158,16 @@ def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
     assert document.count("how the team helped") == 3
     assert "Team contributions" in document
     team_card = document.split("<h2>Team contributions</h2>", 1)[1].split("</section>", 1)[0]
+    assert team_card.count("Sources cited:") == 3
     assert team_card.count("<h4>Investment Analyst</h4>") == 3
     assert team_card.count("<h4>Chief of Staff</h4>") == 3
     assert team_card.count("<h4>Executive Assistant</h4>") == 3
     assert "How the team reviewed it" in document
+    assert "Project sources" in document
+    assert "Sources cited" in document
+    assert "synthetic project background" in document
+    assert "synthetic opportunity brief" in document
+    assert "Project source files are treated as untrusted sample data" in document
 
 
 def test_dashboard_escapes_persona_journey_fixture_text(freeda_home):

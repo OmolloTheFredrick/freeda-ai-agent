@@ -1,3 +1,12 @@
+## 2026-12-21 — Ihsan persona demo D6: load project sources as tainted evidence
+
+- Why: implement D6 of decision 0248 so each project’s dossier background and source files can inform the offline persona journey safely and traceably.
+- What changed: added `project_packs.py` with a manifest-only reader that enforces path containment, symlink rejection, project/source ID validation, allowed UTF-8 text types, MIME/extension checks, SHA-256 verification, and per-file/aggregate budgets. The persona journey quotes sources as untrusted evidence in analyst/Chief of Staff inputs, cites source IDs in metadata/dashboard labels, inherits the most restrictive classification/egress flag, and marks a project incomplete when loading fails. Raw source text stays out of audit rows, timeline metadata and content-free project source metadata. Added `tests/test_ihsan_project_packs.py`, dashboard citation coverage and decision 0250. D7 remains unimplemented.
+- Flags: none added or changed; no model or live integration behavior changed.
+- Verification (2026-12-21, base `2bd77fc`): baseline full suite **1,856 passed / 1 known unrelated calendar failure**; final focused Ihsan tests **69 passed**; full suite **1,863 passed / same 1 unrelated workspace calendar failure**; evals **41/41** and **11/11**; Ruff, file-length check (**567 files**) and `git diff --check` passed.
+- Restart: no workspace or bridge restart required; only offline persona/demo code and docs changed. No process was restarted.
+- References: decisions 0248 and 0250.
+
 ## 2026-12-21 — Ihsan persona demo D5: seed per-project dossier packs
 
 - Why: implement D5 of decision 0248 so each synthetic test project has its own local dossier for background, source provenance and open evidence.

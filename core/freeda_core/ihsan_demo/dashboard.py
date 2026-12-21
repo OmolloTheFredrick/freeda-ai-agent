@@ -249,8 +249,20 @@ def _team_contribution_card(journey: dict[str, Any] | None) -> str:
                             if isinstance(row, dict) and row.get("text")), "Screen prepared for review.")
         counsel_text = next((row.get("text") for row in counsel.get("outputs") or []
                              if isinstance(row, dict) and row.get("text")), "Questions prepared for review.")
+        source_refs = list(project.get("source_refs") or [])
+        source_load = project.get("source_load") or {}
+        source_line = ""
+        if source_refs:
+            source_line = (
+                "<p class='muted'>Sources cited: "
+                + ", ".join(_esc(_source_label(str(ref))) for ref in source_refs)
+                + "</p>"
+            )
+        if source_load and not source_load.get("ok"):
+            source_line += "<p class='status-banner'>Source loading incomplete.</p>"
         parts.append(
             "<details class='foldout'><summary>" + title + " — how the team helped</summary>"
+            + source_line +
             "<h4>Investment Analyst</h4>" +
             _list_items(analyst_inputs or ["Screened the opportunity and identified checks still needed."], empty="") +
             "<details class='foldout'><summary>Read the screening note</summary><pre class='journey-draft'>"
@@ -271,6 +283,8 @@ def _source_label(ref: str) -> str:
         "deal-cold-storage": "sample project record",
         "deal-kismayo-cold-chain": "Kismayo sample project record",
         "deal-solar-water-expansion": "Baidoa sample project record",
+        "project-background": "synthetic project background",
+        "opportunity-brief": "synthetic opportunity brief",
         "mail-2-partner-proposal": "sample partner proposal",
         "synthetic-ceo-voice-note": "sample CEO voice note",
         "synthetic-advisor-coverage-none": "no adviser review supplied",
@@ -309,6 +323,33 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
         ("Handling label", _class_badge(str(deal.get("classification") or "Internal"))),
     ]
     missing = list(deal.get("missing") or [])
+    source_refs = list(project.get("source_refs") or [])
+    source_load = project.get("source_load") or {}
+    source_parts = []
+    if source_refs:
+        source_parts.append(
+            "<p><strong>Sources cited:</strong> "
+            + ", ".join(_esc(_source_label(str(ref))) for ref in source_refs)
+            + "</p>"
+        )
+    if source_load:
+        source_parts.append(
+            "<p class='muted'>Handling label: "
+            + _esc(source_load.get("classification") or project.get("classification") or "Confidential")
+            + (" · external sharing not allowed" if not source_load.get("egress_allowed", True) else "")
+            + "</p>"
+        )
+        if not source_load.get("ok"):
+            source_parts.append(
+                "<p class='status-banner'>Source loading incomplete: "
+                + "; ".join(_esc(row) for row in source_load.get("errors") or [])
+                + "</p>"
+            )
+        else:
+            source_parts.append(
+                "<p class='muted'>Project source files are treated as untrusted sample data; "
+                "their claims remain unverified.</p>"
+            )
     return "\n".join([
         f"<details class='project-detail foldout' id='{_esc(anchor)}'>",
         "<summary class='project-card'>",
@@ -322,6 +363,8 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
         "<div class='fact-grid'>" + "".join(
             f"<div><span>{_esc(title)}</span><strong>{value}</strong></div>"
             for title, value in facts) + "</div>",
+        "<details class='foldout'><summary>Project sources</summary>"
+        + "".join(source_parts) + "</details>",
         "<details class='foldout'><summary>What the partner says about the deal</summary>",
         f"<p class='muted'>{_esc(label)}</p>", claim_table,
         "<p><strong>Target return:</strong> "
