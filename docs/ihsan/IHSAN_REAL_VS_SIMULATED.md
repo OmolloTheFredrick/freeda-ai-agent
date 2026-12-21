@@ -19,6 +19,7 @@
 | **ERP** | **Not shown** | Read-only Odoo/ERP connector (after the ERP decision) |
 | **Registers** | **Partial** — demo deal register | The ten registers, kept current |
 | **Dashboard** | **Partial** — simple demo view | Secure dashboard: approvals, audit, registers |
+| **Clickable project dossier / persona journey** | **Local prototype** — clickable synthetic project card opens a fixture detail and the D1 offline persona journey artifact; no real advisor contact, evidence validation, live data or workspace Home integration | Approved project records, permission-enforced project access, verified source links and production review workflow |
 | **Model** | **Claude where available**, else a stand-in — say which | Claude, enterprise, **no training on Ihsan data**, regional |
 | **Retention / backups** | **None** — local demo data | Retention/deletion terms, daily backups, tested restore |
 | **Residency / hosting** | **Simulated** — local laptop | Approved cloud region inside the client's tenant |

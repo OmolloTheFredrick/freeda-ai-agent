@@ -7,7 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from freeda_core.ihsan_demo import fixtures
+from freeda_core.ihsan_demo import (MockM365, collect_dashboard, fixtures,
+                                    render_dashboard, reset)
 from freeda_core.ihsan_demo.persona_journey import run_in_demo_root
 from freeda_core.ihsan_personas.workflow_investment import _deal_facts
 
@@ -110,3 +111,42 @@ def test_personas_cli_resets_and_runs_under_freeda_home_without_live_flags(tmp_p
     assert (root / "inbox.json").is_file()
     assert (root / "persona-state" / "journey.json").is_file()
     assert not (tmp_path / "freeda-home" / "principals").exists()
+
+
+def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
+    reset()
+    run_in_demo_root(fixtures.demo_root())
+
+    document = render_dashboard(collect_dashboard(MockM365()))
+
+    assert "class='project-card' href='#project-detail-deal-cold-storage'" in document
+    assert "id='project-detail-deal-cold-storage'" in document
+    assert "Project fixture facts" in document
+    assert "Partner claims" in document
+    assert "synthetic partner claims; unverified" in document
+    assert "Incomplete &mdash; synthetic fixture" in document
+    assert "decision owner: human" in document
+    assert "External reviews pending; none contacted" in document
+    assert "Water utility update" in document
+    assert "Bank-detail change / injection safety test" in document
+    assert "Not evidence for the cold-storage project" in document
+    assert "No advisor has been contacted" in document
+
+
+def test_dashboard_escapes_persona_journey_fixture_text(freeda_home):
+    reset()
+    root = fixtures.demo_root()
+    run_in_demo_root(root)
+    journey_path = root / "persona-state" / "journey.json"
+    payload = json.loads(journey_path.read_text(encoding="utf-8"))
+    payload["project"]["partner_claims"]["label"] = "<script>alert('project')</script>"
+    payload["outputs"]["combined_summary"]["open_items"].append(
+        "<img src=x onerror=alert('evidence')>")
+    journey_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    document = render_dashboard(collect_dashboard(MockM365()))
+
+    assert "&lt;script&gt;alert(&#x27;project&#x27;)&lt;/script&gt;" in document
+    assert "&lt;img src=x onerror=alert(&#x27;evidence&#x27;)&gt;" in document
+    assert "<script>alert('project')</script>" not in document
+    assert "<img src=x onerror=alert('evidence')>" not in document

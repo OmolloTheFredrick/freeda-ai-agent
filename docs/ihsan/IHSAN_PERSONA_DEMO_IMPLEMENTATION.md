@@ -68,12 +68,12 @@ The story should be understandable as one team handling one request. Do not clai
 
 ### D2 — Surface the work and provenance
 
-- Extend `core/freeda_core/ihsan_demo/dashboard.py` to display the persona timeline, outputs/records, consultations, open decisions and approval/refusal outcomes alongside existing approvals/registers/audit.
-- Escape all displayed fixture or document-derived text. Keep the dashboard self-contained and local as it is now; do not add a network dependency or new permission path.
-- Add a scene-by-scene presenter script update in `IHSAN_DEMO_SCRIPT.md`, plus a concise real-vs-simulated row for persona orchestration and the local workbook/access prototype in `IHSAN_REAL_VS_SIMULATED.md`.
+- `core/freeda_core/ihsan_demo/dashboard.py` now renders the synthetic deals as clickable project cards using local fragment links. The detail section shows fixture facts, unverified partner claims, open evidence, human decision ownership, persona status/contributions, provenance references, classifications, approval state, and the CoS internal advisor-question draft. Missing journey state displays a CLI run hint rather than invented activity.
+- The water-utility email and bank-detail/injection probe are visibly separate demo scenarios, not project evidence. Fixture and journey-derived text is HTML-escaped. The dashboard remains self-contained/local with no scripts, network dependency or new permission path.
+- Updated `IHSAN_DEMO_SCRIPT.md` with the project click-through and `IHSAN_REAL_VS_SIMULATED.md` with the fixture-driven persona journey and local dashboard limitations.
 - Reuse the current Home integration only behind `FREEDA_IHSAN_DEMO`; flag-off Home remains unchanged. Do not make the dashboard or persona prototype an implicit new Freeda product feature.
 
-**Acceptance:** the presenter can follow one timeline from request to held/approved draft and final human decision, and every shown result identifies its persona and provenance.
+**Acceptance:** `tests/test_ihsan_demo_persona_journey.py` checks the local project link/detail, clear separation of the water/fraud scenarios, journey provenance and escaping of hostile fixture text. D2 does not claim the project journey has a sent/approved external message; it shows `not-requested` and pending human/external reviews honestly.
 
 ### D3 — Prove the control boundaries
 
@@ -135,7 +135,7 @@ PYTHONPATH=core:app:freeda-cli .venv/bin/python -m freeda_core.ihsan_personas --
 PYTHONPATH=. .venv/bin/python -m pytest tests/test_ihsan_demo.py tests/test_ihsan_personas_controlplane.py tests/test_ihsan_personas_phases.py -q
 ```
 
-`--personas` is implemented as the deterministic fixture-only D1 path. Run it with the project's exact package `PYTHONPATH`; it writes to `<FREEDA_HOME>/ihsan-demo/persona-state/` (or `~/.freeda/ihsan-demo/persona-state/` when `FREEDA_HOME` is unset). It does not use a live inbox, model writer or UI approval card. The structured output is not yet rendered in the dashboard; that is D2.
+`--personas` is implemented as the deterministic fixture-only D1 path. Run it with the project's exact package `PYTHONPATH`; it writes to `<FREEDA_HOME>/ihsan-demo/persona-state/` (or `~/.freeda/ihsan-demo/persona-state/` when `FREEDA_HOME` is unset). It does not use a live inbox, model writer or UI approval card. D2's standalone dashboard reads the contained journey artifact when available and shows a CLI hint when it is absent.
 
 ## 8. Open inputs to confirm before the rehearsal
 

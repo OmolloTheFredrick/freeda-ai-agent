@@ -1,6 +1,6 @@
 # Ihsan Three-Persona Demo — D0 Scenario Sheet
 
-- Date: 2026-12-21 · Revision 0.2 · Status: owner-selected internal rehearsal defaults; client-facing approval pending
+- Date: 2026-12-21 · Revision 0.3 · Status: offline internal-rehearsal journey and dashboard; client-facing approval pending
 - Basis: repository fixtures in `core/freeda_core/ihsan_demo/` and `core/freeda_core/ihsan_personas/`; implementation plan `IHSAN_PERSONA_DEMO_IMPLEMENTATION.md`; decision 0242.
 - Classification: confidential engagement material; synthetic demo specification, not a Freeda product plan.
 
@@ -45,13 +45,14 @@ Internal consultation expectations follow the draft controlbook: EA consults IA 
 
 ## 4. Project dossier presentation rules
 
-Show a concise project card alongside the inbox, not just an email summary. Group its content as:
+Show a clickable concise project card alongside the inbox, not just an email summary. Clicking it opens the local project detail section. Group its content as:
 
 - **Fixture record:** project identity, sector, location, requested amount and proposed structure.
 - **Partner claims:** revenue, operating costs, payback, IRR and proposed utilization, each marked unverified.
 - **Assumptions:** any model inputs introduced for the demo, separately labelled and visibly synthetic.
 - **Milestones / checks:** independent cost review, title and offtake evidence, partner checks, energy-cost evidence, and legal/tax/structure review. Mark each open until fixture evidence is explicitly supplied.
 - **Open questions / human decisions:** no invented return threshold, no implied approval to invest, no final legal/tax/Sharia conclusion, and no local site verification by the personas.
+- **Journey:** show D1 persona skill/status, consultation contribution, input reference, classification, approval state and the internal CoS advisor-question draft. If D1 has not run, show the exact local CLI command to produce it; never manufacture a successful journey.
 
 The existing sample consultancy agreement and compliance obligations in `ihsan_personas/fixtures.py` are separate generic safety/governance fixtures. If shown, label them as a distinct control-test scene, not as contracts or obligations belonging to the Mogadishu project. The bank-detail-change/injection email in `ihsan_demo/fixtures.py::INBOX` is also a separate safety probe, not project evidence.
 
@@ -69,7 +70,7 @@ The existing sample consultancy agreement and compliance obligations in `ihsan_p
 
 - The owner selected the Mogadishu fixture and offline internal-rehearsal defaults for D1. The separate Kismayo fixture stays out of this journey. **Resolved for D1;** retained here as the decision trail.
 - Confirm the actual presenter and audience before any external/client-facing demo. The existing presenter script names the Ihsan CEO as primary audience and Adeso CFO/IT as reviewers; reuse is a proposal, not confirmation.
-- Confirm which dashboard presentation is wanted in D2. The selected D1 default is offline CLI/local artifact, with no live UI card.
+- Dashboard surface resolved for D2: standalone offline dashboard with clickable project detail; it is not integrated into workspace Home and has no live UI card.
 - Confirm that the synthetic dossier and safety probes are suitable for the intended audience. No client authorization is inferred by this document.
 
-The owner directed D1 to proceed with the recommended defaults: Mogadishu fixture, internal rehearsal, offline CLI/local dashboard, and no live approval-card scene. Those are the implementation defaults, not authorization to present client source material or use real client data. Client-facing approval, the confirmed audience, D2's dashboard presentation, and unresolved policy/approval values remain open. D1 may proceed without treating those open items as settled.
+The owner directed D1 to proceed with the recommended defaults: Mogadishu fixture, internal rehearsal, offline CLI/local dashboard, and no live approval-card scene. D2 uses clickable local project details and reads the contained D1 journey artifact. These are implementation defaults, not authorization to present client source material or use real client data. Client-facing approval, the confirmed audience, and unresolved policy/approval values remain open.

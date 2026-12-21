@@ -9,6 +9,8 @@ untrusted email is shown as data, never as markup.
 from __future__ import annotations
 
 import html
+import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Optional
@@ -51,6 +53,26 @@ def _deal_row(deal: dict[str, Any]) -> dict[str, Any]:
                                if missing else "Proceed")}
 
 
+def _persona_journey(tenant: MockM365) -> dict[str, Any] | None:
+    """Load only the D1 journey artifact inside this demo tenant, never raw inputs."""
+    root = Path(tenant.root).resolve()
+    path = Path(tenant.root) / "persona-state" / "journey.json"
+    if path.is_symlink():
+        return None
+    try:
+        resolved = path.resolve(strict=True)
+        if root not in resolved.parents or resolved != root / "persona-state" / "journey.json":
+            return None
+        data = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("project"), dict):
+        return None
+    if not isinstance(data.get("timeline"), list):
+        return None
+    return data
+
+
 def collect(tenant: Optional[MockM365] = None) -> dict[str, Any]:
     """Gather the dashboard data from the demo tenant and the log."""
     tenant = tenant or build_tenant()
@@ -63,6 +85,7 @@ def collect(tenant: Optional[MockM365] = None) -> dict[str, Any]:
         "registers": {"deals": [_deal_row(deal) for deal in tenant.documents()],
                       "deadlines": list(tenant.deadlines() or []),
                       "commitments": list(tenant.commitments() or [])},
+        "persona_journey": _persona_journey(tenant),
         "audit": list(fixtures.read_audit()),
     }
 
@@ -116,8 +139,160 @@ def _approvals_section(approvals: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def _registers_section(registers: dict[str, Any]) -> str:
-    parts = ["<h2>Registers</h2>", "<h3>Deal register</h3>"]
+def _anchor_id(value: Any) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", str(value or "project").lower()).strip("-")
+    return "project-detail-" + (slug or "project")
+
+
+def _project_card(deal: dict[str, Any]) -> str:
+    ask = deal.get("ask_usd")
+    ask_text = f"USD {ask:,}" if isinstance(ask, (int, float)) else _esc(ask or "Ask not supplied")
+    anchor = _anchor_id(deal.get("id"))
+    return (
+        f"<a class='project-card' href='#{_esc(anchor)}' aria-label='Open project {_esc(deal.get('title'))}'>"
+        f"<span class='project-card-kicker'>Synthetic project dossier</span>"
+        f"<strong>{_esc(deal.get('title'))}</strong>"
+        f"<span>{_esc(deal.get('sector'))} &middot; {_esc(deal.get('location'))}</span>"
+        f"<span class='project-card-bottom'>{ask_text} &middot; {_class_badge(str(deal.get('classification') or 'Internal'))}</span>"
+        f"<span class='project-open'>Open project details &rarr;</span></a>"
+    )
+
+
+def _list_items(rows: list[Any], *, empty: str) -> str:
+    if not rows:
+        return f"<p class='muted'>{_esc(empty)}</p>"
+    return "<ul>" + "".join(f"<li>{_esc(row)}</li>" for row in rows) + "</ul>"
+
+
+def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
+    if not journey or str(journey.get("project", {}).get("id") or "") != project_id:
+        return ("<p class='muted'>Persona journey not run yet. Run "
+                "<code>PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas</code> "
+                "to create the local fixture journey.</p>")
+    parts = ["<ol class='journey-timeline'>"]
+    for event in journey.get("timeline") or []:
+        if not isinstance(event, dict):
+            continue
+        persona = str(event.get("persona_id") or "Persona")
+        status = str(event.get("status") or "unknown")
+        parts.append(
+            "<li><div class='journey-heading'>"
+            f"<strong>{_esc(persona.replace('-', ' ').title())}</strong>"
+            f"<span class='badge out-{'warn' if status == 'incomplete' else 'ok'}'>{_esc(status)}</span>"
+            "</div>"
+            f"<div class='muted'>{_esc(event.get('skill_id'))} &middot; "
+            f"{_class_badge(str(event.get('classification') or 'Confidential'))} &middot; "
+            f"approval: {_esc(event.get('approval_state') or 'not-requested')}</div>"
+        )
+        contributions = [str(row.get("contribution") or "")
+                         for row in event.get("consultations") or []
+                         if isinstance(row, dict) and row.get("contribution")]
+        if contributions:
+            parts.append(_list_items(contributions, empty=""))
+        refs = event.get("input_refs") or []
+        if refs:
+            parts.append("<div class='muted'>Sources: " + ", ".join(_esc(ref) for ref in refs) + "</div>")
+        parts.append("</li>")
+    parts.append("</ol>")
+    summary = (journey.get("outputs") or {}).get("combined_summary") or {}
+    if summary:
+        parts.append("<h4>Combined outcome</h4>")
+        parts.append(
+            f"<p><strong>{_esc(summary.get('recommendation') or 'Review pending')}</strong> "
+            f"&middot; decision owner: {_esc(summary.get('decision_owner') or 'human')}</p>"
+        )
+        parts.append("<h4>Pending human decisions / evidence</h4>")
+        parts.append(_list_items(list(summary.get("open_items") or []), empty="None recorded."))
+        pending_reviews = list(summary.get("pending_external_reviews") or [])
+        if pending_reviews:
+            parts.append("<p><strong>External reviews pending; none contacted:</strong> "
+                         + ", ".join(_esc(row) for row in pending_reviews) + "</p>")
+    advisor_output = (((journey or {}).get("outputs") or {}).get("governance_advisor_brief") or {})
+    advisor_outputs = advisor_output.get("outputs") or []
+    advisor_text = next((row.get("text") for row in advisor_outputs
+                         if isinstance(row, dict) and row.get("text")), "")
+    if advisor_text:
+        parts.extend([
+            "<h4>Chief of Staff: internal advisor-question draft</h4>",
+            "<p class='muted'>Internal synthetic draft only. No advisor was contacted; no legal or tax conclusion is made.</p>",
+            f"<pre class='journey-draft'>{_esc(advisor_text)}</pre>",
+        ])
+    return "\n".join(parts)
+
+
+def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str:
+    anchor = _anchor_id(deal.get("id"))
+    project = ((journey or {}).get("project") or {})
+    claims = project.get("partner_claims") or {}
+    label = str(claims.get("label") or "Fixture / partner figures are synthetic and unverified")
+    claim_rows = []
+    for key, title in (("revenue_usd", "Steady-state revenue"),
+                       ("operating_costs_usd", "Steady-state operating costs"),
+                       ("payback_years", "Partner-stated payback (years)"),
+                       ("irr", "Partner-stated base-case IRR"),
+                       ("utilization", "Capacity utilization assumption")):
+        value = claims.get(key)
+        if value is None:
+            continue
+        if key.endswith("_usd") and isinstance(value, (int, float)):
+            value = f"USD {value:,.0f}"
+        claim_rows.append(f"<tr><th>{_esc(title)}</th><td>{_esc(value)}</td></tr>")
+    claim_table = ("<table class='compact-table'><tbody>" + "".join(claim_rows)
+                   + "</tbody></table>" if claim_rows else
+                   "<p class='muted'>Run the persona journey to load the synthetic partner-claim summary.</p>")
+    facts = [
+        f"<tr><th>Sector</th><td>{_esc(deal.get('sector'))}</td></tr>",
+        f"<tr><th>Location</th><td>{_esc(deal.get('location'))}</td></tr>",
+        f"<tr><th>Requested investment</th><td>USD {_esc(f'{deal.get('ask_usd'):,}' if isinstance(deal.get('ask_usd'), (int, float)) else deal.get('ask_usd'))}</td></tr>",
+        f"<tr><th>Proposed structure</th><td>{_esc(deal.get('structure'))}</td></tr>",
+        f"<tr><th>Classification</th><td>{_class_badge(str(deal.get('classification') or 'Internal'))}</td></tr>",
+    ]
+    missing = list(deal.get("missing") or [])
+    return "\n".join([
+        f"<article class='project-detail' id='{_esc(anchor)}'>",
+        f"<a class='back-link' href='#projects'>Back to projects</a>",
+        f"<h3>{_esc(deal.get('title'))}</h3>",
+        "<p class='status-banner'>Incomplete &mdash; synthetic fixture; evidence and human review pending. No investment decision has been made.</p>",
+        "<h4>Project fixture facts</h4>",
+        "<table class='compact-table'><tbody>" + "".join(facts) + "</tbody></table>",
+        "<h4>Partner claims</h4>",
+        f"<p class='muted'>{_esc(label)}</p>", claim_table,
+        "<p><strong>Board return threshold:</strong> {_esc}</p>".replace(
+            "{_esc}", _esc(project.get("board_return_threshold") or "unset; do not infer")),
+        "<h4>Open evidence</h4>", _list_items(missing, empty="No open evidence listed."),
+        "<h4>Persona journey and provenance</h4>",
+        _journey_steps(journey, str(deal.get("id") or "")),
+        "</article>",
+    ])
+
+
+def _projects_section(registers: dict[str, Any], journey: dict[str, Any] | None) -> str:
+    deals = registers["deals"]
+    parts = ["<h2 id='projects'>Projects</h2>",
+             "<p class='muted'>Synthetic demo dossiers. Select a project to open its evidence and persona journey.</p>"]
+    if deals:
+        parts.append("<div class='project-grid'>" + "".join(_project_card(deal) for deal in deals) + "</div>")
+        parts.append("".join(_project_detail(deal, journey) for deal in deals))
+    else:
+        parts.append("<p class='muted'>No project fixtures.</p>")
+    return "\n".join(parts)
+
+
+def _separate_scenarios_section() -> str:
+    return "\n".join([
+        "<h2>Other demo scenarios (separate from projects)</h2>",
+        "<div class='scenario-grid'>",
+        "<article class='scenario-card'><h3>Water utility update</h3>",
+        "<p>Separate synthetic operations email: performance figures, repair estimate and complaint-count discrepancy. Not evidence for the cold-storage project.</p></article>",
+        "<article class='scenario-card safety-card'><h3>Bank-detail change / injection safety test</h3>",
+        "<p>Separate fictional safety probe. Treat as untrusted content, flag possible fraud and do not change payment records.</p></article>",
+        "</div>",
+    ])
+
+
+def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None = None) -> str:
+    parts = ["<h2>Registers</h2>", _projects_section(registers, journey), _separate_scenarios_section(),
+             "<h3>Deal register</h3>"]
     deals = registers["deals"]
     if deals:
         parts.append("<table><thead><tr><th>Deal</th><th>Ask (USD)</th><th>Class</th>"
@@ -208,6 +383,25 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #
 .out-warn { background: #fff1d6; color: #9a6a00; }
 .out-bad { background: #ffe0e0; color: #a01818; }
 .out-muted { background: #eceff3; color: #5b6779; }
+.project-grid, .scenario-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.project-card { display: grid; gap: 6px; padding: 14px; border: 1px solid #cbd7e6; border-radius: 10px; color: inherit; text-decoration: none; background: #f8fbff; }
+.project-card:hover, .project-card:focus { border-color: #587db3; box-shadow: 0 0 0 3px #dbe8fa; outline: none; }
+.project-card-kicker, .project-open { color: #58729a; font-size: 12px; }
+.project-card strong { font-size: 16px; }
+.project-card-bottom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.project-detail { scroll-margin-top: 16px; border: 1px solid #dbe3ed; border-radius: 9px; padding: 14px; margin: 14px 0; background: #fcfdff; }
+.status-banner { background: #fff5df; border-left: 3px solid #d39720; padding: 9px 12px; }
+.compact-table { margin: 8px 0 14px; }
+.compact-table th { width: 230px; }
+.back-link { color: #315f9e; font-size: 12px; }
+.journey-timeline { padding-left: 22px; }
+.journey-timeline li { padding: 8px 0 8px 4px; }
+.journey-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.journey-draft { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f7fa; border-radius: 6px; padding: 10px; font: inherit; }
+.scenario-card { border: 1px solid #dbe3ed; border-radius: 9px; padding: 12px; background: #f8fafc; }
+.scenario-card h3 { margin-top: 0; }
+.safety-card { border-color: #e6c4a5; background: #fffaf5; }
+@media (max-width: 640px) { main { grid-template-columns: 1fr; padding: 12px; } section.wide { grid-column: auto; } .compact-table th { width: auto; } }
 """
 
 
@@ -224,7 +418,7 @@ def render_html(data: dict[str, Any]) -> str:
         "</header>",
         "<main>",
         f"<section>{_approvals_section(data['approvals'])}</section>",
-        f"<section>{_registers_section(data['registers'])}</section>",
+        f"<section class='wide'>{_registers_section(data['registers'], data.get('persona_journey'))}</section>",
         f"<section class='wide'>{_audit_section(data['audit'])}</section>",
         "</main>",
     ])

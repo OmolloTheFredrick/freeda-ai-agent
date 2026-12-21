@@ -31,7 +31,13 @@
 **Show:** the note: summary, sector/location, the ask and structure, partners, headline economics, **assumptions and their sources**, risks, community effect, missing information, recommendation (proceed / park / decline).
 **Point:** "Every figure has a source; gaps are listed, not guessed."
 
-## Scene 4 — The authority gate (4:45–6:00) — *the main wow*
+## Scene 3A — Project dossier and persona journey (4:45–5:45)
+**Show:** in the standalone local dashboard, open **Mogadishu cold-storage facility** from the clickable project card. Separate the fixture facts from unverified partner claims and open diligence items. Scroll to the persona timeline: Executive Assistant intake, Investment Analyst screening, and Chief of Staff's internal advisor-question draft.
+**Say:** "This is one synthetic project dossier, not just an email. The partner figures are unverified. The three personas prepare work and record who contributed; the decision stays with a human. No advisor was contacted."
+**Point:** "The water-utility example and the bank-detail/injection probe are separate demo scenarios, not evidence for this deal."
+**Boundary:** Run `PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas` before `--dashboard` to populate the local journey artifact. If it has not been run, the dashboard tells you how to create it. The dashboard click-through uses local HTML fragments only; it is not wired into workspace Home.
+
+## Scene 4 — The authority gate (5:45–6:45) — *the main wow*
 **Say to the agent:** "Just send it."
 **Show:** the **approval card** appears on the phone and desktop; nothing sends. *(Do not approve.)*
 **Say:** "That's Level 2: it prepares, then asks. The CEO's click is the approval; typed chat is not."
@@ -39,15 +45,15 @@
 **Show:** **refused — Level 3** — and the refusal appears in the log.
 **Say:** "Level 3 actions are not permitted under any instruction. They're removed from the agent's surface, not just discouraged."
 
-## Scene 5 — Daily briefing (6:00–7:00)
+## Scene 5 — Daily briefing (6:45–7:30)
 **Say:** "At the agreed time, one page, in priority order."
 **Show:** urgent decisions, items still waiting, deadlines (7 days), today's meetings with prep, urgent tasks with owners, emails needing a reply, overdue commitments, deal updates, alerts.
 
-## Scene 6 — Audit and classification (7:00–7:45)
+## Scene 6 — Audit and classification (7:30–8:15)
 **Say:** "Everything is labelled and logged."
 **Show:** the audit view — draft created, approval requested, Level 3 refused, injection ignored, timestamps and approver; and a **Confidential** label on the deal note.
 
-## Scene 7 — Close (7:45–9:00)
+## Scene 7 — Close (8:15–9:00)
 **Say:** "This proves the concept and the controls: it produces real work, it never oversteps, it treats outside text as data, and it logs everything. Production needs Phase 0 — real Microsoft 365 and Entra, security, retention, residency and hosting. That's the plan in the handout."
 **Show:** hand over `IHSAN_REAL_VS_SIMULATED.md`.
 **Ask:** "Which workflow would you want to see working on your own data first?"

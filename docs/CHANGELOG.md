@@ -1,3 +1,13 @@
+## 2026-12-21 — Ihsan persona demo D2: clickable project dossier dashboard
+
+- Why: the D1 journey artifact needed a presenter-facing local view that makes the synthetic project context, persona contributions and open human decisions easy to inspect.
+- What changed: the standalone dashboard renders clickable synthetic project cards and local fragment-linked detail sections; the Mogadishu detail displays fixture facts, unverified partner claims, open evidence, D1 persona journey/provenance, the internal CoS advisor-question draft, and pending reviews. Water utility and fraud/injection fixtures are called out as separate scenarios. Journey data is loaded only from the demo tenant's contained `persona-state/journey.json`; missing journey state stays explicit. All dynamic project/journey text is HTML-escaped. Updated presenter script and real-vs-simulated handout.
+- Flags: no defaults changed. The dashboard path does not wire into workspace Home or add any runtime integration or approval route.
+- Verification (2026-12-21, base `0e67aac`): baseline full suite **1,846 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D2: full suite **1,848 passed** with one existing warning; focused `tests/test_ihsan_demo.py` + `tests/test_ihsan_demo_persona_journey.py`: **59 passed**; evals **41/41** and **11/11**; Ruff passed on touched Python files; file-length check passed (**565 files**); `git diff --check` passed.
+- D2 status: dashboard, focused tests and documentation implemented and verified. No desktop or bridge restart required because this is the existing standalone HTML dashboard and no workspace/bridge wiring changed.
+- Rollback: revert the D2 dashboard/test/docs commit.
+- References: decision 0242.
+
 ## 2026-12-21 — Ihsan persona demo D1: offline journey orchestrator
 
 - Why: D0 selected the existing Mogadishu synthetic dossier as the internal rehearsal default; D1 joins it to the offline persona runtime without connecting live services.
