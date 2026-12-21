@@ -132,6 +132,7 @@ Format follows the spec: question, finding, consequence.
 - `0242-ihsan-persona-demo-canonical-fixture.md` — D0 selects the Mogadishu cold-storage fixture as the D1 internal-rehearsal dossier and keeps the distinct Kismayo prototype fixture separate; client-facing approval remains pending.
 - `0243-ihsan-persona-demo-d3-control-coverage.md` — D3 uses only offline fixtures/fakes to verify refusal, exact-artifact approval, incomplete reviews, access isolation, DLP and dashboard handling without live side effects.
 - `0244-ihsan-persona-demo-d4-offline-rehearsal.md` — D4's disposable offline smoke rehearsal was repeatable and the dashboard structure/permissions checked; pixel-level appearance and timed presenter feedback remain open.
+- `0245-ihsan-dashboard-section-cards.md` — D2's standalone dashboard separates approvals, project details, scenarios, registers, deadlines, commitments and audit into cards to reduce visual density without changing its offline behavior.
 
 ## Template
 

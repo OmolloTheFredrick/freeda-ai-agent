@@ -1,3 +1,12 @@
+## 2026-12-21 — Ihsan dashboard: group sections into separate cards
+
+- Why: the owner said the D2 dashboard looked too full and asked for its sections to be wrapped in their own cards.
+- What changed: approvals now separate waiting, held and sent items into nested cards; projects, project details, other scenarios, deal register, compliance calendar, commitments and audit each render as distinct dashboard cards. Content, click-through behavior and the offline/local boundary are unchanged. Added rendering assertions for the card groupings.
+- Flags: none added or changed; Home remains untouched.
+- Verification (2026-12-21, base `75dc370`): baseline full suite **1,848 passed**; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After card layout: full suite **1,854 passed**, focused dashboard/persona tests **59 passed**, evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: no workspace/bridge restart required; dashboard remains standalone HTML.
+- References: decision 0245.
+
 ## 2026-12-21 — Ihsan persona demo D4: disposable offline smoke rehearsal
 
 - Why: check the D1→D2 fixture journey and standalone dashboard once under the selected offline internal-rehearsal defaults.

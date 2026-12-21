@@ -131,6 +131,14 @@ def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
     assert "Bank-detail change / injection safety test" in document
     assert "Not evidence for the cold-storage project" in document
     assert "No advisor has been contacted" in document
+    assert "dashboard-card projects-overview" in document
+    assert "dashboard-card project-detail" in document
+    assert "dashboard-card scenarios-overview" in document
+    assert "class='dashboard-card'><h2>Deal register</h2>" in document
+    assert "class='dashboard-card'><h2>Compliance calendar (next 7 days)</h2>" in document
+    assert "class='dashboard-card'><h2>Commitments</h2>" in document
+    assert document.count("<h2>Projects</h2>") == 1
+    assert document.count("<h2>Demo workspace</h2>") == 1
 
 
 def test_dashboard_escapes_persona_journey_fixture_text(freeda_home):

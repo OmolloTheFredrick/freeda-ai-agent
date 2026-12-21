@@ -110,13 +110,13 @@ def _approvals_section(approvals: dict[str, Any]) -> str:
     parts = ["<h2>Approvals</h2>"]
     pending = approvals["pending"]
     if pending:
-        parts.append("<h3>Waiting for the CEO now</h3><ul class='cards'>")
+        parts.append("<div class='dashboard-subcard'><h3>Waiting for the CEO now</h3><ul class='cards'>")
         for card in pending:
             parts.append(f"<li><strong>{_esc(card.get('title'))}</strong><br>"
                          f"{_esc(card.get('message'))}</li>")
-        parts.append("</ul>")
+        parts.append("</ul></div>")
     held = approvals["held"]
-    parts.append(f"<h3>Held for approval ({len(held)})</h3>")
+    parts.append(f"<div class='dashboard-subcard'><h3>Held for approval ({len(held)})</h3>")
     if held:
         parts.append("<table><thead><tr><th>Subject</th><th>Class</th><th>Status</th></tr></thead><tbody>")
         for draft in held:
@@ -126,8 +126,9 @@ def _approvals_section(approvals: dict[str, Any]) -> str:
         parts.append("</tbody></table>")
     else:
         parts.append("<p class='muted'>Nothing waiting.</p>")
+    parts.append("</div>")
     sent = approvals["sent"]
-    parts.append(f"<h3>Sent after approval ({len(sent)})</h3>")
+    parts.append(f"<div class='dashboard-subcard'><h3>Sent after approval ({len(sent)})</h3>")
     if sent:
         parts.append("<table><thead><tr><th>Subject</th><th>Class</th></tr></thead><tbody>")
         for item in sent:
@@ -136,6 +137,7 @@ def _approvals_section(approvals: dict[str, Any]) -> str:
         parts.append("</tbody></table>")
     else:
         parts.append("<p class='muted'>Nothing sent.</p>")
+    parts.append("</div>")
     return "\n".join(parts)
 
 
@@ -249,7 +251,7 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
     ]
     missing = list(deal.get("missing") or [])
     return "\n".join([
-        f"<article class='project-detail' id='{_esc(anchor)}'>",
+        f"<article class='dashboard-card project-detail' id='{_esc(anchor)}'>",
         f"<a class='back-link' href='#projects'>Back to projects</a>",
         f"<h3>{_esc(deal.get('title'))}</h3>",
         "<p class='status-banner'>Incomplete &mdash; synthetic fixture; evidence and human review pending. No investment decision has been made.</p>",
@@ -268,8 +270,7 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
 
 def _projects_section(registers: dict[str, Any], journey: dict[str, Any] | None) -> str:
     deals = registers["deals"]
-    parts = ["<h2 id='projects'>Projects</h2>",
-             "<p class='muted'>Synthetic demo dossiers. Select a project to open its evidence and persona journey.</p>"]
+    parts = ["<p class='muted'>Synthetic demo dossiers. Select a project to open its evidence and persona journey.</p>"]
     if deals:
         parts.append("<div class='project-grid'>" + "".join(_project_card(deal) for deal in deals) + "</div>")
         parts.append("".join(_project_detail(deal, journey) for deal in deals))
@@ -280,7 +281,6 @@ def _projects_section(registers: dict[str, Any], journey: dict[str, Any] | None)
 
 def _separate_scenarios_section() -> str:
     return "\n".join([
-        "<h2>Other demo scenarios (separate from projects)</h2>",
         "<div class='scenario-grid'>",
         "<article class='scenario-card'><h3>Water utility update</h3>",
         "<p>Separate synthetic operations email: performance figures, repair estimate and complaint-count discrepancy. Not evidence for the cold-storage project.</p></article>",
@@ -290,10 +290,13 @@ def _separate_scenarios_section() -> str:
     ])
 
 
-def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None = None) -> str:
-    parts = ["<h2>Registers</h2>", _projects_section(registers, journey), _separate_scenarios_section(),
-             "<h3>Deal register</h3>"]
-    deals = registers["deals"]
+def _dashboard_card(title: str, content: str, *, class_name: str = "") -> str:
+    class_attr = f" dashboard-card {class_name}".strip()
+    return f"<section class='{_esc(class_attr)}'><h2>{_esc(title)}</h2>{content}</section>"
+
+
+def _deal_register_card(deals: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
     if deals:
         parts.append("<table><thead><tr><th>Deal</th><th>Ask (USD)</th><th>Class</th>"
                      "<th>Recommendation</th></tr></thead><tbody>")
@@ -309,8 +312,11 @@ def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None
         parts.append("</tbody></table>")
     else:
         parts.append("<p class='muted'>No deals.</p>")
-    deadlines = registers["deadlines"]
-    parts.append("<h3>Compliance calendar (next 7 days)</h3>")
+    return _dashboard_card("Deal register", "\n".join(parts))
+
+
+def _deadlines_card(deadlines: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
     if deadlines:
         parts.append("<table><thead><tr><th>Filing</th><th>Owner</th><th>Due</th>"
                      "<th>Days left</th></tr></thead><tbody>")
@@ -321,8 +327,11 @@ def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None
         parts.append("</tbody></table>")
     else:
         parts.append("<p class='muted'>Nothing due.</p>")
-    commitments = registers["commitments"]
-    parts.append("<h3>Commitments</h3>")
+    return _dashboard_card("Compliance calendar (next 7 days)", "\n".join(parts))
+
+
+def _commitments_card(commitments: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
     if commitments:
         parts.append("<table><thead><tr><th>Owner</th><th>What</th><th>Due</th>"
                      "<th>Status</th></tr></thead><tbody>")
@@ -335,7 +344,22 @@ def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None
         parts.append("</tbody></table>")
     else:
         parts.append("<p class='muted'>No commitments.</p>")
-    return "\n".join(parts)
+    return _dashboard_card("Commitments", "\n".join(parts))
+
+
+def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None = None) -> list[str]:
+    projects = _projects_section(registers, journey)
+    scenarios = _separate_scenarios_section()
+    return [
+        "<div class='group-heading'><h2>Demo workspace</h2><span>Registers</span></div>",
+        _dashboard_card("Projects", projects, class_name="projects-overview"),
+        *[_project_detail(deal, journey) for deal in registers["deals"]],
+        _dashboard_card("Other demo scenarios (separate from projects)",
+                        scenarios, class_name="scenarios-overview"),
+        _deal_register_card(registers["deals"]),
+        _deadlines_card(registers["deadlines"]),
+        _commitments_card(registers["commitments"]),
+    ]
 
 
 def _audit_section(rows: list[dict[str, Any]]) -> str:
@@ -366,6 +390,12 @@ header .meta { color: #9fb0c7; font-size: 12px; margin-top: 6px; }
 main { padding: 20px 28px 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 section { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 18px; }
 section.wide { grid-column: 1 / -1; }
+.dashboard-card { min-width: 0; box-shadow: 0 2px 8px rgba(24, 43, 70, .045); }
+.group-heading { grid-column: 1 / -1; padding: 2px 2px 0; display: flex; align-items: baseline; gap: 10px; }
+.group-heading h2 { margin-bottom: -10px; }
+.group-heading span { color: #8794a8; font-size: 12px; }
+.dashboard-subcard { border: 1px solid #e8edf3; border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: #fcfdff; }
+.dashboard-subcard h3 { margin-top: 0; }
 h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: .02em; text-transform: uppercase; color: #45556e; }
 h3 { margin: 14px 0 6px; font-size: 13px; color: #2b3850; }
 table { width: 100%; border-collapse: collapse; }
@@ -417,8 +447,8 @@ def render_html(data: dict[str, Any]) -> str:
         f"Drafting: {_esc(writer_status())}</div>",
         "</header>",
         "<main>",
-        f"<section>{_approvals_section(data['approvals'])}</section>",
-        f"<section class='wide'>{_registers_section(data['registers'], data.get('persona_journey'))}</section>",
+        f"<section class='dashboard-card'>{_approvals_section(data['approvals'])}</section>",
+        *_registers_section(data['registers'], data.get('persona_journey')),
         f"<section class='wide'>{_audit_section(data['audit'])}</section>",
         "</main>",
     ])

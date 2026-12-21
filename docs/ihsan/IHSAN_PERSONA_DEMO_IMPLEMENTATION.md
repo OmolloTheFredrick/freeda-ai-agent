@@ -68,7 +68,7 @@ The story should be understandable as one team handling one request. Do not clai
 
 ### D2 — Surface the work and provenance
 
-- `core/freeda_core/ihsan_demo/dashboard.py` now renders the synthetic deals as clickable project cards using local fragment links. The detail section shows fixture facts, unverified partner claims, open evidence, human decision ownership, persona status/contributions, provenance references, classifications, approval state, and the CoS internal advisor-question draft. Missing journey state displays a CLI run hint rather than invented activity.
+- `core/freeda_core/ihsan_demo/dashboard.py` now renders separate cards for approvals, projects/project details, other demo scenarios, the deal register, compliance deadlines, commitments and audit. Project cards use local fragment links. The detail card shows fixture facts, unverified partner claims, open evidence, human decision ownership, persona status/contributions, provenance references, classifications, approval state, and the CoS internal advisor-question draft. Missing journey state displays a CLI run hint rather than invented activity.
 - The water-utility email and bank-detail/injection probe are visibly separate demo scenarios, not project evidence. Fixture and journey-derived text is HTML-escaped. The dashboard remains self-contained/local with no scripts, network dependency or new permission path.
 - Updated `IHSAN_DEMO_SCRIPT.md` with the project click-through and `IHSAN_REAL_VS_SIMULATED.md` with the fixture-driven persona journey and local dashboard limitations.
 - Reuse the current Home integration only behind `FREEDA_IHSAN_DEMO`; flag-off Home remains unchanged. Do not make the dashboard or persona prototype an implicit new Freeda product feature.
