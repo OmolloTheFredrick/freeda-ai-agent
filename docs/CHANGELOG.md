@@ -1,3 +1,13 @@
+## 2026-12-21 — Ihsan persona demo D4: disposable offline smoke rehearsal
+
+- Why: check the D1→D2 fixture journey and standalone dashboard once under the selected offline internal-rehearsal defaults.
+- What changed: no runtime code changed. Recorded D4's disposable-home rehearsal in the implementation plan and decision 0244: two persona CLI runs produced identical normalized outcomes; generated dashboard HTML/content/permissions were checked and the standalone page was opened once. Presenter/audience timing and pixel-level visual confirmation remain open.
+- Flags: `FREEDA_IHSAN_DEMO`, `FREEDA_IHSAN_DEMO_LIVE`, and `FREEDA_IHSAN_DEMO_MODEL` were unset for the rehearsal; no runtime defaults changed.
+- Verification (2026-12-21, base `5073ffd`): baseline full suite **1,854 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. Final docs-only edit: `git diff --check` passed; references and privacy scan checked by hand; no documentation linter/link checker was present in `scripts/`. D4 CLI observed timings **0.159 s**, **0.118 s**, dashboard generation **0.062 s**; not presenter timings.
+- D4 status: offline smoke rehearsal completed; actual presenter/audience rehearsal remains open. No desktop/bridge restart required; no such code changed.
+- Rollback: revert the D4 record/docs commit; no rehearsal code or persistent repo state was changed.
+- References: decision 0244.
+
 ## 2026-12-21 — Ihsan persona demo D3: offline control-boundary regressions
 
 - Why: prove the offline persona journey and its dashboard keep human approvals, refusals, isolation, DLP and untrusted-content boundaries intact.

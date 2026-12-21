@@ -131,6 +131,7 @@ Format follows the spec: question, finding, consequence.
 - `0241-ihsan-persona-demo-implementation-plan.md` — the persona demo should orchestrate the existing Ihsan fixture demo and offline persona prototype into one synthetic end-to-end journey, rather than duplicate their workflows or present simulated integrations as production.
 - `0242-ihsan-persona-demo-canonical-fixture.md` — D0 selects the Mogadishu cold-storage fixture as the D1 internal-rehearsal dossier and keeps the distinct Kismayo prototype fixture separate; client-facing approval remains pending.
 - `0243-ihsan-persona-demo-d3-control-coverage.md` — D3 uses only offline fixtures/fakes to verify refusal, exact-artifact approval, incomplete reviews, access isolation, DLP and dashboard handling without live side effects.
+- `0244-ihsan-persona-demo-d4-offline-rehearsal.md` — D4's disposable offline smoke rehearsal was repeatable and the dashboard structure/permissions checked; pixel-level appearance and timed presenter feedback remain open.
 
 ## Template
 

@@ -94,10 +94,11 @@ Run the focused Ihsan demo/persona suites first, then the full repository checks
 
 ### D4 — Rehearse once, deliberately
 
-- Run the CLI journey in an isolated demo home; inspect the generated dashboard and confirm reset is repeatable.
+- **Offline D4 smoke rehearsal completed 2026-12-21** in a new disposable home under the approved OpenCode temp directory. The persona CLI ran twice; the scenario projection was identical, status stayed `incomplete`, all three persona events appeared, and dashboard generation/contents/permissions passed the checks in the rehearsal command. Measured CLI runs were 0.159 s and 0.118 s; dashboard generation was 0.062 s (machine timings, not presenter timing).
+- The standalone dashboard was opened once in the browser for the requested inspection. The generated HTML was structurally checked for the clickable project detail, persona names, fixture/claim labels, pending reviews and separate safety scenarios. **Pixel-level visual confirmation is UNKNOWN**; no screenshot-based check was available. No browser automation or approval UI was used.
 - Only if the owner wants a visible desktop/phone approval scene, announce it before the pass, use the existing approval path once with a mock draft, then confirm the demo card/store is clean. Do not run a live mail send or post synthetic clicks to the owner's screen.
 - If the workspace/Home code changed, the owner restarts the desktop workspace. If bridge code changed, the owner restarts the mobile bridge. The implementer does not restart either process.
-- Capture the actual run's presenter timings and any confusing scene, then update script/handout. No timing estimate is treated as verified until rehearsal.
+- **Still open:** a timed presenter/audience rehearsal and feedback. Do not infer an 8–10 minute duration from the CLI timings. The browser preview was opened once and left available to the owner; no application process was stopped or restarted.
 
 ## 5. Demo acceptance checklist
 
