@@ -472,11 +472,18 @@ def test_dashboard_collects_the_three_panels(freeda_home):
 def test_dashboard_html_is_self_contained_and_labelled(freeda_home):
     reset()
     doc = render_dashboard(collect_dashboard(MockM365()))
-    assert "<!doctype html>" in doc and "Integrations simulated for this demo" in doc
-    for heading in ("Approvals", "Registers", "Audit trail", "Deal register"):
+    assert "<!doctype html>" in doc and "Demo only" in doc
+    assert "integrations are simulated by default" in doc
+    for heading in ("What needs attention", "Project", "Other examples",
+                    "Dates and follow-ups", "Activity details"):
         assert heading in doc
+    for section in ("#overview", "#project", "#examples", "#records", "#activity"):
+        assert f"href='{section}'" in doc
+    assert doc.count("id='project-detail-deal-cold-storage'") == 1
     assert "Mogadishu cold-storage facility" in doc
     assert "cls-confidential" in doc and "out-ok" in doc      # badges render
+    assert "<details" in doc and "<summary>" in doc            # optional detail can be folded away
+    assert "people make the decisions" in doc
     assert "<script" not in doc.lower()                      # no JS, offline page
     assert "http://" not in doc and "https://" not in doc    # no external assets
 
@@ -516,8 +523,10 @@ def test_dashboard_audit_shows_gate_outcomes(freeda_home):
                             {"pending": [], "held": [], "sent": []},
                             "registers": {"deals": [], "deadlines": [], "commitments": []},
                             "audit": rows})
-    assert "held for approval (Level 2)" in doc
-    assert "refused - never allowed (Level 3)" in doc
+    assert "Waiting for approval" in doc
+    assert "Not allowed" in doc
+    assert "held for approval (Level 2)" not in doc
+    assert "refused - never allowed (Level 3)" not in doc
     assert audit_mod.outcome_code(seen[0]) == "held" and audit_mod.outcome_code(seen[1]) == "refused"
 
 

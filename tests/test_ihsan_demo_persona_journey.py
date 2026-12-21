@@ -119,26 +119,27 @@ def test_dashboard_links_synthetic_project_to_persona_detail(freeda_home):
 
     document = render_dashboard(collect_dashboard(MockM365()))
 
-    assert "class='project-card' href='#project-detail-deal-cold-storage'" in document
+    assert "<summary class='project-card'>" in document
+    assert "<details class='project-detail foldout' id='project-detail-deal-cold-storage'>" in document
     assert "id='project-detail-deal-cold-storage'" in document
-    assert "Project fixture facts" in document
-    assert "Partner claims" in document
+    assert "At a glance" in document
+    assert "What the partner says about the deal" in document
     assert "synthetic partner claims; unverified" in document
-    assert "Incomplete &mdash; synthetic fixture" in document
-    assert "decision owner: human" in document
-    assert "External reviews pending; none contacted" in document
+    assert "Sample information only" in document
+    assert "A person makes the investment decision" in document
+    assert "Independent reviews still needed; nobody has been contacted" in document
     assert "Water utility update" in document
-    assert "Bank-detail change / injection safety test" in document
+    assert "Suspicious payment-change message" in document
     assert "Not evidence for the cold-storage project" in document
-    assert "No advisor has been contacted" in document
+    assert "No adviser was contacted" in document
     assert "dashboard-card projects-overview" in document
-    assert "dashboard-card project-detail" in document
+    assert "class='project-detail foldout'" in document
     assert "dashboard-card scenarios-overview" in document
-    assert "class='dashboard-card'><h2>Deal register</h2>" in document
-    assert "class='dashboard-card'><h2>Compliance calendar (next 7 days)</h2>" in document
-    assert "class='dashboard-card'><h2>Commitments</h2>" in document
-    assert document.count("<h2>Projects</h2>") == 1
-    assert document.count("<h2>Demo workspace</h2>") == 1
+    assert "Dates and follow-ups" in document
+    assert "What happened" in document
+    assert "decision owner: human" not in document
+    assert document.count("id='project-detail-deal-cold-storage'") == 1
+    assert "How the team reviewed it" in document
 
 
 def test_dashboard_escapes_persona_journey_fixture_text(freeda_home):

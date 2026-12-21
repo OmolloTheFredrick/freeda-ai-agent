@@ -1,3 +1,12 @@
+## 2026-12-21 — Ihsan dashboard: plain-language navigation and foldouts
+
+- Why: the owner said the dashboard was too full and mechanical for non-technical viewers, and requested foldable sections, navigation and tabs.
+- What changed: replaced the multi-column all-at-once layout with an at-a-glance overview, sticky section links, plain-language headings/outcomes, compact project facts, and native foldouts for partner claims, evidence, persona contributions, adviser questions, follow-ups and activity. Removed the duplicate project detail. Kept the page self-contained and labelled its data as sample/unverified; people remain the decision-makers. Updated D2 implementation notes, decision 0246 and rendering regressions.
+- Flags: none added or changed; no workspace/Home wiring or live integration changed.
+- Verification (2026-12-21, starting commit `b3fd4f6`): baseline full suite **1,854 passed**; `eval_memory` **41/41** and `eval_recall` **11/11**. Final: focused Ihsan dashboard/persona tests **59 passed**; full suite **1,853 passed / 1 failed** because the unrelated time-of-day-sensitive `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda` expects an event that is filtered from the current agenda (confirmed by an isolated rerun); evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: none required for the standalone renderer; the final disposable preview was regenerated and opened. Workspace and bridge processes were not restarted or modified.
+- References: decision 0246.
+
 ## 2026-12-21 — Ihsan dashboard: group sections into separate cards
 
 - Why: the owner said the D2 dashboard looked too full and asked for its sections to be wrapped in their own cards.

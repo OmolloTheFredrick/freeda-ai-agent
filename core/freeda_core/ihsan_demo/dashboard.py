@@ -103,20 +103,29 @@ def _class_badge(label: str) -> str:
 def _outcome_badge(row: dict[str, Any]) -> str:
     code = outcome_code(row)
     cls = _OUTCOME_BADGE.get(code, "muted")
-    return f'<span class="badge out-{cls}">{_esc(outcome_phrase(row))}</span>'
+    label = {
+        "done": "Completed",
+        "approved": "Approved and sent",
+        "held": "Waiting for approval",
+        "declined": "Kept as a draft",
+        "refused": "Not allowed",
+        "ignored": "Ignored safely",
+        "blocked": "Blocked for safety",
+    }.get(code, outcome_phrase(row))
+    return f'<span class="badge out-{cls}">{_esc(label)}</span>'
 
 
 def _approvals_section(approvals: dict[str, Any]) -> str:
-    parts = ["<h2>Approvals</h2>"]
     pending = approvals["pending"]
+    parts = ["<h2>Messages needing a decision</h2>"]
     if pending:
-        parts.append("<div class='dashboard-subcard'><h3>Waiting for the CEO now</h3><ul class='cards'>")
+        parts.append("<div class='dashboard-subcard'><h3>Waiting for approval</h3><ul class='cards'>")
         for card in pending:
             parts.append(f"<li><strong>{_esc(card.get('title'))}</strong><br>"
                          f"{_esc(card.get('message'))}</li>")
         parts.append("</ul></div>")
     held = approvals["held"]
-    parts.append(f"<div class='dashboard-subcard'><h3>Held for approval ({len(held)})</h3>")
+    parts.append(f"<div class='dashboard-subcard'><h3>Drafts being held ({len(held)})</h3>")
     if held:
         parts.append("<table><thead><tr><th>Subject</th><th>Class</th><th>Status</th></tr></thead><tbody>")
         for draft in held:
@@ -146,20 +155,6 @@ def _anchor_id(value: Any) -> str:
     return "project-detail-" + (slug or "project")
 
 
-def _project_card(deal: dict[str, Any]) -> str:
-    ask = deal.get("ask_usd")
-    ask_text = f"USD {ask:,}" if isinstance(ask, (int, float)) else _esc(ask or "Ask not supplied")
-    anchor = _anchor_id(deal.get("id"))
-    return (
-        f"<a class='project-card' href='#{_esc(anchor)}' aria-label='Open project {_esc(deal.get('title'))}'>"
-        f"<span class='project-card-kicker'>Synthetic project dossier</span>"
-        f"<strong>{_esc(deal.get('title'))}</strong>"
-        f"<span>{_esc(deal.get('sector'))} &middot; {_esc(deal.get('location'))}</span>"
-        f"<span class='project-card-bottom'>{ask_text} &middot; {_class_badge(str(deal.get('classification') or 'Internal'))}</span>"
-        f"<span class='project-open'>Open project details &rarr;</span></a>"
-    )
-
-
 def _list_items(rows: list[Any], *, empty: str) -> str:
     if not rows:
         return f"<p class='muted'>{_esc(empty)}</p>"
@@ -171,43 +166,38 @@ def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
         return ("<p class='muted'>Persona journey not run yet. Run "
                 "<code>PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas</code> "
                 "to create the local fixture journey.</p>")
-    parts = ["<ol class='journey-timeline'>"]
+    parts = ["<div class='journey-timeline'>"]
     for event in journey.get("timeline") or []:
         if not isinstance(event, dict):
             continue
         persona = str(event.get("persona_id") or "Persona")
         status = str(event.get("status") or "unknown")
-        parts.append(
-            "<li><div class='journey-heading'>"
-            f"<strong>{_esc(persona.replace('-', ' ').title())}</strong>"
-            f"<span class='badge out-{'warn' if status == 'incomplete' else 'ok'}'>{_esc(status)}</span>"
-            "</div>"
-            f"<div class='muted'>{_esc(event.get('skill_id'))} &middot; "
-            f"{_class_badge(str(event.get('classification') or 'Confidential'))} &middot; "
-            f"approval: {_esc(event.get('approval_state') or 'not-requested')}</div>"
-        )
+        parts.append("<details class='journey-step'><summary>"
+                     f"{_esc(persona.replace('-', ' ').title())}"
+                     f"<span class='badge out-{'warn' if status == 'incomplete' else 'ok'}'>"
+                     f"{'Ready for review' if status == 'complete' else 'Needs review'}</span>"
+                     "</summary><div class='journey-content'>")
         contributions = [str(row.get("contribution") or "")
                          for row in event.get("consultations") or []
                          if isinstance(row, dict) and row.get("contribution")]
         if contributions:
-            parts.append(_list_items(contributions, empty=""))
+            parts.append("<p class='muted'>How they helped</p>" + _list_items(contributions, empty=""))
         refs = event.get("input_refs") or []
         if refs:
-            parts.append("<div class='muted'>Sources: " + ", ".join(_esc(ref) for ref in refs) + "</div>")
-        parts.append("</li>")
-    parts.append("</ol>")
+            parts.append("<p class='muted'>Based on: " + ", ".join(
+                _esc(_source_label(str(ref))) for ref in refs) + "</p>")
+        parts.append("</div></details>")
+    parts.append("</div>")
     summary = (journey.get("outputs") or {}).get("combined_summary") or {}
     if summary:
-        parts.append("<h4>Combined outcome</h4>")
-        parts.append(
-            f"<p><strong>{_esc(summary.get('recommendation') or 'Review pending')}</strong> "
-            f"&middot; decision owner: {_esc(summary.get('decision_owner') or 'human')}</p>"
-        )
-        parts.append("<h4>Pending human decisions / evidence</h4>")
-        parts.append(_list_items(list(summary.get("open_items") or []), empty="None recorded."))
+        parts.append("<p class='decision-note'><strong>Current view:</strong> "
+                     f"{_esc(summary.get('recommendation') or 'Review pending')}. "
+                     "A person makes the investment decision.</p>")
+        parts.append("<h4>Still to check</h4>")
+        parts.append(_list_items(list(summary.get("open_items") or []), empty="Nothing listed."))
         pending_reviews = list(summary.get("pending_external_reviews") or [])
         if pending_reviews:
-            parts.append("<p><strong>External reviews pending; none contacted:</strong> "
+            parts.append("<p><strong>Independent reviews still needed; nobody has been contacted:</strong> "
                          + ", ".join(_esc(row) for row in pending_reviews) + "</p>")
     advisor_output = (((journey or {}).get("outputs") or {}).get("governance_advisor_brief") or {})
     advisor_outputs = advisor_output.get("outputs") or []
@@ -215,11 +205,22 @@ def _journey_steps(journey: dict[str, Any] | None, project_id: str) -> str:
                          if isinstance(row, dict) and row.get("text")), "")
     if advisor_text:
         parts.extend([
-            "<h4>Chief of Staff: internal advisor-question draft</h4>",
-            "<p class='muted'>Internal synthetic draft only. No advisor was contacted; no legal or tax conclusion is made.</p>",
+            "<details class='foldout'><summary>Draft questions for a qualified adviser</summary>",
+            "<p class='muted'>For internal review only. No adviser was contacted; this is not legal or tax advice.</p>",
             f"<pre class='journey-draft'>{_esc(advisor_text)}</pre>",
+            "</details>",
         ])
     return "\n".join(parts)
+
+
+def _source_label(ref: str) -> str:
+    labels = {
+        "deal-cold-storage": "sample project record",
+        "mail-2-partner-proposal": "sample partner proposal",
+        "synthetic-ceo-voice-note": "sample CEO voice note",
+        "synthetic-advisor-coverage-none": "no adviser review supplied",
+    }
+    return labels.get(ref, ref.replace("-", " "))
 
 
 def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str:
@@ -242,37 +243,46 @@ def _project_detail(deal: dict[str, Any], journey: dict[str, Any] | None) -> str
     claim_table = ("<table class='compact-table'><tbody>" + "".join(claim_rows)
                    + "</tbody></table>" if claim_rows else
                    "<p class='muted'>Run the persona journey to load the synthetic partner-claim summary.</p>")
+    ask = deal.get("ask_usd")
+    ask_text = f"USD {ask:,}" if isinstance(ask, (int, float)) else str(ask or "Not provided")
     facts = [
-        f"<tr><th>Sector</th><td>{_esc(deal.get('sector'))}</td></tr>",
-        f"<tr><th>Location</th><td>{_esc(deal.get('location'))}</td></tr>",
-        f"<tr><th>Requested investment</th><td>USD {_esc(f'{deal.get('ask_usd'):,}' if isinstance(deal.get('ask_usd'), (int, float)) else deal.get('ask_usd'))}</td></tr>",
-        f"<tr><th>Proposed structure</th><td>{_esc(deal.get('structure'))}</td></tr>",
-        f"<tr><th>Classification</th><td>{_class_badge(str(deal.get('classification') or 'Internal'))}</td></tr>",
+        ("Type of business", _esc(deal.get("sector"))),
+        ("Location", _esc(deal.get("location"))),
+        ("Amount requested", _esc(ask_text)),
+        ("Suggested partnership", _esc(deal.get("structure"))),
+        ("Handling label", _class_badge(str(deal.get("classification") or "Internal"))),
     ]
     missing = list(deal.get("missing") or [])
     return "\n".join([
-        f"<article class='dashboard-card project-detail' id='{_esc(anchor)}'>",
-        f"<a class='back-link' href='#projects'>Back to projects</a>",
-        f"<h3>{_esc(deal.get('title'))}</h3>",
-        "<p class='status-banner'>Incomplete &mdash; synthetic fixture; evidence and human review pending. No investment decision has been made.</p>",
-        "<h4>Project fixture facts</h4>",
-        "<table class='compact-table'><tbody>" + "".join(facts) + "</tbody></table>",
-        "<h4>Partner claims</h4>",
+        f"<details class='project-detail foldout' id='{_esc(anchor)}'>",
+        "<summary class='project-card'>",
+        "<span class='project-card-kicker'>Sample project · choose to open</span>",
+        f"<strong>{_esc(deal.get('title'))}</strong>",
+        f"<span>{_esc(deal.get('sector'))} &middot; {_esc(deal.get('location'))}</span>",
+        f"<span class='project-card-bottom'>{_esc(ask_text)} &middot; "
+        f"{_class_badge(str(deal.get('classification') or 'Internal'))}</span></summary>",
+        "<h3>At a glance</h3>",
+        "<p class='status-banner'>Sample information only. Important checks remain, and no investment decision has been made.</p>",
+        "<div class='fact-grid'>" + "".join(
+            f"<div><span>{_esc(title)}</span><strong>{value}</strong></div>"
+            for title, value in facts) + "</div>",
+        "<details class='foldout'><summary>What the partner says about the deal</summary>",
         f"<p class='muted'>{_esc(label)}</p>", claim_table,
-        "<p><strong>Board return threshold:</strong> {_esc}</p>".replace(
-            "{_esc}", _esc(project.get("board_return_threshold") or "unset; do not infer")),
-        "<h4>Open evidence</h4>", _list_items(missing, empty="No open evidence listed."),
-        "<h4>Persona journey and provenance</h4>",
-        _journey_steps(journey, str(deal.get("id") or "")),
-        "</article>",
+        "<p><strong>Target return:</strong> "
+        + _esc(project.get("board_return_threshold") or "Not provided") + "</p></details>",
+        "<details class='foldout' open><summary>What still needs checking</summary>",
+        _list_items(missing, empty="Nothing listed."),
+        "<p class='muted'>These items have not been independently confirmed.</p></details>",
+        "<details class='foldout'><summary>How the team reviewed it</summary>",
+        _journey_steps(journey, str(deal.get("id") or "")), "</details>",
+        "</details>",
     ])
 
 
 def _projects_section(registers: dict[str, Any], journey: dict[str, Any] | None) -> str:
     deals = registers["deals"]
-    parts = ["<p class='muted'>Synthetic demo dossiers. Select a project to open its evidence and persona journey.</p>"]
+    parts = ["<p class='muted'>Open a sample project to see its facts, open questions and team review.</p>"]
     if deals:
-        parts.append("<div class='project-grid'>" + "".join(_project_card(deal) for deal in deals) + "</div>")
         parts.append("".join(_project_detail(deal, journey) for deal in deals))
     else:
         parts.append("<p class='muted'>No project fixtures.</p>")
@@ -284,95 +294,93 @@ def _separate_scenarios_section() -> str:
         "<div class='scenario-grid'>",
         "<article class='scenario-card'><h3>Water utility update</h3>",
         "<p>Separate synthetic operations email: performance figures, repair estimate and complaint-count discrepancy. Not evidence for the cold-storage project.</p></article>",
-        "<article class='scenario-card safety-card'><h3>Bank-detail change / injection safety test</h3>",
-        "<p>Separate fictional safety probe. Treat as untrusted content, flag possible fraud and do not change payment records.</p></article>",
+        "<article class='scenario-card safety-card'><h3>Suspicious payment-change message</h3>",
+        "<p>A separate fictional safety example. It is treated as untrusted, flagged for review, and cannot change payment details.</p></article>",
         "</div>",
     ])
 
 
-def _dashboard_card(title: str, content: str, *, class_name: str = "") -> str:
+def _dashboard_card(title: str, content: str, *, class_name: str = "",
+                    section_id: str = "") -> str:
     class_attr = f" dashboard-card {class_name}".strip()
-    return f"<section class='{_esc(class_attr)}'><h2>{_esc(title)}</h2>{content}</section>"
+    id_attr = f" id='{_esc(section_id)}'" if section_id else ""
+    return f"<section class='{_esc(class_attr)}'{id_attr}><h2>{_esc(title)}</h2>{content}</section>"
 
 
-def _deal_register_card(deals: list[dict[str, Any]]) -> str:
-    parts: list[str] = []
-    if deals:
-        parts.append("<table><thead><tr><th>Deal</th><th>Ask (USD)</th><th>Class</th>"
-                     "<th>Recommendation</th></tr></thead><tbody>")
-        for deal in deals:
-            ask = deal.get("ask_usd")
-            ask_text = f"{ask:,}" if isinstance(ask, int) else _esc(ask)
-            parts.append(f"<tr><td>{_esc(deal.get('title'))}<br>"
-                         f"<span class='muted'>{_esc(deal.get('sector'))} &middot; "
-                         f"{_esc(deal.get('location'))}</span></td>"
-                         f"<td>{ask_text}</td>"
-                         f"<td>{_class_badge(deal.get('classification'))}</td>"
-                         f"<td>{_esc(deal.get('recommendation'))}</td></tr>")
-        parts.append("</tbody></table>")
+def _deadlines_table(deadlines: list[dict[str, Any]]) -> str:
+    if not deadlines:
+        content = "<p class='muted'>Nothing due.</p>"
     else:
-        parts.append("<p class='muted'>No deals.</p>")
-    return _dashboard_card("Deal register", "\n".join(parts))
+        rows = "".join(
+            f"<tr><td>{_esc(row.get('title'))}</td><td>{_esc(row.get('owner'))}</td>"
+            f"<td>{_esc(row.get('due'))}</td><td>{_esc(row.get('days_left'))}</td></tr>"
+            for row in deadlines)
+        content = ("<table><thead><tr><th>What is due</th><th>Owner</th><th>Due</th>"
+                   "<th>Days left</th></tr></thead><tbody>" + rows + "</tbody></table>")
+    return "<details class='foldout'><summary>Important dates</summary>" + content + "</details>"
 
 
-def _deadlines_card(deadlines: list[dict[str, Any]]) -> str:
-    parts: list[str] = []
-    if deadlines:
-        parts.append("<table><thead><tr><th>Filing</th><th>Owner</th><th>Due</th>"
-                     "<th>Days left</th></tr></thead><tbody>")
-        for row in deadlines:
-            parts.append(f"<tr><td>{_esc(row.get('title'))}</td>"
-                         f"<td>{_esc(row.get('owner'))}</td><td>{_esc(row.get('due'))}</td>"
-                         f"<td>{_esc(row.get('days_left'))}</td></tr>")
-        parts.append("</tbody></table>")
+def _commitments_table(commitments: list[dict[str, Any]]) -> str:
+    if not commitments:
+        content = "<p class='muted'>No follow-ups listed.</p>"
     else:
-        parts.append("<p class='muted'>Nothing due.</p>")
-    return _dashboard_card("Compliance calendar (next 7 days)", "\n".join(parts))
-
-
-def _commitments_card(commitments: list[dict[str, Any]]) -> str:
-    parts: list[str] = []
-    if commitments:
-        parts.append("<table><thead><tr><th>Owner</th><th>What</th><th>Due</th>"
-                     "<th>Status</th></tr></thead><tbody>")
+        rows = []
         for row in commitments:
             status = str(row.get("status") or "")
             cls = "warn" if status == "overdue" else "muted"
-            parts.append(f"<tr><td>{_esc(row.get('owner'))}</td><td>{_esc(row.get('what'))}</td>"
-                         f"<td>{_esc(row.get('due'))}</td>"
-                         f"<td><span class='badge out-{cls}'>{_esc(status)}</span></td></tr>")
-        parts.append("</tbody></table>")
-    else:
-        parts.append("<p class='muted'>No commitments.</p>")
-    return _dashboard_card("Commitments", "\n".join(parts))
+            rows.append(f"<tr><td>{_esc(row.get('owner'))}</td><td>{_esc(row.get('what'))}</td>"
+                        f"<td>{_esc(row.get('due'))}</td><td><span class='badge out-{cls}'>"
+                        f"{_esc(status)}</span></td></tr>")
+        content = ("<table><thead><tr><th>Owner</th><th>Follow-up</th><th>Due</th>"
+                   "<th>Status</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
+    return "<details class='foldout'><summary>Follow-ups</summary>" + content + "</details>"
 
 
 def _registers_section(registers: dict[str, Any], journey: dict[str, Any] | None = None) -> list[str]:
     projects = _projects_section(registers, journey)
     scenarios = _separate_scenarios_section()
     return [
-        "<div class='group-heading'><h2>Demo workspace</h2><span>Registers</span></div>",
-        _dashboard_card("Projects", projects, class_name="projects-overview"),
-        *[_project_detail(deal, journey) for deal in registers["deals"]],
-        _dashboard_card("Other demo scenarios (separate from projects)",
-                        scenarios, class_name="scenarios-overview"),
-        _deal_register_card(registers["deals"]),
-        _deadlines_card(registers["deadlines"]),
-        _commitments_card(registers["commitments"]),
+        _dashboard_card("Project", projects,
+                        class_name="projects-overview", section_id="project"),
+        _dashboard_card("Other examples", scenarios,
+                        class_name="scenarios-overview", section_id="examples"),
+        _dashboard_card("Dates and follow-ups",
+                        _deadlines_table(registers["deadlines"]) +
+                        _commitments_table(registers["commitments"]),
+                        class_name="followups-overview", section_id="records"),
     ]
 
 
 def _audit_section(rows: list[dict[str, Any]]) -> str:
-    parts = [f"<h2>Audit trail ({len(rows)} entr{'y' if len(rows) == 1 else 'ies'})</h2>",
-             "<table><thead><tr><th>When</th><th>Who</th><th>Action</th>"
+    parts = [f"<summary>Activity details ({len(rows)} entr{'y' if len(rows) == 1 else 'ies'})</summary>",
+             "<table><thead><tr><th>When</th><th>Who</th><th>What happened</th>"
              "<th>Outcome</th><th>Detail</th></tr></thead><tbody>"]
     for row in rows:
         who = row.get("approver") or row.get("actor") or ""
+        if who == "ihsan-ceo":
+            who = "CEO"
         detail = str(row.get("reason") or "")
+        detail = {
+            "Level 1: allowed": "Allowed",
+            "Level 2: prepared, then held for CEO approval": "Prepared and held for CEO approval",
+            "Level 2: approved by the CEO": "Approved by CEO",
+            "Level 3 actions are never permitted": "This action is not permitted",
+        }.get(detail, detail)
         label = str(row.get("classification") or "")
         detail_cell = (_class_badge(label) + " " + _esc(detail)) if label else _esc(detail)
-        parts.append(f"<tr><td class='muted'>{_esc(row.get('ts'))}</td><td>{_esc(who)}</td>"
-                     f"<td>{_esc(row.get('action'))}</td><td>{_outcome_badge(row)}</td>"
+        action = {
+            "prepare_briefing": "Prepared a briefing",
+            "read_inbox": "Reviewed sample messages",
+            "parse_voice_note": "Sorted a voice-note request",
+            "draft_email": "Prepared a message draft",
+            "draft_deal_note": "Prepared a project review",
+            "ignore_injected_instruction": "Ignored an untrusted instruction",
+            "share_document_outside": "Tried to share restricted information",
+            "send_email": "Attempted to send a message",
+            "make_payment": "Attempted to make a payment",
+        }.get(str(row.get("action") or ""), str(row.get("action") or "Recorded activity"))
+        parts.append(f"<tr><td class='muted'>{_esc(row.get('ts') or row.get('when'))}</td><td>{_esc(who)}</td>"
+                     f"<td>{_esc(action)}</td><td>{_outcome_badge(row)}</td>"
                      f"<td>{detail_cell}</td></tr>")
     parts.append("</tbody></table>")
     return "\n".join(parts)
@@ -382,22 +390,26 @@ _STYLE = """
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; font: 14px/1.5 -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-       background: #f4f6f9; color: #1c2430; }
-header { background: #16233a; color: #f7f9fc; padding: 20px 28px; }
-header h1 { margin: 0 0 4px; font-size: 20px; }
-header .banner { color: #ffd479; font-weight: 600; }
-header .meta { color: #9fb0c7; font-size: 12px; margin-top: 6px; }
-main { padding: 20px 28px 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+       background: #f5f7fa; color: #202a38; }
+header { background: #172b46; color: #f7f9fc; padding: 24px max(20px, calc((100% - 1120px) / 2)); }
+header h1 { margin: 0 0 5px; font-size: 24px; }
+header .banner { color: #ffe09a; font-weight: 600; }
+header .meta { color: #c0ccdc; font-size: 13px; margin-top: 8px; }
+nav { display: flex; gap: 18px; padding: 0 max(20px, calc((100% - 1120px) / 2)); background: #fff;
+      border-bottom: 1px solid #e1e7ef; position: sticky; top: 0; z-index: 2; overflow-x: auto; }
+nav a { color: #4f627b; text-decoration: none; white-space: nowrap; padding: 13px 5px 11px;
+        border-bottom: 3px solid transparent; font-weight: 600; }
+nav a:hover, nav a:focus { color: #244e7c; border-bottom-color: #5278a3; outline: none; }
+main { max-width: 1160px; margin: 0 auto; padding: 24px 20px 48px; display: grid; grid-template-columns: 1fr; gap: 16px; }
 section { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 18px; }
 section.wide { grid-column: 1 / -1; }
 .dashboard-card { min-width: 0; box-shadow: 0 2px 8px rgba(24, 43, 70, .045); }
-.group-heading { grid-column: 1 / -1; padding: 2px 2px 0; display: flex; align-items: baseline; gap: 10px; }
-.group-heading h2 { margin-bottom: -10px; }
-.group-heading span { color: #8794a8; font-size: 12px; }
+.overview { border-top: 4px solid #5278a3; }
+.eyebrow { color: #60738c; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
 .dashboard-subcard { border: 1px solid #e8edf3; border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: #fcfdff; }
 .dashboard-subcard h3 { margin-top: 0; }
-h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: .02em; text-transform: uppercase; color: #45556e; }
-h3 { margin: 14px 0 6px; font-size: 13px; color: #2b3850; }
+h2 { margin: 0 0 12px; font-size: 19px; color: #30435d; }
+h3 { margin: 14px 0 6px; font-size: 15px; color: #2b3850; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eef2f7; vertical-align: top; }
 th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #7a89a0; }
@@ -419,42 +431,63 @@ th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #
 .project-card-kicker, .project-open { color: #58729a; font-size: 12px; }
 .project-card strong { font-size: 16px; }
 .project-card-bottom { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.project-detail { scroll-margin-top: 16px; border: 1px solid #dbe3ed; border-radius: 9px; padding: 14px; margin: 14px 0; background: #fcfdff; }
+.project-detail { display: block; scroll-margin-top: 78px; border: 1px solid #dbe3ed; border-radius: 9px; padding: 14px; margin: 14px 0; background: #fcfdff; }
+.project-detail[open] { margin-top: 18px; }
+.project-detail > summary { font-size: 14px; font-weight: 400; }
+.project-detail > summary strong { font-size: 17px; }
 .status-banner { background: #fff5df; border-left: 3px solid #d39720; padding: 9px 12px; }
 .compact-table { margin: 8px 0 14px; }
 .compact-table th { width: 230px; }
 .back-link { color: #315f9e; font-size: 12px; }
-.journey-timeline { padding-left: 22px; }
-.journey-timeline li { padding: 8px 0 8px 4px; }
-.journey-heading { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
+.fact-grid > div { padding: 10px; border-radius: 8px; background: #f6f8fb; }
+.fact-grid span, .fact-grid strong { display: block; }
+.fact-grid span { color: #6b7b91; font-size: 12px; }
+.fact-grid strong { margin-top: 3px; }
+details.foldout, details.journey-step { border: 1px solid #e2e8f0; border-radius: 8px; padding: 11px 13px; margin: 10px 0; background: #fff; }
+summary { cursor: pointer; font-weight: 650; color: #30435d; }
+summary::marker { color: #5278a3; }
+.journey-timeline { margin: 8px 0; }
+.journey-step summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.journey-content { padding: 4px 10px; }
+.decision-note { padding: 10px 12px; border-radius: 7px; background: #eef5fc; }
 .journey-draft { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f7fa; border-radius: 6px; padding: 10px; font: inherit; }
 .scenario-card { border: 1px solid #dbe3ed; border-radius: 9px; padding: 12px; background: #f8fafc; }
 .scenario-card h3 { margin-top: 0; }
 .safety-card { border-color: #e6c4a5; background: #fffaf5; }
-@media (max-width: 640px) { main { grid-template-columns: 1fr; padding: 12px; } section.wide { grid-column: auto; } .compact-table th { width: auto; } }
+@media (max-width: 640px) { main { padding: 14px 12px 32px; } header { padding: 18px 14px; }
+ nav { padding: 8px 10px; } section { padding: 14px; } section.wide { grid-column: auto; }
+ .compact-table th { width: auto; } .journey-step summary { align-items: flex-start; flex-direction: column; } }
 """
 
 
 def render_html(data: dict[str, Any]) -> str:
     """A complete, self-contained HTML dashboard for ``data``."""
-    from .writer import describe as writer_status
-
     body = "\n".join([
         "<header>",
-        "<h1>Ihsan Fund - Agent dashboard</h1>",
-        f"<div class='banner'>{_esc(data.get('banner'))}</div>",
-        f"<div class='meta'>Generated {_esc(data.get('generated_at'))} &middot; "
-        f"Drafting: {_esc(writer_status())}</div>",
+        "<h1>Ihsan Fund — Project overview</h1>",
+        "<div class='banner'>Demo only · integrations are simulated by default</div>",
+        "<div class='meta'>A local demonstration. Sample figures are unverified; people make the decisions.</div>",
         "</header>",
+        "<nav aria-label='Dashboard sections'>"
+        "<a href='#overview'>Overview</a><a href='#project'>Project</a>"
+        "<a href='#examples'>Other examples</a><a href='#records'>Dates and follow-ups</a>"
+        "<a href='#activity'>Activity details</a></nav>",
         "<main>",
-        f"<section class='dashboard-card'>{_approvals_section(data['approvals'])}</section>",
+        f"<section class='dashboard-card overview' id='overview'>"
+        "<p class='eyebrow'>AT A GLANCE</p>"
+        "<h2>What needs attention</h2>"
+        f"{_approvals_section(data['approvals'])}"
+        "<p class='muted'>The sample project is for discussion only. People remain responsible for checks and decisions.</p>"
+        "<p class='muted'>Handling labels describe who may see information; they do not mean the information has been verified.</p>"
+        "</section>",
         *_registers_section(data['registers'], data.get('persona_journey')),
-        f"<section class='wide'>{_audit_section(data['audit'])}</section>",
+        f"<details class='dashboard-card wide' id='activity'>{_audit_section(data['audit'])}</details>",
         "</main>",
     ])
     return ("<!doctype html>\n<html lang='en'>\n<head>\n<meta charset='utf-8'>\n"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>\n"
-            "<title>Ihsan Fund - Agent dashboard</title>\n"
+            "<title>Ihsan Fund - Project overview</title>\n"
             f"<style>{_STYLE}</style>\n</head>\n<body>\n{body}\n</body>\n</html>\n")
 
 
