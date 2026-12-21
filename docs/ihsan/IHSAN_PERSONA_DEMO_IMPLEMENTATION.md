@@ -126,13 +126,13 @@ The implementation is ready for a concept-demo rehearsal when all are true:
 
 Those are production discovery/build and pilot requirements in `IHSAN_BUILD_PLAN.md`, `IHSAN_PERSONA_DELIVERY_PLAN.md` and `persona-phases/`, not demo shortcuts.
 
-## 7. Proposed follow-on implementation: project packs and model-written persona drafts
+## 7. Follow-on implementation: project packs (D5 implemented) and proposed model-written drafts
 
-This is a proposed extension to the **offline synthetic concept demo**, not approval to connect a real Ihsan tenant or use client-confidential documents. The existing D1–D4 fixture journey remains the default and must continue to work without a model or project files beyond its checked-in synthetic fixtures.
+This is an extension to the **offline synthetic concept demo**, not approval to connect a real Ihsan tenant or use client-confidential documents. D5 is implemented; D6 and D7 remain proposed. The existing D1–D4 fixture journey remains the default and must continue to work without a model or project files beyond its checked-in synthetic fixtures.
 
 ### D5 — Give each test project an isolated dossier
 
-- Replace the growing set of project literals in `core/freeda_core/ihsan_demo/fixtures.py` with, or generate them from, one explicit project-pack schema. Keep `deal-cold-storage`, `deal-kismayo-cold-chain` and `deal-solar-water-expansion` as stable project IDs.
+- `core/freeda_core/ihsan_demo/fixtures.py::seed_project_packs` seeds the three stable project IDs (`deal-cold-storage`, `deal-kismayo-cold-chain`, `deal-solar-water-expansion`) into the project-pack layout below. The existing fixture definitions remain the seed source for this first slice; further pack/schema normalization is not part of D5.
 - Store packs under the disposable demo tenant, not the repository or ordinary user state:
 
   ```text
@@ -145,11 +145,11 @@ This is a proposed extension to the **offline synthetic concept demo**, not appr
     outputs/                 # generated local drafts, named by workflow and version
   ```
 
-- Seed the three packs idempotently from checked-in synthetic fixture definitions. Keep legacy `documents/<project-id>.json` reads working during migration, or provide a tested projection from packs to the existing document registry. Do not symlink source files or follow paths outside a project pack. Reset only demo-owned generated files; preserve or report unrecognized files rather than deleting them.
+- The current reset writes both these packs and the legacy `documents/<project-id>.json` registry entries so existing `MockM365.documents()` and dashboard readers continue to work. Seeding is repeatable. It rejects a symlinked projects root, project directory or source/output directory, validates project IDs and checks that source paths remain under their pack. It writes only known pack files; unrecognized files are preserved.
 - Source documents must be synthetic and explicitly marked as demo material. The untracked persona-design/source `.docx` files are confidential inputs: do not ingest, copy, or commit them as demo fixture documents without separate owner approval.
 - A source manifest is descriptive provenance, not proof that a claim is true. Store only allowlisted relative paths, content digests, source labels and review state; never store credentials or raw provider prompts in the manifest, audit, or metadata.
 
-**D5 acceptance:** tests create/reset all three packs in a disposable `FREEDA_HOME`; verify stable ids, files, manifest digests, classifications, source-to-evidence links, permissions, repeatability and containment; reject symlink/path traversal; show that no client `.docx`, personal data or external integration is needed; prove D1–D4 outputs and the default flag-off path remain unchanged.
+**D5 acceptance:** `tests/test_ihsan_demo.py` checks all three pack trees, manifest digests, classification/status labels, evidence entries, 0600 project metadata, 0700 source/output directories, reset repeatability and preservation of unknown local files; symlinked project paths and traversal project IDs are rejected without creating pack directories or changing outside sentinels. The broader fixture/persona suite continues to check legacy document-registry and dashboard behavior. No client `.docx`, personal data or external integration is needed. Detailed per-file and aggregate size limits/source validation remain D6.
 
 ### D6 — Use project background and documents as tainted evidence
 
@@ -171,7 +171,7 @@ This is a proposed extension to the **offline synthetic concept demo**, not appr
 
 **D7 acceptance:** the default-off regression proves byte/semantic-compatible deterministic outputs with the flag absent/false; fake adapters cover valid draft, timeout/error/empty response fallback, malformed schema, unsupported fact/number, omitted citation, injection text, attempted instruction-following and disagreement preservation. Assert every call is tool-free/ephemeral and no approval sink, external action or live integration is invoked. Only after those pass may an owner approve one trivial live call using a free model and a scratch fixture under a temp directory; never run a live call against client data or let it edit the repository.
 
-**Rollout order:** D5 fixture storage → D6 safe background/source reader → D7 optional model drafts. Do not combine phases or enable model use by default. D5–D7 are proposed and not implemented by this plan entry; accept each phase independently before proceeding.
+**Rollout order:** D5 fixture storage → D6 safe background/source reader → D7 optional model drafts. D5 is implemented; D6 and D7 remain proposed and not implemented. Do not combine phases or enable model use by default; accept each remaining phase independently before proceeding.
 
 ## 8. Repo-grounded run commands after implementation
 

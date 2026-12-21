@@ -136,6 +136,7 @@ Format follows the spec: question, finding, consequence.
 - `0246-ihsan-dashboard-plain-language-navigation.md` — the standalone dashboard leads with a plain-language overview, uses fragment navigation and native foldouts, removes duplicate project details, and keeps its sample-data and human-decision boundaries explicit.
 - `0247-ihsan-three-project-demo.md` — retain Mogadishu and add synthetic Kismayo fisheries and Baidoa solar-water projects; run separate analyst and governance reviews per project, and show each persona's contributions without inventing missing economics or claiming external review.
 - `0248-ihsan-project-packs-and-model-drafts-plan.md` — propose isolated project packs, bounded tainted-source loading and a separate default-off model-drafting phase for the offline three-project persona demo; no runtime changes are authorized by the plan.
+- `0249-ihsan-d5-project-packs.md` — D5 seeds isolated private dossier packs for the three synthetic projects, keeps the legacy document registry, preserves unknown files, and rejects symlink/path-traversal pack paths; D6/D7 remain unimplemented.
 
 ## Template
 

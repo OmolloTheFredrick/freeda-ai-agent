@@ -1,6 +1,7 @@
 """Ihsan demo: the Level 1/2/3 gate and the mock-tenant fixtures."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -77,7 +78,74 @@ def test_reset_seeds_the_demo_tenant(freeda_home):
     assert summary["documents"] == 3
     assert load("documents/deal-kismayo-cold-chain")["location"] == "Kismayo, Somalia"
     assert load("documents/deal-solar-water-expansion")["location"] == "Baidoa, Somalia"
+    for project_id in ("deal-cold-storage", "deal-kismayo-cold-chain",
+                       "deal-solar-water-expansion"):
+        pack = demo_root() / "projects" / project_id
+        project = json.loads((pack / "project.json").read_text(encoding="utf-8"))
+        manifest = json.loads((pack / "source-manifest.json").read_text(encoding="utf-8"))
+        evidence = json.loads((pack / "evidence.json").read_text(encoding="utf-8"))
+        assert project["id"] == project_id and project["demo"] is True
+        assert project["data_status"] == "synthetic and unverified"
+        assert manifest["project_id"] == project_id
+        assert len(manifest["sources"]) == 2
+        for source in manifest["sources"]:
+            source_path = pack / source["path"]
+            assert pack.resolve() in source_path.resolve().parents
+            assert hashlib.sha256(source_path.read_bytes()).hexdigest() == source["sha256"]
+        assert evidence["status"] == "incomplete"
+        assert evidence["items"][0]["status"] == "provided-unverified"
+        assert all(row["status"] == "not-supplied" for row in evidence["items"][1:])
+        assert (pack / "outputs").is_dir()
+        assert (pack / "project.json").stat().st_mode & 0o777 == 0o600
+        for dirname in ("sources", "outputs"):
+            assert (pack / dirname).stat().st_mode & 0o777 == 0o700
     assert len(read_audit()) == 1             # a seeded audit line
+
+
+def test_project_pack_reseed_preserves_unrecognized_files(freeda_home):
+    reset()
+    manifest_path = demo_root() / "projects" / "deal-kismayo-cold-chain" / "source-manifest.json"
+    before = manifest_path.read_bytes()
+    extra_source = demo_root() / "projects" / "deal-kismayo-cold-chain" / "sources" / "reviewer-note.md"
+    extra_source.write_text("unlisted local note", encoding="utf-8")
+    extra = demo_root() / "projects" / "deal-kismayo-cold-chain" / "outputs" / "owner-note.txt"
+    extra.write_text("keep", encoding="utf-8")
+
+    reset()
+
+    assert extra.read_text(encoding="utf-8") == "keep"
+    assert manifest_path.read_bytes() == before
+    assert extra_source.read_text(encoding="utf-8") == "unlisted local note"
+
+
+def test_project_packs_reject_symlinked_project_directory(tmp_path):
+    from freeda_core.ihsan_demo.fixtures import seed_project_packs
+
+    root = tmp_path / "demo"
+    projects = root / "projects"
+    projects.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel.txt"
+    sentinel.write_text("untouched", encoding="utf-8")
+    (projects / "deal-cold-storage").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="must not be a symlink"):
+        seed_project_packs(root, [ihsan_demo.fixtures.DEAL])
+
+    assert sentinel.read_text(encoding="utf-8") == "untouched"
+
+
+def test_project_packs_reject_traversal_project_id(tmp_path):
+    from freeda_core.ihsan_demo.fixtures import seed_project_packs
+
+    root = tmp_path / "demo"
+    outside = tmp_path / "escape"
+    with pytest.raises(ValueError, match="simple lowercase slug"):
+        seed_project_packs(root, [{"id": "../escape", "title": "bad"}])
+
+    assert not outside.exists()
+    assert not (root / "projects").exists()
 
 
 def test_reset_is_idempotent(freeda_home):

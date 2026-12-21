@@ -1,3 +1,12 @@
+## 2026-12-21 — Ihsan persona demo D5: seed per-project dossier packs
+
+- Why: implement D5 of decision 0248 so each synthetic test project has its own local dossier for background, source provenance and open evidence.
+- What changed: added `fixtures.seed_project_packs` and called it from `reset()`. Each of the three projects gets a private `projects/<project-id>/` pack with `project.json`, synthetic `background.md`, a synthetic opportunity brief, SHA-256 `source-manifest.json`, explicit supplied-unverified/not-supplied `evidence.json`, and an `outputs/` directory. Legacy `documents/<id>.json` entries remain for existing readers; unknown local files are preserved; symlinked pack paths and invalid/traversal project IDs are rejected. Added D5 regression tests and decision 0249. D6 source reading and D7 model drafting remain unimplemented.
+- Flags: none added or changed; no model or live integration behavior changed.
+- Verification (2026-12-21, base `3d8919b`): baseline full suite **1,853 passed / 1 known unrelated calendar failure**; final focused Ihsan tests **62 passed**; full suite **1,856 passed / same 1 unrelated workspace calendar failure**; evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: no workspace or bridge restart required; only offline fixture reset code and docs changed. No process was restarted.
+- References: decisions 0248 and 0249.
+
 ## 2026-12-21 — Plan Ihsan project packs and optional persona model drafts
 
 - Why: the owner asked for an implementation plan covering project-specific folders, documents and background, and asked how persona runs could use a live model.
