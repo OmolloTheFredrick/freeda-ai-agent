@@ -198,15 +198,25 @@ button.tile{text-align:left;cursor:pointer}
 .focus-box p{line-height:1.55}
 .focus-box a,.brief-line a{text-decoration:none}
 .focus-box a:hover,.brief-line a:hover{text-decoration:underline}
-.today-page .brief-line{border:1px solid var(--bd);border-radius:10px;background:#f5f8fc;padding:16px}
-.today-page .brief-line:nth-child(1){border-top:3px solid #6996d2}
-.today-page .brief-line:nth-child(2){border-top:3px solid #d9a64b}
-.today-page .brief-line:nth-child(3){border-top:3px solid #9c80cf}
-.brief-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.brief-line p{margin:7px 0 12px}
-.brief-line a{font-weight:500;font-size:13px}
 @media(max-width:850px){.brief-grid{grid-template-columns:1fr}.today-page{gap:20px}}
 @media(max-width:600px){.today-page{gap:16px}.focus-box{padding:16px}.today-stats .tile{padding:12px}.today-page .hd{padding:14px}}
+.deals-page{display:grid;gap:22px}
+.deals-page .head,.deals-page .intro{margin:0}
+.deals-page .hd{padding:18px 20px}
+.deals-page .bd{padding:0 20px 20px}
+.pipeline-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pipeline-stage{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;border:1px solid #cbd8e6;border-radius:9px;background:#f5f8fc;color:#29415e;padding:12px;font-weight:500}
+.pipeline-stage b{display:grid;place-items:center;min-width:25px;height:25px;border-radius:20px;background:#e1ebf9;color:#194f96}
+.pipeline-stage.on{border-color:#4984c9;background:#e6f0ff;color:#174b90}
+.pipeline-note{margin:12px 0 0;color:var(--mu);font-size:13px}
+.deal-list-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.deal-record{border:1px solid var(--bd);border-radius:10px;background:#fff;padding:16px;margin:0 0 12px}
+.deal-record .deal-meta{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.deal-record h3{font-size:17px;line-height:1.35;margin:0 0 5px;color:var(--ink)}
+.deal-record p{margin:5px 0;color:var(--mu)}
+.deal-record .fold{margin-top:12px}
+.deal-record .fh{color:var(--link)}
+@media(max-width:700px){.pipeline-stages{grid-template-columns:repeat(2,minmax(0,1fr))}.deals-page{gap:16px}.deals-page .bd{padding:0 14px 14px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -360,8 +370,23 @@ function aRow(a,full){
 function pend(full,n){var l=P.filter(function(a){return flt==='all'||page==='today'||a.ag===flt}),sh=n?l.slice(0,n):l;return l.length?sh.map(function(a){return aRow(a,full)}).join('')+(l.length>sh.length?'<a class="more" href="#approvals">+'+(l.length-sh.length)+' more in Approvals</a>':''):'<p class="mu">Nothing is waiting for your approval.</p>'}
 function logRows(n,by){var l=L.filter(function(x){return(flt==='all'||x.ag===flt)&&(!by||by==='all'||(by==='no'?/No approval/.test(x.by):/Approved/.test(x.by)))}).slice(0,n);
  return l.length?l.map(function(x){return '<div class="row"><span class="mu" style="width:78px;flex:none">['+x.time+']</span><div class="grow">'+tag(x.ag)+' <span style="margin-left:6px">'+x.t+'</span><div class="mu">Requested by '+(x.req||'CEO')+'</div></div><span class="mu" style="text-align:right">'+x.by+'</span></div>'}).join(''):empty}
-function stageBoard(){return '<div class="stages">'+STG.map(function(n,i){var ds=DEALS.filter(function(d){return d[0]===i});
- return '<div class="stage"><h4>'+n+'</h4>'+(ds.length?ds.map(function(d){return '<a class="deal'+(d[4]?' st':'')+'" href="#deals" style="text-decoration:none;color:inherit"><b>'+d[1]+'</b><small'+(d[4]?' class="stl"':'')+'>'+d[2]+'</small></a>'}).join(''):'<span class="mu">'+(i===5?'Activation, operating, watch list, exit':'None')+'</span>')+'</div>'}).join('')+'</div>'}
+var dealStage=-1;
+function stageBoard(){
+ return '<div class="pipeline-stages">'+STG.map(function(n,i){
+  var count=DEALS.filter(function(d){return d[0]===i}).length;
+  return '<button class="pipeline-stage'+(dealStage===i?' on':'')+'" data-deal-stage="'+i+'" aria-pressed="'+(dealStage===i)+'"><span>'+E(n)+'</span><b>'+count+'</b></button>';
+ }).join('')+'</div><p class="pipeline-note">Select a stage to see its deals in the register.</p>';
+}
+function dealRegister(){
+ var items=DEALS.filter(function(d){return dealStage<0||d[0]===dealStage});
+ var tools='<div class="deal-list-tools"><span class="mu">'+items.length+' deal'+(items.length===1?'':'s')+(dealStage<0?' · All stages':' · '+E(STG[dealStage]))+'</span>'+(dealStage>=0?'<button class="btn" data-deal-stage="-1">Show all</button>':'')+'</div>';
+ return tools+(items.length?items.map(function(d){
+  return '<article class="deal-record"><div class="deal-meta"><span class="tag ia">'+E(STG[d[0]])+'</span>'+(d[4]?'<span class="tag am">No movement for 14 days</span>':'')+'</div><h3>'+E(d[1])+'</h3><p>'+E(d[3])+'</p>'+
+  fold('Deal details','<p>Sector · '+E(d[2])+'</p><p>Lead · Investment Analyst</p><p><b>Before it moves on</b></p><p>'+E(REQ[d[0]])+'.</p><button class="btn" data-act="chase" data-ag="ia" data-t="Weekly update on '+E(d[1])+'">Request update</button>')+'</article>';
+ }).join(''):'<p class="mu">No deals in this stage yet.</p>')+
+ fold('Weekly pipeline report · Mondays','<p>Deals by stage, changes, stalled work, decisions needed and deadlines in the next 14 days.</p>');
+}
+
 function compRows(win){return C.filter(function(c){return !win||c[0]<=win}).map(function(c){var k=c[0]<=7?'rd':c[0]<=30?'am':'ok';
  return fold('<span class="tag '+k+'" style="margin-right:8px">'+c[0]+' days</span>'+c[1],'<p>'+c[2]+' · Owner: Chief of Staff</p><p class="mu">'+c[3]+' The agent prepares, a lawyer or agent files, you sign.</p><div class="acts"><button class="btn" data-act="chase" data-ag="cs" data-t="Reminder to [agent] about '+E(c[1])+'">Draft a reminder</button></div>')}).join('')||empty}
 
@@ -462,7 +487,7 @@ today:function(){
  '<div class="brief-line"><b>Deadlines</b><p class="mu">'+(deadlines.length?E(deadlines[0][1])+' · '+deadlines[0][0]+' days remaining':'No sample deadlines in the next 7 days.')+'</p><a href="#compliance">View compliance dates →</a></div>'+
  '<div class="brief-line"><b>Investment pipeline</b><p class="mu">'+DEALS.length+' deals in the pipeline. '+(stalled.length?E(stalled[0][1])+' is awaiting progress.':'No stalled deals flagged.')+'</p><a href="#deals">View deals →</a></div>';
  return '<div class="today-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Today at Ihsan</h1><p>'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Daily overview · Demo</p></header>'+al+tiles+focus+
- '<div class="grid">'+card('brief','Daily briefing','<div class="brief-grid">'+brief+'</div>',{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
+ '<div class="grid">'+card('brief','Daily briefing',brief,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
 approvals:function(){
  var done=D.length?D.map(function(a){return '<div class="row">'+tag(a.ag)+'<span class="grow">'+E(a.t)+'</span><span class="tag ok">Approved</span></div>'}).join(''):'<p class="mu">Approved items will appear here.</p>';
  var help='<p>Review the prepared draft and approve it when you are satisfied. When you are away, the investment committee chair can approve agreed actions within the board’s limits.</p><p>The preview records your choice locally. It does not send anything. See Settings for the full list of approval rules.</p>';
@@ -471,8 +496,9 @@ approvals:function(){
  '<section class="approval-extra">'+fold('Approved today · '+D.length,done)+fold('How approvals work',help)+'</section></div>'},
 
 deals:function(){
- return head('Investment deals',0)+'<p class="intro">See where each opportunity stands and what needs to happen next.</p>'+'<div class="grid">'+card('d-board','Pipeline',stageBoard()+'<p class="mu" style="margin-bottom:0">You decide every stage change. The agent reports weekly on anything with no movement in 14 days.</p>',{w:'c12'})+
- card('d-list','Deal register',DEALS.map(function(d){return fold(d[1]+' <span class="mu">· '+STG[d[0]]+'</span>','<p>'+d[3]+'</p><p class="mu">Sector: '+d[2]+' · Owner: Investment Analyst</p><p class="mu"><b>Before it moves on:</b> '+REQ[d[0]]+'.</p><div class="acts"><button class="btn" data-act="chase" data-ag="ia" data-t="Weekly update on '+E(d[1])+'">Request update</button></div>',0,d[4]?'<span class="tag am">No movement 14 days</span>':'')}).join('')+fold('Weekly pipeline report (Mondays)','<p>Deals by stage, what moved, anything with no movement for 14 days, decisions needed, deadlines in the next 14 days.</p>'),{w:'c12'})+'</div>'},
+ return '<div class="deals-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Investment deals</h1><p>See where each opportunity stands and what needs to happen next.</p></header>'+
+ '<div class="grid">'+card('d-board','Pipeline',stageBoard()+'<p class="pipeline-note">You decide stage changes. The Investment Analyst reports stalled deals each week.</p>',{w:'c12'})+
+ card('d-list','Deal register',dealRegister(),{w:'c12'})+'</div></div>'},
 governance:function(){
  var G=[['compliance','Compliance'],['board','Board'],['advisors','Advisors'],['registers','Registers'],['companies','New companies'],['finance','Group finance']],b='';
  var seg='<div class="seg" role="tablist">'+G.map(function(g){return '<button role="tab" data-gv="'+g[0]+'" aria-selected="'+(gv===g[0])+'" class="'+(gv===g[0]?'on':'')+'">'+g[1]+'</button>'}).join('')+'</div>';
@@ -516,6 +542,8 @@ document.addEventListener('click',function(e){var el=e.target;
  if(el.closest('[data-open-approvals]')){shut.delete('approval-queue');store('ihsan.approval.queue','open');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
  var scheduleLink=el.closest('[data-schedule-target]');
  if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
+ var stage=el.closest('[data-deal-stage]');
+ if(stage){dealStage=Number(stage.dataset.dealStage);shut.delete('d-list');store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var list=document.querySelector('[data-id="d-list"]');if(list)list.scrollIntoView({block:'start',behavior:'smooth'});return}
  var widget=el.closest('[data-show-widget]');
  if(widget){var id=widget.dataset.showWidget;if(id==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var parts=calSelected.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1)}shut.delete(id);store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var target=document.querySelector('[data-id="'+id+'"]');if(target){target.scrollIntoView({block:'start',behavior:'smooth'});target.querySelector('.hd').focus({preventScroll:true})}return}
  var day=el.closest('[data-cal-day]'),move=el.closest('[data-cal-move]'),today=el.closest('[data-cal-today]'),add=el.closest('[data-cal-add]'),cancel=el.closest('[data-cal-cancel]'),snooze=el.closest('[data-rem-snooze]');
