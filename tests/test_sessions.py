@@ -321,6 +321,23 @@ def test_one_project_session_per_folder(freeda_home, code_env):
     assert data["sessions"][0]["id"] == workspace.CONV_PREFIX + "c-2-bbb"
 
 
+def test_project_listing_prefers_the_active_conversation(freeda_home, code_env, tmp_path):
+    from freeda_app.runtime import code_backend
+    from freeda_app.surfaces import workspace
+
+    folder = str(tmp_path / "proj")
+    (tmp_path / "proj").mkdir()
+    _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0, title="Default Session")
+    _seed_conversation(code_env, "c-2-bbb", folder, ts=200.0)
+    code_backend.adopt_conversation("c-1-aaa", folder)
+
+    data = {"sessions": []}
+    workspace.weave_code_conversations(data, folder)
+    assert len(data["sessions"]) == 1
+    assert data["sessions"][0]["id"] == workspace.CONV_PREFIX + "c-1-aaa"
+    assert data["sessions"][0]["title"] == "Default Session"
+
+
 def test_project_conversation_title_prefers_the_stored_name(freeda_home, code_env):
     from freeda_app.runtime import code_backend
     from freeda_app.surfaces import workspace
