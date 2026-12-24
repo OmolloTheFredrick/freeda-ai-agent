@@ -263,6 +263,20 @@ button.tile{text-align:left;cursor:pointer}
 .activity-entry .activity-time{font-size:13px;color:var(--mu)}
 .activity-entry .tag{white-space:normal}
 @media(max-width:650px){.activity-panel{padding:14px}.activity-entry{grid-template-columns:1fr;gap:4px}.activity-stat{padding:10px}}
+.settings-page{display:grid;gap:20px}
+.settings-page .head,.settings-page .intro{margin:0}
+.settings-nav{display:flex;gap:8px;flex-wrap:wrap}
+.settings-nav button{background:#fff;border:1px solid var(--bd);border-radius:8px;color:var(--ink);padding:10px 14px}
+.settings-nav button.on{background:#e6f0ff;border-color:#6996d2;color:#174b90}
+.settings-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:22px}
+.settings-panel h2{margin:0 0 5px;font-size:21px}
+.settings-panel .settings-desc{margin:0 0 18px;color:var(--mu)}
+.settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.settings-field label{display:block;font-weight:600;margin-bottom:5px}
+.settings-field .in{padding:10px 12px}
+.settings-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.settings-panel .fold{padding:4px 0}
+@media(max-width:650px){.settings-fields{grid-template-columns:1fr}.settings-panel{padding:14px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -544,6 +558,8 @@ function dailyBrief(due,deadlines,stalled){
  '<div class="brief-columns"><section class="brief-group"><h3>Needs your attention</h3>'+attention+'</section><section class="brief-group"><h3>Schedule and work</h3>'+schedule+'</section></div>'+
  '<p class="mu">This briefing uses the sample information in the demo workspace.</p>';
 }
+var settingsTab='preferences',settingsDraft=null;
+try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
 var PAGES={
 calendar:calendarView,
 today:function(){
@@ -623,17 +639,30 @@ log:function(){
  '<p class="mu" id="activity-count">'+filteredLog().length+' entries</p><div id="activity-list">'+activityRows()+'</div>'+
  '<p class="mu">This preview shows the current session’s activity. Export a copy if you need to keep it.</p></section></div>'
 },
-settings:function(){return head('Settings',0)+'<div class="grid"><section class="card c12"><div class="bd" style="padding-top:8px">'+
- fold('Preferences and thresholds',PRM.map(function(p){return '<label class="lab" for="pr-'+p[0]+'">'+p[1]+'</label><input class="in" id="pr-'+p[0]+'" value="'+E(S[p[0]]||'')+'"'+(p[0]==='ret'?' placeholder="Empty until the board sets its investment policy"':'')+'>'}).join('')+'<div style="margin-top:12px"><button class="btn p" data-act="save-set">Save changes</button></div>',1)+
- fold('Schedules',tb(['When','Output','Lead'],SCH))+
- fold('Authority levels',LV.join(''),0,'<span class="tag rd">Level 3 locked</span>')+
- fold('When the agent alerts you at once','<p class="mu">By priority notification, not the daily briefing:</p><ul style="margin:6px 0;padding-left:18px">'+ESC.map(function(e){return '<li>'+e+'</li>'}).join('')+'</ul>')+
- fold('Users and access',tb(['User','Access','Can approve'],USR))+
- fold('Data labels',CLS)+
- fold('Investment Analyst skills ('+SK.ia.length+')','<ul style="margin:0;padding-left:18px">'+SK.ia.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>')+
- fold('Executive Assistant skills ('+SK.ea.length+')','<ul style="margin:0;padding-left:18px">'+SK.ea.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>')+
- fold('Chief of Staff skills ('+SK.cs.length+')','<ul style="margin:0;padding-left:18px">'+SK.cs.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>')+
- '</div></section></div>'}};
+settings:function(){
+ var tabs=[['preferences','Preferences'],['schedules','Schedules'],['approvals','Approval rules'],['people','People and labels'],['skills','Agent skills']];
+ var nav='<nav class="settings-nav" aria-label="Settings sections">'+tabs.map(function(t){return '<button data-settings-tab="'+t[0]+'" class="'+(settingsTab===t[0]?'on':'')+'" aria-pressed="'+(settingsTab===t[0])+'">'+t[1]+'</button>'}).join('')+'</nav>';
+ var title='',desc='',body='';
+ if(settingsTab==='preferences'){
+  title='Preferences and thresholds';desc='Adjust the briefing time and working thresholds for this preview.';
+  if(!settingsDraft){settingsDraft={};PRM.forEach(function(p){settingsDraft[p[0]]=String(S[p[0]]||'')})}
+  body='<div class="settings-fields">'+PRM.map(function(p){return '<div class="settings-field"><label for="pr-'+p[0]+'">'+E(p[1])+'</label><input class="in" data-setting="'+p[0]+'" id="pr-'+p[0]+'" value="'+E(settingsDraft[p[0]]||'')+'"'+(p[0]==='ret'?' placeholder="Awaiting board policy"':'')+'></div>'}).join('')+'</div>'+
+  '<div class="settings-actions"><button class="btn p" data-act="save-set">Save changes</button><button class="btn" data-settings-discard="1">Discard edits</button><span class="mu" id="settings-state">Changes are saved in this browser.</span></div>';
+ }else if(settingsTab==='schedules'){
+  title='Schedules';desc='See when each agent prepares its recurring work.';body=tb(['When','Work','Lead'],SCH);
+ }else if(settingsTab==='approvals'){
+  title='Approval rules';desc='Review what agents can prepare and which actions require your decision.';
+  body=fold('Authority levels',LV.join(''),1)+fold('Immediate alerts','<ul>'+ESC.map(function(e){return '<li>'+E(e)+'</li>'}).join('')+'</ul>');
+ }else if(settingsTab==='people'){
+  title='People and document labels';desc='See the responsibilities and labels used in the workspace.';
+  body=fold('People and approval responsibilities',tb(['User','Access','Can approve'],USR),1)+fold('Document labels',CLS);
+ }else{
+  title='Agent skills';desc='Explore the work each agent supports.';
+  body=[['Investment Analyst',SK.ia],['Executive Assistant',SK.ea],['Chief of Staff',SK.cs]].map(function(x){return fold(E(x[0])+' · '+x[1].length+' skills','<ul>'+x[1].map(function(v){return '<li>'+E(v)+'</li>'}).join('')+'</ul>')}).join('');
+ }
+ return '<div class="settings-page">'+head('Settings',0)+'<p class="intro">Manage workspace preferences and review how the agents work.</p>'+nav+
+ '<section class="settings-panel"><h2>'+title+'</h2><p class="settings-desc">'+desc+'</p>'+body+'</section></div>';
+}};
 
 function render(keep){updateNotices();var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
  $('#side').innerHTML=PG.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'"'+(p[0]===page?' aria-current="page"':'')+'><span>'+p[1]+'</span>'+(p[0]==='approvals'&&P.length?'<span class="badge">'+P.length+'</span>':'')+'</a>'}).join('');
@@ -651,6 +680,9 @@ document.addEventListener('click',function(e){var el=e.target;
  if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
  if(el.closest('[data-brief-today]')){calSelected=dateKey(new Date());var nowDate=new Date();calMonth=new Date(nowDate.getFullYear(),nowDate.getMonth(),1);shut.delete('cal-events');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
  if(el.closest('[data-brief-alerts]')){alertsOpen=true;if(page==='today'){e.preventDefault();render(true);var banner=document.querySelector('.today-page .banner');if(banner)banner.scrollIntoView({block:'start',behavior:'smooth'});return}}
+ var settingsNav=el.closest('[data-settings-tab]');
+ if(settingsNav){settingsTab=settingsNav.dataset.settingsTab;render(true);return}
+ if(el.closest('[data-settings-discard]')){settingsDraft=null;render(true);toast('Unsaved edits discarded');return}
  var stage=el.closest('[data-deal-stage]');
  if(stage){dealStage=Number(stage.dataset.dealStage);shut.delete('d-list');store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var list=document.querySelector('[data-id="d-list"]');if(list)list.scrollIntoView({block:'start',behavior:'smooth'});return}
  var widget=el.closest('[data-show-widget]');
@@ -683,7 +715,8 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='chase'){addApproval(b.dataset.ag,b.dataset.t);toast('Drafted. It is waiting in Approvals.');render(true)}
  else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+filteredLog().map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
- else if(act==='save-set'){PRM.forEach(function(q){var n=document.getElementById('pr-'+q[0]);if(n)S[q[0]]=n.value.trim()});toast('Settings saved');render(true)}});
+ else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
+document.addEventListener('input',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
 document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
 document.addEventListener('change',function(e){if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
 document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
