@@ -277,6 +277,15 @@ button.tile{text-align:left;cursor:pointer}
 .settings-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .settings-panel .fold{padding:4px 0}
 @media(max-width:650px){.settings-fields{grid-template-columns:1fr}.settings-panel{padding:14px}}
+.schedule-row{border:1px solid var(--bd);border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+.schedule-row h3{font-size:16px;margin:0 0 4px}
+.schedule-row p{margin:3px 0;color:var(--mu)}
+.schedule-row .schedule-main{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.schedule-editor{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.schedule-editor label{display:block;font-weight:500;margin-bottom:5px}
+.schedule-editor select{width:100%;background:#fff;color:var(--ink);border:1px solid var(--bd);border-radius:6px;padding:9px}
+.schedule-editor .settings-actions{margin-top:12px}
+@media(max-width:550px){.schedule-row .schedule-main{flex-wrap:wrap}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -469,7 +478,7 @@ var X={1:{rt:'Drafted by the Investment Analyst. You approve, or the chair as ba
 P.forEach(function(a){var x=X[a.id];for(var k in x)a[k]=x[k]});
 ['Schedule','CEO','CEO','Investment Analyst','Schedule','Schedule'].forEach(function(r,i){L[i].req=r});
 S.stall='14 days without movement';S.alerts='60, 30 and 7 days';S.budget='10% over budget; 2 weeks late';S.backup='Investment committee chair, within limits set by the board';S.cfo='No more than 5 to 10%';S.ret='';
-var PRM=[['brief','Daily briefing (your current time zone)'],['fu','Follow-ups'],['stall','Stalled deal'],['alerts','Compliance alerts'],['budget','Budget and milestone alerts'],['backup','Backup approver'],['cfo','Adeso CFO time'],['ret','Return thresholds'],['cost','Monthly running cost estimate']];
+var PRM=[['fu','Follow-ups'],['stall','Stalled deal'],['alerts','Compliance alerts'],['budget','Budget and milestone alerts'],['backup','Backup approver'],['cfo','Adeso CFO time'],['ret','Return thresholds'],['cost','Monthly running cost estimate']];
 var REQ=['Logged with source, date and first screen','Screening note, then your decision to proceed, park or decline, with reason','Checklist complete; local verification by a person or consultant; findings report','Review pack with sharia statement and Adeso CFO and chair reviews; committee decision and minutes','Term sheet; documents reviewed by counsel; conditions before completion tracked; Adeso Kenya consent if a reserved matter','Signed documents filed; funds released under the approved plan; company added to the registers'];
 REG=[['Entity register','Every company: jurisdiction, registration, directors, shareholders, key dates','Chief of Staff'],['Deal register','Every opportunity: source, date, stage, outcome, decision and reasons','Investment Analyst'],['Decision log','Every material decision with date, reasons and documents relied on','Chief of Staff'],['Contract register','Parties, value, obligations, renewal and notice dates','Chief of Staff'],['Asset register','Land, buildings, vessels, equipment and licences, with title documents','Chief of Staff'],['Insurance register','Policies, cover, renewal dates, claims','Chief of Staff'],['Risk register','Risks with likelihood, impact, owner and mitigation','Chief of Staff'],['Advisor and consultant register','Scope, rates, matters, fees against estimates','Chief of Staff'],['Partner register','Partners, co-investors, suppliers, with history and checks','Shared'],['Policy and SOP register','Version, approval date, next review','Chief of Staff'],['Commitments log and contact directory','Commitments made by or to you; contacts and relationship notes','Executive Assistant']];
 var OWN={'Chief of Staff':'cs','Investment Analyst':'ia','Executive Assistant':'ea','Shared':'nt'};
@@ -557,6 +566,37 @@ function dailyBrief(due,deadlines,stalled){
  return '<div class="brief-summary"><span><b>Daily briefing</b> · '+E(new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))+'</span><span class="mu">Briefing time · '+E(S.brief)+'</span></div>'+
  '<div class="brief-columns"><section class="brief-group"><h3>Needs your attention</h3>'+attention+'</section><section class="brief-group"><h3>Schedule and work</h3>'+schedule+'</section></div>'+
  '<p class="mu">This briefing uses the sample information in the demo workspace.</p>';
+}
+var scheduleDefaults=[
+ {repeat:'Working days',time:'09:00'},
+ {repeat:'Daily',time:''},
+ {repeat:'Weekly',day:'Monday',time:''},
+ {repeat:'Custom',custom:'24 hours before external meetings'},
+ {repeat:'Custom',custom:'5th working day of each month'},
+ {repeat:'Monthly',time:''},
+ {repeat:'Quarterly',time:''},
+ {repeat:'Custom',custom:'21 days before each board meeting'},
+ {repeat:'Yearly',time:''}
+];
+var schedules=scheduleDefaults.map(function(x){return Object.assign({enabled:true},x)}),scheduleEdit=-1,scheduleDraft=null;
+try{var savedSchedules=JSON.parse(store('ihsan.schedules')||'null');if(Array.isArray(savedSchedules)&&savedSchedules.length===schedules.length)schedules=savedSchedules}catch(e){}
+function syncBriefTime(){var b=schedules[0];S.brief=!b.enabled?'Paused':b.time?timeLabel(b.time):'On demand'}
+syncBriefTime();
+function scheduleWhen(x){
+ var w=x.repeat==='Custom'?x.custom:x.repeat==='Weekly'?'Every '+(x.day||'Monday'):x.repeat;
+ return w+(x.time?' at '+timeLabel(x.time):'');
+}
+function scheduleView(){
+ return '<p class="mu">Edit when each recurring task is planned. Changes apply to this preview.</p>'+SCH.map(function(row,i){
+  var x=schedules[i],editing=scheduleEdit===i,d=scheduleDraft||x;
+  var editor=editing?'<div class="schedule-editor"><div class="settings-fields"><div class="settings-field"><label for="schedule-repeat">Repeat</label><select id="schedule-repeat" data-schedule-field="repeat">'+['Working days','Daily','Weekly','Monthly','Quarterly','Yearly','Custom'].map(function(v){return '<option '+(d.repeat===v?'selected':'')+'>'+v+'</option>'}).join('')+'</select></div>'+
+  (d.repeat==='Weekly'?'<div class="settings-field"><label for="schedule-day">Day</label><select id="schedule-day" data-schedule-field="day">'+['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(v){return '<option '+((d.day||'Monday')===v?'selected':'')+'>'+v+'</option>'}).join('')+'</select></div>':'')+
+  (d.repeat==='Custom'?'<div class="settings-field"><label for="schedule-custom">When</label><input class="in" id="schedule-custom" data-schedule-field="custom" value="'+E(d.custom||'')+'" placeholder="e.g. 24 hours before a meeting"></div>':
+  '<div class="settings-field"><label for="schedule-time">Time (optional)</label><input class="in" type="time" id="schedule-time" data-schedule-field="time" value="'+E(d.time||'')+'"></div>')+
+  '</div><p><label><input type="checkbox" data-schedule-field="enabled" '+(d.enabled?'checked':'')+'> Enabled</label></p><div class="settings-actions"><button class="btn p" data-schedule-save="'+i+'">Save schedule</button><button class="btn" data-schedule-cancel="1">Cancel</button><button class="btn" data-schedule-default="'+i+'">Use default</button></div></div>':'';
+  return '<article class="schedule-row"><div class="schedule-main"><div><h3>'+E(row[1])+'</h3><p>'+E(scheduleWhen(x))+' · '+E(row[2])+'</p><span class="tag '+(x.enabled?'ok':'nt')+'">'+(x.enabled?'Enabled':'Paused')+'</span></div>'+
+  (!editing?'<button class="btn" data-schedule-edit="'+i+'">Edit</button>':'')+'</div>'+editor+'</article>';
+ }).join('');
 }
 var settingsTab='preferences',settingsDraft=null;
 try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
@@ -649,7 +689,7 @@ settings:function(){
   body='<div class="settings-fields">'+PRM.map(function(p){return '<div class="settings-field"><label for="pr-'+p[0]+'">'+E(p[1])+'</label><input class="in" data-setting="'+p[0]+'" id="pr-'+p[0]+'" value="'+E(settingsDraft[p[0]]||'')+'"'+(p[0]==='ret'?' placeholder="Awaiting board policy"':'')+'></div>'}).join('')+'</div>'+
   '<div class="settings-actions"><button class="btn p" data-act="save-set">Save changes</button><button class="btn" data-settings-discard="1">Discard edits</button><span class="mu" id="settings-state">Changes are saved in this browser.</span></div>';
  }else if(settingsTab==='schedules'){
-  title='Schedules';desc='See when each agent prepares its recurring work.';body=tb(['When','Work','Lead'],SCH);
+  title='Schedules';desc='Set the timing and availability of recurring work.';body=scheduleView();
  }else if(settingsTab==='approvals'){
   title='Approval rules';desc='Review what agents can prepare and which actions require your decision.';
   body=fold('Authority levels',LV.join(''),1)+fold('Immediate alerts','<ul>'+ESC.map(function(e){return '<li>'+E(e)+'</li>'}).join('')+'</ul>');
@@ -680,6 +720,16 @@ document.addEventListener('click',function(e){var el=e.target;
  if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
  if(el.closest('[data-brief-today]')){calSelected=dateKey(new Date());var nowDate=new Date();calMonth=new Date(nowDate.getFullYear(),nowDate.getMonth(),1);shut.delete('cal-events');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
  if(el.closest('[data-brief-alerts]')){alertsOpen=true;if(page==='today'){e.preventDefault();render(true);var banner=document.querySelector('.today-page .banner');if(banner)banner.scrollIntoView({block:'start',behavior:'smooth'});return}}
+ var scheduleEditButton=el.closest('[data-schedule-edit]'),scheduleSave=el.closest('[data-schedule-save]'),scheduleCancel=el.closest('[data-schedule-cancel]'),scheduleDefault=el.closest('[data-schedule-default]');
+ if(scheduleEditButton){scheduleEdit=Number(scheduleEditButton.dataset.scheduleEdit);scheduleDraft=Object.assign({},schedules[scheduleEdit]);render(true);return}
+ if(scheduleCancel){scheduleEdit=-1;scheduleDraft=null;render(true);return}
+ if(scheduleDefault){scheduleDraft=Object.assign({enabled:true},scheduleDefaults[Number(scheduleDefault.dataset.scheduleDefault)]);render(true);return}
+ if(scheduleSave){
+  if(!scheduleDraft||scheduleEdit<0)return;
+  if(scheduleDraft.repeat==='Custom'&&!String(scheduleDraft.custom||'').trim()){toast('Enter when this work should run');return}
+  schedules[scheduleEdit]=Object.assign({},scheduleDraft);store('ihsan.schedules',JSON.stringify(schedules));syncBriefTime();
+  scheduleEdit=-1;scheduleDraft=null;render(true);toast('Schedule saved');return
+ }
  var settingsNav=el.closest('[data-settings-tab]');
  if(settingsNav){settingsTab=settingsNav.dataset.settingsTab;render(true);return}
  if(el.closest('[data-settings-discard]')){settingsDraft=null;render(true);toast('Unsaved edits discarded');return}
@@ -716,9 +766,9 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+filteredLog().map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
  else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
-document.addEventListener('input',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
+document.addEventListener('input',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;return}if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
 document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
-document.addEventListener('change',function(e){if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
+document.addEventListener('change',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
 document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
 document.addEventListener('submit',function(e){
  if(e.target.id==='event-form'){
