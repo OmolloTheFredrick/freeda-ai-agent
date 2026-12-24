@@ -235,6 +235,17 @@ button.tile{text-align:left;cursor:pointer}
 .gov-stat b{display:block;font-size:18px}
 .gov-panel .chips{margin-bottom:14px}
 @media(max-width:650px){.gov-nav,.gov-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-panel{padding:14px}}
+.brief-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#edf4ff;border:1px solid #c5d8f1;border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.brief-summary b{color:#174b90}
+.brief-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.brief-group{border:1px solid var(--bd);border-radius:10px;background:#fff;padding:16px}
+.brief-group h3{margin:0 0 10px;font-size:16px;color:var(--ink)}
+.brief-entry{border-top:1px solid var(--line);padding:12px 0}
+.brief-entry p{margin:4px 0;color:var(--mu);font-size:14px}
+.brief-entry a{font-size:13px;font-weight:500;text-decoration:none}
+.brief-entry a:hover{text-decoration:underline}
+.brief-entry:last-child{padding-bottom:0}
+@media(max-width:750px){.brief-columns{grid-template-columns:1fr}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -486,6 +497,21 @@ function calendarView(){
  '</div><p class="mu">Sample calendar for this preview. Events and reminders are saved in this browser.</p>';
 }
 var remFormOpen=false;
+function dailyBrief(due,deadlines,stalled){
+ var todayEvents=calendarEvents.filter(function(e){return e.day===dateKey(new Date())}).sort(function(a,b){return a.start.localeCompare(b.start)});
+ function entry(title,detail,link,href,attrs){
+  return '<div class="brief-entry"><b>'+E(title)+'</b><p>'+E(detail)+'</p><a href="'+href+'" '+(attrs||'')+'>'+E(link)+' →</a></div>';
+ }
+ var attention=entry('Approvals',P.length?P.length+' drafts await your review. First: '+P[0].t:'No drafts await review.','Review approvals','#approvals','data-open-approvals="1"')+
+ entry('Compliance deadlines',deadlines.length?deadlines[0][1]+' · '+deadlines[0][0]+' days remaining':'No deadlines in the next 7 days.','View deadlines','#compliance')+
+ entry('Reminders',due.length?due[0].title+(due.length>1?' · '+due.length+' due in total':''):'No reminders due today or earlier.','Open reminders','#calendar','data-schedule-target="cal-reminders"');
+ var schedule=entry('Today’s meetings',todayEvents.length?todayEvents.length+' scheduled. First: '+todayEvents[0].title+' at '+timeLabel(todayEvents[0].start)+' · '+todayEvents[0].place:'No meetings scheduled today.','View calendar','#calendar','data-brief-today="1"')+
+ entry('Investment pipeline',DEALS.length+' deals. '+(stalled.length?stalled[0][1]+' is awaiting progress.':'No stalled deals flagged.'),'View deals','#deals')+
+ entry('Alerts',A.length?A.length+' open alerts. First: '+A[0].t:'No open alerts.','View Today alerts','#today','data-brief-alerts="1"');
+ return '<div class="brief-summary"><span><b>Daily briefing</b> · '+E(new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))+'</span><span class="mu">Briefing time · '+E(S.brief)+'</span></div>'+
+ '<div class="brief-columns"><section class="brief-group"><h3>Needs your attention</h3>'+attention+'</section><section class="brief-group"><h3>Schedule and work</h3>'+schedule+'</section></div>'+
+ '<p class="mu">This briefing uses the sample information in the demo workspace.</p>';
+}
 var PAGES={
 calendar:calendarView,
 today:function(){
@@ -501,9 +527,7 @@ today:function(){
  var next=events[0],nextText=next?E(next.title)+' · '+timeLabel(next.start)+' · '+E(next.place):'No upcoming events in the next 7 days.';
  var focus='<div class="today-focus"><section class="focus-box"><h2>Next meeting or event</h2><p>'+nextText+'</p>'+(next?'<p>'+E(dayLabel(next.day))+'</p>':'')+'<a href="#calendar" data-schedule-target="cal-events">Open calendar →</a></section>'+
  '<section class="focus-box"><h2>Reminders needing attention</h2><p>'+(due.length?E(due[0].title)+(due.length>1?' and '+(due.length-1)+' more':''):'No reminders due today or earlier.')+'</p><a href="#calendar" data-schedule-target="cal-reminders">Open reminders →</a></section></div>';
- var brief='<div class="brief-line"><b>Decisions</b><p class="mu">'+(P.length?P.length+' drafts are waiting for your review.':'No drafts are waiting.')+'</p><a href="#approvals" data-open-approvals="1">Open approvals →</a></div>'+
- '<div class="brief-line"><b>Deadlines</b><p class="mu">'+(deadlines.length?E(deadlines[0][1])+' · '+deadlines[0][0]+' days remaining':'No sample deadlines in the next 7 days.')+'</p><a href="#compliance">View compliance dates →</a></div>'+
- '<div class="brief-line"><b>Investment pipeline</b><p class="mu">'+DEALS.length+' deals in the pipeline. '+(stalled.length?E(stalled[0][1])+' is awaiting progress.':'No stalled deals flagged.')+'</p><a href="#deals">View deals →</a></div>';
+ var brief=dailyBrief(due,deadlines,stalled);
  return '<div class="today-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Today at Ihsan</h1><p>'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Daily overview · Demo</p></header>'+al+tiles+focus+
  '<div class="grid">'+card('brief','Daily briefing',brief,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
 approvals:function(){
@@ -586,6 +610,8 @@ document.addEventListener('click',function(e){var el=e.target;
  if(el.closest('[data-open-approvals]')){shut.delete('approval-queue');store('ihsan.approval.queue','open');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
  var scheduleLink=el.closest('[data-schedule-target]');
  if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
+ if(el.closest('[data-brief-today]')){calSelected=dateKey(new Date());var nowDate=new Date();calMonth=new Date(nowDate.getFullYear(),nowDate.getMonth(),1);shut.delete('cal-events');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
+ if(el.closest('[data-brief-alerts]')){alertsOpen=true;if(page==='today'){e.preventDefault();render(true);var banner=document.querySelector('.today-page .banner');if(banner)banner.scrollIntoView({block:'start',behavior:'smooth'});return}}
  var stage=el.closest('[data-deal-stage]');
  if(stage){dealStage=Number(stage.dataset.dealStage);shut.delete('d-list');store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var list=document.querySelector('[data-id="d-list"]');if(list)list.scrollIntoView({block:'start',behavior:'smooth'});return}
  var widget=el.closest('[data-show-widget]');
