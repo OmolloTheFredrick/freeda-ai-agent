@@ -141,6 +141,25 @@ body{font-size:15px}
 @media(max-width:860px){
  .top.search-open .search{width:100%;margin:0 auto}
 }
+ .cal-layout{display:grid;grid-template-columns:minmax(280px,1fr) minmax(260px,1fr);gap:16px;align-items:start}
+.cal-card{padding:18px;border:1px solid #cbd8e6;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.cal-card h2{font-size:18px;margin:0 0 10px;color:#202632}
+.cal-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-week{text-align:center;color:#526174;font-size:12px;padding:5px 0}
+.cal-day{min-height:43px;border:1px solid transparent;border-radius:7px;background:#f5f8fc;color:#202632;position:relative;padding:4px 2px 10px}
+.cal-day:hover{border-color:#6996d2}.cal-day.today{border-color:#6996d2}
+.cal-day.selected{background:#245caa;color:#fff}
+.cal-dot{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:6px;height:6px;border-radius:50%;background:#2b73c6}
+.cal-day.selected .cal-dot{background:#fff}
+.event-row,.rem-row{padding:12px 0;border-top:1px solid #dce3ec}
+.event-row:first-child,.rem-row:first-child{border-top:0}
+.event-row b,.rem-row b{display:block;color:#202632}
+.event-row small,.rem-row small{display:block;color:#46566b}
+.event-row{border-left:3px solid #8aafe1;padding-left:12px}
+.rem-row .acts{margin-top:8px;flex-wrap:wrap}
+.rem-form{display:grid;gap:8px;margin:12px 0}
+@media(max-width:800px){.cal-layout{grid-template-columns:1fr}.cal-card{padding:14px}}
 /* Light workspace theme */
 :root{
  --ink:#202632;--mu:#46566b;--lab:#526174;--line:#dce3ec;--bd:#cbd8e6;
@@ -230,7 +249,7 @@ var E=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&am
 var store=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
 var AG={ia:'Investment Analyst',ea:'Executive Assistant',cs:'Chief of Staff'};
 var tag=function(a){return '<span class="tag '+a+'">'+AG[a]+'</span>'};
-var PG=[['today','Today'],['approvals','Approvals'],['deals','Deals'],['governance','Governance'],['log','Activity log'],['settings','Settings']];
+var PG=[['today','Today'],['calendar','Calendar & reminders'],['approvals','Approvals'],['deals','Deals'],['governance','Governance'],['log','Activity log'],['settings','Settings']];
 var page='today',flt='all',cflt=0,logf='all',brief=false,seq=10;
 var sv=store('ihsan.shut3'),savedShut=[];try{savedShut=sv?JSON.parse(sv):[]}catch(e){};var shut=new Set(Array.isArray(savedShut)?savedShut:[]),gv='compliance',alertsOpen=false;
 var S={brief:'9:00 a.m.',fu:'2 to 3 working days, then 4 to 5, then escalate',w:[60,30,7],cost:'USD Y'};
@@ -292,7 +311,45 @@ var LV=['<p><b>1. Act without asking.</b> Read, organise, analyse and draft insi
 var CLS='<p><b>Public:</b> can be shared freely. <b>Internal:</b> Ihsan users and approved advisors only. <b>Confidential:</b> named people per matter; outside Ihsan only with approval. <b>Restricted:</b> restricted folder only; never pasted into emails or chat; never shared outside Ihsan.</p><p class="mu">Every document the agent creates is labelled. Anything unlabelled is treated as Confidential.</p>';
 function tb(h,rows){return '<div style="overflow-x:auto"><table><tr>'+h.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'}
 
+function dateKey(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function shiftDay(d,n){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x}
+var calToday=new Date(),calSelected=dateKey(calToday),calMonth=new Date(calToday.getFullYear(),calToday.getMonth(),1);
+var calendarEvents=[
+ {day:dateKey(calToday),title:'Investment pipeline review',start:'09:00',end:'10:00',place:'Boardroom · Nairobi'},
+ {day:dateKey(calToday),title:'Cold-storage diligence discussion',start:'11:30',end:'12:15',place:'Teams meeting'},
+ {day:dateKey(shiftDay(calToday,1)),title:'Programme coordination',start:'10:00',end:'10:45',place:'Meeting room 2'},
+ {day:dateKey(shiftDay(calToday,3)),title:'Board pack preparation',start:'14:00',end:'15:00',place:'Teams meeting'},
+ {day:dateKey(shiftDay(calToday,6)),title:'Weekly pipeline briefing',start:'09:00',end:'09:30',place:'Boardroom · Nairobi'}
+];
+try{var savedEvents=JSON.parse(store('ihsan.calendar.events')||'null');if(Array.isArray(savedEvents))calendarEvents=savedEvents}catch(e){}
+var eventFormOpen=false;
+var remindersDefault=[
+ {id:1,title:'Review cold-storage cost documents',day:dateKey(calToday),time:'15:00',done:false},
+ {id:2,title:'Confirm board paper contributors',day:dateKey(shiftDay(calToday,1)),time:'10:00',done:false},
+ {id:3,title:'Follow up on water licence filing',day:dateKey(shiftDay(calToday,3)),time:'12:00',done:false}
+];
+var reminders=remindersDefault;try{var savedRem=JSON.parse(store('ihsan.calendar.reminders')||'null');if(Array.isArray(savedRem))reminders=savedRem}catch(e){}
+function saveReminders(){store('ihsan.calendar.reminders',JSON.stringify(reminders))}
+function dayLabel(key){var p=key.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}
+function timeLabel(t){if(!t)return '';var p=t.split(':').map(Number);return (p[0]%12||12)+':'+('0'+p[1]).slice(-2)+(p[0]<12?' a.m.':' p.m.')}
+function calendarView(){
+ var year=calMonth.getFullYear(),month=calMonth.getMonth(),first=new Date(year,month,1).getDay(),days=new Date(year,month+1,0).getDate();
+ var grid=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){return '<span class="cal-week">'+d+'</span>'}).join('');
+ for(var i=0;i<first;i++)grid+='<span></span>';
+ for(var n=1;n<=days;n++){
+  var key=dateKey(new Date(year,month,n)),has=calendarEvents.some(function(e){return e.day===key});
+  grid+='<button class="cal-day'+(key===calSelected?' selected':'')+(key===dateKey(calToday)?' today':'')+'" data-cal-day="'+key+'" aria-pressed="'+(key===calSelected)+'" aria-label="'+E(dayLabel(key)+(has?', events scheduled':''))+'">'+n+(has?'<i class="cal-dot"></i>':'')+'</button>';
+ }
+ var events=calendarEvents.filter(function(e){return e.day===calSelected}).sort(function(a,b){return a.start.localeCompare(b.start)});
+ var agenda=events.length?events.map(function(e){return '<div class="event-row"><b>'+E(e.title)+'</b><small>'+timeLabel(e.start)+' – '+timeLabel(e.end)+'</small><small>'+E(e.place)+'</small></div>'}).join(''):'<p class="mu">No meetings or events on this day.</p>';
+ var sorted=reminders.slice().sort(function(a,b){return Number(a.done)-Number(b.done)||(a.day+a.time).localeCompare(b.day+b.time)});
+ var rem=sorted.length?sorted.map(function(r){return '<div class="rem-row"><label><input type="checkbox" data-rem-done="'+r.id+'" '+(r.done?'checked':'')+'> <span>'+E(r.title)+'</span></label><small>'+E(dayLabel(r.day))+' · '+timeLabel(r.time)+(r.done?' · Completed':'')+'</small>'+(!r.done?'<div class="acts"><button class="btn" data-rem-snooze="'+r.id+'">Snooze 1 hour</button></div>':'')+'</div>'}).join(''):'<p class="mu">No reminders yet.</p>';
+ return head('Calendar & reminders',0)+'<p class="intro">Choose a date to see its meetings and events. A dot shows a day with events.</p><div class="cal-layout"><section class="cal-card"><div class="cal-controls"><button class="btn" data-cal-move="-1" aria-label="Previous month">‹</button><b>'+calMonth.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</b><button class="btn" data-cal-move="1" aria-label="Next month">›</button></div><div class="cal-grid">'+grid+'</div><button class="btn" data-cal-today="1" style="margin-top:12px">Back to today</button></section><section class="cal-card"><div class="cal-controls"><h2 style="margin:0">'+E(dayLabel(calSelected))+'</h2><button class="btn" data-event-add="1">Add event</button></div>'+(eventFormOpen?'<form class="rem-form" id="event-form"><label for="event-title">Event title</label><input class="in" id="event-title" required><label for="event-day">Date</label><input class="in" id="event-day" type="date" value="'+calSelected+'" required><label for="event-start">Start time</label><input class="in" id="event-start" type="time" required><label for="event-end">End time</label><input class="in" id="event-end" type="time" required><label for="event-place">Location</label><input class="in" id="event-place" required placeholder="Room or meeting link"><div class="acts"><button class="btn p" type="submit">Save event</button><button class="btn" type="button" data-event-cancel="1">Cancel</button></div></form>':'')+'<p class="mu">'+events.length+' event'+(events.length===1?'':'s')+'</p>'+agenda+'</section><section class="cal-card" style="grid-column:1/-1"><div class="cal-controls"><h2 style="margin:0">Reminders</h2><button class="btn p" data-cal-add="1">Add reminder</button></div>'+
+ (remFormOpen?'<form class="rem-form" id="rem-form"><label for="rem-title">Reminder</label><input class="in" id="rem-title" required placeholder="What would you like to remember?"><label for="rem-date">Date</label><input class="in" id="rem-date" type="date" required value="'+calSelected+'"><label for="rem-time">Time</label><input class="in" id="rem-time" type="time" required value="09:00"><div class="acts"><button class="btn p" type="submit">Save reminder</button><button class="btn" type="button" data-cal-cancel="1">Cancel</button></div></form>':'')+rem+'</section></div><p class="mu">Sample calendar for this preview. Events and reminders are saved in this browser.</p>';
+}
+var remFormOpen=false;
 var PAGES={
+calendar:calendarView,
 today:function(){
  var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length>1?'s':'')+'</span><span class="grow"><b>'+A[0].t+':</b> '+A[0].s+(A.length>1?' (+'+(A.length-1)+' more)':'')+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
   (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b style="color:#a32638">'+a.t+':</b> '+a.s+'<p style="margin:6px 0">'+a.d+'</p><div class="acts"><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div></div>'}).join('')+'</div>':'')+'</div>'}
@@ -342,15 +399,24 @@ settings:function(){return head('Settings',0)+'<div class="grid"><section class=
 
 function render(keep){updateNotices();var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
  $('#side').innerHTML=PG.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'"'+(p[0]===page?' aria-current="page"':'')+'><span>'+p[1]+'</span>'+(p[0]==='approvals'&&P.length?'<span class="badge">'+P.length+'</span>':'')+'</a>'}).join('');
- var T=[['today','Today'],['approvals','Approvals'+(P.length?' ['+P.length+']':'')],['deals','Deals'],['governance','Governance']];
+ var T=[['today','Today'],['calendar','Calendar'],['approvals','Approvals'+(P.length?' ['+P.length+']':'')],['deals','Deals']];
  $('#tabs').innerHTML=T.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'">'+p[1]+'</a>'}).join('')+'<a href="#more" id="more" class="'+(T.every(function(p){return p[0]!==page})?'on':'')+'">More</a>';
  var fa=document.querySelector('[data-act="foldall"]');if(fa)fa.textContent=document.querySelector('#main .card:not(.shut)')?'Fold all':'Unfold all';document.title=PG.filter(function(p){return p[0]===page})[0][1]+' · Ihsan Fund agent';window.scrollTo(0,keep?y:0)}
 function route(){flt='all';var h=location.hash.slice(1);if(h==='more'){try{history.replaceState(null,'','#'+page)}catch(e){}openSheet();return}
  if(['compliance','board','advisors','registers','companies','finance'].indexOf(h)>-1){gv=h;page='governance'}else page=PG.some(function(p){return p[0]===h})?h:'today';render(false)}
-function openSheet(){$('#sheetbody').innerHTML='<p class="mu">More sections</p>'+PG.filter(function(p){return['today','approvals','deals','governance'].indexOf(p[0])<0}).map(function(p){return '<a href="#'+p[0]+'">'+p[1]+'</a>'}).join('');$('#sheet').hidden=false}
+function openSheet(){$('#sheetbody').innerHTML='<p class="mu">More sections</p>'+PG.filter(function(p){return['today','calendar','approvals','deals'].indexOf(p[0])<0}).map(function(p){return '<a href="#'+p[0]+'">'+p[1]+'</a>'}).join('');$('#sheet').hidden=false}
 function addApproval(ag,t){P.push({id:++seq,ag:ag,t:t,s:'Drafted just now. Waiting for you.',d:'Drafted by the '+AG[ag]+' at your request.',src:'This dashboard',draft:'Follow-up requested: '+t})}
 
 document.addEventListener('click',function(e){var el=e.target;
+ var day=el.closest('[data-cal-day]'),move=el.closest('[data-cal-move]'),today=el.closest('[data-cal-today]'),add=el.closest('[data-cal-add]'),cancel=el.closest('[data-cal-cancel]'),snooze=el.closest('[data-rem-snooze]');
+ var eventAdd=el.closest('[data-event-add]'),eventCancel=el.closest('[data-event-cancel]');
+ if(eventAdd||eventCancel){eventFormOpen=!!eventAdd;render(true);if(eventAdd)$('#event-title').focus();return}
+ if(day){calSelected=day.dataset.calDay;eventFormOpen=false;render(true);return}
+ if(move){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+Number(move.dataset.calMove),1);render(true);return}
+ if(today){calSelected=dateKey(calToday);calMonth=new Date(calToday.getFullYear(),calToday.getMonth(),1);render(true);return}
+ if(add||cancel){remFormOpen=!!add;render(true);if(add)$('#rem-title').focus();return}
+ if(snooze){var r=reminders.find(function(x){return x.id===Number(snooze.dataset.remSnooze)});if(r){var dt=new Date(r.day+'T'+r.time);dt.setHours(dt.getHours()+1);r.day=dateKey(dt);r.time=('0'+dt.getHours()).slice(-2)+':'+('0'+dt.getMinutes()).slice(-2);saveReminders();render(true);toast('Reminder moved one hour later')}return}
+
  var hd=el.closest('.hd');if(hd&&!el.closest('[data-act]')){var c=hd.parentNode,id=c.dataset.id,s=c.classList.toggle('shut');s?shut.add(id):shut['delete'](id);hd.setAttribute('aria-expanded',!s);store('ihsan.shut3',JSON.stringify(Array.from(shut)));return}
  var fh=el.closest('.fh');if(fh){var f=fh.parentNode,o=f.classList.toggle('open');fh.setAttribute('aria-expanded',o);return}
  var gvb=el.closest('[data-gv]');if(gvb){gv=gvb.dataset.gv;render(true);return}
@@ -371,6 +437,19 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+L.map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
  else if(act==='save-set'){PRM.forEach(function(q){var n=document.getElementById('pr-'+q[0]);if(n)S[q[0]]=n.value.trim()});toast('Settings saved');render(true)}});
+document.addEventListener('change',function(e){var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
+document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
+document.addEventListener('submit',function(e){
+ if(e.target.id==='event-form'){
+  e.preventDefault();var start=$('#event-start').value,end=$('#event-end').value;
+  if(end<=start){$('#event-end').setCustomValidity('End time must be after start time.');$('#event-end').reportValidity();return}
+  var title=$('#event-title').value.trim(),place=$('#event-place').value.trim(),day=$('#event-day').value;if(!title||!place)return;
+  calendarEvents.push({day:day,title:title,start:start,end:end,place:place});store('ihsan.calendar.events',JSON.stringify(calendarEvents));
+  calSelected=day;var parts=day.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1);eventFormOpen=false;render(true);toast('Event saved');return
+ }
+ if(e.target.id!=='rem-form')return;e.preventDefault();var title=$('#rem-title').value.trim();if(!title)return;
+ reminders.push({id:Math.max(0,...reminders.map(function(r){return r.id}))+1,title:title,day:$('#rem-date').value,time:$('#rem-time').value,done:false});saveReminders();remFormOpen=false;render(true);toast('Reminder saved');
+});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){$('#res').hidden=true;$('#sheet').hidden=true}
  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-act="export"]')){e.preventDefault();e.target.click()}});
 
