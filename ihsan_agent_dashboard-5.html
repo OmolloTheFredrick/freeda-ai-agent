@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="theme-color" content="#061634"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ihsan Fund agent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -119,6 +119,53 @@ body{font-size:15px}
  .tiles{gap:7px}.acts{flex-wrap:wrap}
 }
 @media(max-width:420px){.brand span{display:none}.top{gap:8px}.logo{width:28px;height:28px}.tile .lbl{letter-spacing:0;font-size:10px}}
+
+/* Light workspace theme */
+:root{
+ --ink:#202632;--mu:#46566b;--lab:#526174;--line:#dce3ec;--bd:#cbd8e6;
+ --navy:#2459a6;--link:#2159a5;--sky:#2875c7;--sel:#e5efff;
+}
+body{background:#fff;color:var(--ink);background-attachment:scroll}
+::selection{background:#d7e8ff;color:#172b46}
+::-webkit-scrollbar-track{background:#f4f6f9}
+::-webkit-scrollbar-thumb{background:#b8c6d6;border-color:#f4f6f9}
+.top{background:#fff;backdrop-filter:none;border-color:var(--line);box-shadow:0 2px 12px rgba(35,58,86,.06)}
+.logo,.av{background:#e5efff;color:#214f94;border-color:#8aafe1;text-shadow:none;box-shadow:none}
+.brand span,.mu,.intro,.tile small,.deal small,.res small{color:var(--mu)}
+.search input,textarea,.in{background:#fff;color:var(--ink);border-color:#b8c8db}
+.search input::placeholder{color:#68778a}
+.res,.sheet div,#note-dialog{background:#fff;color:var(--ink);border-color:var(--bd);box-shadow:0 12px 35px rgba(35,58,86,.15)}
+.res a,.sheet a{color:var(--ink)}
+.res a:hover,.sheet a:hover,.side a:hover:not(.on){background:#eef4fc}
+.side a,.fb,.note,.strip a{color:var(--ink)}
+.side a.on{color:#174b90;background:var(--sel)}
+.side a.on::before{background:#2867bb}
+h1,.hd,.t,.fh,.kv b,.deal b,.tile b{color:var(--ink)}
+.btn,.chips button,.seg button{background:#fff;color:#29415e;border:1px solid #bccbdf;box-shadow:none}
+.btn:hover,.chips button:hover,.seg button:hover{background:#edf4ff;color:#174b90;border-color:#6996d2}
+.btn.p,.chips button.on{background:#245caa;color:#fff;border-color:#245caa;box-shadow:none}
+.btn.p:hover{background:#194b90;filter:none;box-shadow:none}
+.seg button.on{background:#e4efff;color:#174b90;border-color:#6996d2;box-shadow:inset 0 -2px #3676c5}
+.card,.tile{background:#fff;border-color:var(--bd);box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.card:hover,.tile:hover{border-color:#83a8d6;box-shadow:0 4px 14px rgba(35,58,86,.09)}
+.tile.w{background:#fff8e9;border-color:#e6c578}
+.tile.w b{color:#875400}
+.ia{background:#e6f0ff;color:#194f96;border-color:#aac8ef}
+.ea,.ok{background:#e3f5ed;color:#146342;border-color:#9acfb5}
+.cs{background:#f0eaff;color:#653ca0;border-color:#cbb8ee}
+.am,.pill,.badge,.warn,.strip a.w{background:#fff3d8;color:#805000;border-color:#e5c47d}
+.rd,.alert,.banner,.bnb .alert{background:#fff0f1;color:#922638;border-color:#e8b2bb}
+.nt{background:#edf1f6;color:#45566b;border-color:#c5d0dd}
+.strip,.note,.review-draft,.stage,.deal{background:#f5f8fc;border-color:var(--bd);color:var(--ink)}
+.deal.st{background:#fff6df;border-color:#dfbf76}
+.deal .stl{color:#805000}
+.banner .alert b{color:#922638}
+.bar{background:#e0e7f0}.bar i{background:#387ac4}
+.tabs{background:#fff;border-color:var(--line);backdrop-filter:none}
+.tabs a{color:var(--mu)}.tabs a.on{color:#174b90}
+#toast{background:#263b55;color:#fff;border-color:#536a85;box-shadow:0 5px 18px rgba(35,58,86,.18)}
+.demo-label{background:#e6f0ff;color:#194f96;border-color:#aac8ef}
+:focus-visible{outline:2px solid #2867bb;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -217,7 +264,7 @@ function tb(h,rows){return '<div style="overflow-x:auto"><table><tr>'+h.map(func
 var PAGES={
 today:function(){
  var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length>1?'s':'')+'</span><span class="grow"><b>'+A[0].t+':</b> '+A[0].s+(A.length>1?' (+'+(A.length-1)+' more)':'')+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
-  (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b style="color:#fca5a5">'+a.t+':</b> '+a.s+'<p style="margin:6px 0">'+a.d+'</p><div class="acts"><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div></div>'}).join('')+'</div>':'')+'</div>'}
+  (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b style="color:#a32638">'+a.t+':</b> '+a.s+'<p style="margin:6px 0">'+a.d+'</p><div class="acts"><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div></div>'}).join('')+'</div>':'')+'</div>'}
  var T=[['Approvals',P.length,P.length?'Waiting for you':'All clear','approvals',P.length],['Due in 7 days',C.filter(function(c){return c[0]<=7}).length,'Next: '+C[0][1],'compliance',0],['Deals',DEALS.length,'1 with no movement in 14 days','deals',0]];
  var tiles='<div class="tiles">'+T.map(function(t){return '<a class="tile'+(t[4]?' w':'')+'" href="#'+t[3]+'"><span class="lbl">'+t[0]+'</span><b>'+t[1]+'</b><small>'+t[2]+'</small></a>'}).join('')+'</div>';
  var BR=[['Urgent decisions needed today','[Decision], with background and a recommendation'],['Decisions still waiting from earlier days','[Decision], open [N] days'],['Deadlines today and in the next 7 days','[Deadline], [date]'],['Today’s meetings','[Time] [Meeting], preparation note ready'],['Urgent tasks','[Task], owner [name]'],['Emails needing a reply, by urgency','[Sender], [subject]. Draft attached'],['Overdue commitments, both ways','[Commitment], [name], [N] days overdue'],['Deal updates from the Investment Analyst','[Deal name], [update]'],['Alerts',A.length?A.length+' open. See the alert line above.':'None']];
