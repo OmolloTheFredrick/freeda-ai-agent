@@ -246,6 +246,23 @@ button.tile{text-align:left;cursor:pointer}
 .brief-entry a:hover{text-decoration:underline}
 .brief-entry:last-child{padding-bottom:0}
 @media(max-width:750px){.brief-columns{grid-template-columns:1fr}}
+.activity-page{display:grid;gap:20px}
+.activity-page .head,.activity-page .intro{margin:0}
+.activity-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.activity-stat{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:15px}
+.activity-stat b{display:block;font-size:26px;line-height:1.3}
+.activity-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:20px}
+.activity-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.activity-toolbar h2{font-size:20px;margin:0}
+.activity-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.activity-filters input{flex:1;min-width:150px}
+.activity-filters select{background:#fff;border:1px solid var(--bd);border-radius:6px;padding:8px;color:var(--ink)}
+.activity-entry{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:14px;padding:15px 0;border-top:1px solid var(--line);align-items:start}
+.activity-entry h3{font-size:16px;margin:4px 0}
+.activity-entry p{margin:4px 0;color:var(--mu);font-size:13px}
+.activity-entry .activity-time{font-size:13px;color:var(--mu)}
+.activity-entry .tag{white-space:normal}
+@media(max-width:650px){.activity-panel{padding:14px}.activity-entry{grid-template-columns:1fr;gap:4px}.activity-stat{padding:10px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -363,7 +380,7 @@ var store=function(k,v){try{if(v===undefined)return localStorage.getItem(k);loca
 var AG={ia:'Investment Analyst',ea:'Executive Assistant',cs:'Chief of Staff'};
 var tag=function(a){return '<span class="tag '+a+'">'+AG[a]+'</span>'};
 var PG=[['today','Today'],['calendar','Calendar & reminders'],['approvals','Approvals'],['deals','Deals'],['governance','Governance'],['log','Activity log'],['settings','Settings']];
-var page='today',flt='all',cflt=0,logf='all',brief=false,seq=10;
+var page='today',flt='all',cflt=0,logf='all',logAgent='all',logQuery='',brief=false,seq=10;
 var sv=store('ihsan.shut3'),savedShut=[];try{savedShut=sv?JSON.parse(sv):[]}catch(e){};var shut=new Set(Array.isArray(savedShut)?savedShut:[]),gv='compliance',alertsOpen=false;
 if(store('ihsan.approval.queue')!=='open')shut.add('approval-queue');else shut.delete('approval-queue');
 var S={brief:'9:00 a.m.',fu:'2 to 3 working days, then 4 to 5, then escalate',w:[60,30,7],cost:'USD Y'};
@@ -397,8 +414,23 @@ function aRow(a,full){
  if(full)return '<article class="approval-item"><div class="approval-main"><div class="grow"><div class="approval-meta">'+tag(a.ag)+'<span class="tag am">Awaiting review</span></div><div class="t">'+E(a.t)+'</div><p class="mu">'+E(a.s)+'</p></div><div class="acts"><button class="btn p" data-act="edit" data-id="'+a.id+'">Review draft</button></div></div>'+info+'</article>';
  return '<div class="row ap'+(full?'':' cmp')+'"><div class="grow">'+tag(a.ag)+'<div class="t">'+a.t+'</div><div class="mu">'+a.s+'</div>'+info+'</div><div class="acts"><button class="btn p" data-act="edit" data-id="'+a.id+'">Review draft</button></div></div>'}
 function pend(full,n){var l=P.filter(function(a){return flt==='all'||page==='today'||a.ag===flt}),sh=n?l.slice(0,n):l;return l.length?sh.map(function(a){return aRow(a,full)}).join('')+(l.length>sh.length?'<a class="more" href="#approvals">+'+(l.length-sh.length)+' more in Approvals</a>':''):'<p class="mu">Nothing is waiting for your approval.</p>'}
-function logRows(n,by){var l=L.filter(function(x){return(flt==='all'||x.ag===flt)&&(!by||by==='all'||(by==='no'?/No approval/.test(x.by):/Approved/.test(x.by)))}).slice(0,n);
- return l.length?l.map(function(x){return '<div class="row"><span class="mu" style="width:78px;flex:none">['+x.time+']</span><div class="grow">'+tag(x.ag)+' <span style="margin-left:6px">'+x.t+'</span><div class="mu">Requested by '+(x.req||'CEO')+'</div></div><span class="mu" style="text-align:right">'+x.by+'</span></div>'}).join(''):empty}
+function filteredLog(){
+ var q=logQuery.toLowerCase().trim();
+ return L.filter(function(x){
+  return (logAgent==='all'||x.ag===logAgent)&&
+   (logf==='all'||(logf==='no'?/No approval/.test(x.by):/Approved/.test(x.by)))&&
+   (!q||[x.t,AG[x.ag],x.by,x.req||'CEO',x.time].join(' ').toLowerCase().indexOf(q)>-1);
+ });
+}
+function activityRows(){
+ var list=filteredLog();
+ return list.length?list.map(function(x){
+  var approved=/Approved/.test(x.by);
+  return '<article class="activity-entry"><div class="activity-time">'+E(x.time)+'</div><div>'+tag(x.ag)+'<h3>'+E(x.t)+'</h3><p>Requested by '+E(x.req||'CEO')+'</p></div><span class="tag '+(approved?'ok':'nt')+'">'+E(x.by)+'</span></article>';
+ }).join(''):'<p class="mu">No activity matches these filters.</p>';
+}
+function refreshActivityList(){var list=$('#activity-list');if(list){list.innerHTML=activityRows();$('#activity-count').textContent=filteredLog().length+' entries'}}
+
 var dealStage=-1;
 function stageBoard(){
  return '<div class="pipeline-stages">'+STG.map(function(n,i){
@@ -581,9 +613,16 @@ governance:function(){
  return '<div class="gov-page">'+head('Governance',0)+'<p class="intro">Track deadlines, board papers, advisors and company records.</p>'+nav+
  '<section class="gov-panel"><h2>'+title+'</h2><p class="gov-description">'+desc+'</p>'+body+'</section></div>';
 },
-log:function(){return head('Activity log',0)+'<div class="grid">'+
- card('l-week','Agent this week','<div class="kv"><span>Items it could not complete</span><b>[N]</b></div><div class="kv"><span>Errors it found in its own work</span><b>[N]</b></div><div class="kv"><span>Corrections you made</span><b>[N]</b></div><div class="kv"><span>Running cost against estimate</span><b>[USD X] / ['+S.cost+']</b></div><div class="kv"><span>Adeso CFO time this month</span><b>[X]% of 5 to 10%</b></div>',{w:'c12',r:'<span class="mu">Weekly self-report</span>'})+
- card('l-all','All activity','<div class="chips" style="margin-bottom:6px">'+[['all','All'],['no','No approval needed'],['ap','Approved']].map(function(x){return '<button data-lf="'+x[0]+'" class="'+(logf===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>'+logRows(50,logf)+'<p class="mu" style="margin-bottom:0">Kept for seven years. You have full access; auditors get read-only access.</p>',{w:'c12',r:'<span class="btn" data-act="export" role="button" tabindex="0">Export log</span>'})+'</div>'},
+log:function(){
+ var approved=L.filter(function(x){return /Approved/.test(x.by)}).length,automatic=L.filter(function(x){return /No approval/.test(x.by)}).length;
+ var stats='<div class="activity-stats">'+[['All activity',L.length],['Approved',approved],['No approval needed',automatic]].map(function(x){return '<div class="activity-stat"><span class="mu">'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')+'</div>';
+ var filters='<div class="chips" role="group" aria-label="Approval status">'+[['all','All'],['no','No approval needed'],['ap','Approved']].map(function(x){return '<button data-lf="'+x[0]+'" aria-pressed="'+(logf===x[0])+'" class="'+(logf===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
+ return '<div class="activity-page">'+head('Activity log',0)+'<p class="intro">Review what the agents did, who requested it and whether approval was needed.</p>'+stats+
+ '<section class="activity-panel"><div class="activity-toolbar"><h2>Activity history</h2><button class="btn" data-act="export">Export shown entries</button></div>'+filters+
+ '<div class="activity-filters" style="margin-top:12px"><input class="in" id="activity-search" type="search" placeholder="Search actions or people" aria-label="Search activity" value="'+E(logQuery)+'"><select id="activity-agent" aria-label="Filter by agent">'+[['all','All agents'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<option value="'+x[0]+'" '+(logAgent===x[0]?'selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></div>'+
+ '<p class="mu" id="activity-count">'+filteredLog().length+' entries</p><div id="activity-list">'+activityRows()+'</div>'+
+ '<p class="mu">This preview shows the current session’s activity. Export a copy if you need to keep it.</p></section></div>'
+},
 settings:function(){return head('Settings',0)+'<div class="grid"><section class="card c12"><div class="bd" style="padding-top:8px">'+
  fold('Preferences and thresholds',PRM.map(function(p){return '<label class="lab" for="pr-'+p[0]+'">'+p[1]+'</label><input class="in" id="pr-'+p[0]+'" value="'+E(S[p[0]]||'')+'"'+(p[0]==='ret'?' placeholder="Empty until the board sets its investment policy"':'')+'>'}).join('')+'<div style="margin-top:12px"><button class="btn p" data-act="save-set">Save changes</button></div>',1)+
  fold('Schedules',tb(['When','Output','Lead'],SCH))+
@@ -642,10 +681,11 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='alerts'){alertsOpen=!alertsOpen;render(true)}
  else if(act==='foldall'){var cs=document.querySelectorAll('#main .card'),open=document.querySelector('#main .card:not(.shut)');cs.forEach(function(c){open?shut.add(c.dataset.id):shut['delete'](c.dataset.id)});store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true)}
  else if(act==='chase'){addApproval(b.dataset.ag,b.dataset.t);toast('Drafted. It is waiting in Approvals.');render(true)}
- else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+L.map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+ else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+filteredLog().map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
  else if(act==='save-set'){PRM.forEach(function(q){var n=document.getElementById('pr-'+q[0]);if(n)S[q[0]]=n.value.trim()});toast('Settings saved');render(true)}});
-document.addEventListener('change',function(e){var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
+document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
+document.addEventListener('change',function(e){if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
 document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
 document.addEventListener('submit',function(e){
  if(e.target.id==='event-form'){
