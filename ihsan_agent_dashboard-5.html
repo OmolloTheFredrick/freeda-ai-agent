@@ -163,6 +163,26 @@ button.tile{text-align:left;cursor:pointer}
 .rem-row .acts{margin-top:8px;flex-wrap:wrap}
 .rem-form{display:grid;gap:8px;margin:12px 0}
 @media(max-width:800px){.cal-layout{grid-template-columns:1fr}.cal-card{padding:14px}}
+.today-page{display:grid;gap:22px}
+.today-page .head{margin:0}
+.today-page .intro{margin:0}
+.today-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.today-stats .tile{min-width:0;padding:15px 14px}
+.today-stats .tile small{white-space:normal;overflow:visible}
+.today-page .banner{margin:0}
+.today-page .bn .grow{white-space:normal;overflow:visible}
+.today-focus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.focus-box{border:1px solid var(--bd);border-radius:10px;padding:16px;background:#f5f8fc}
+.focus-box h2{font-size:16px;margin:0 0 6px;color:#202632}
+.focus-box p{margin:4px 0;color:var(--mu)}
+.focus-box a{display:inline-block;margin-top:6px;font-weight:500}
+.today-page .grid{gap:16px}
+.today-page .hd{padding:18px 20px}
+.today-page .bd{padding:0 20px 18px}
+.today-page .brief-line{padding:12px 0;border-top:1px solid var(--line)}
+.today-page .brief-line:first-child{border-top:0}
+@media(max-width:1100px){.today-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.today-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.today-focus{grid-template-columns:1fr}.today-page{gap:16px}.today-page .bd{padding:0 14px 14px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -402,15 +422,24 @@ var remFormOpen=false;
 var PAGES={
 calendar:calendarView,
 today:function(){
- var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length>1?'s':'')+'</span><span class="grow"><b>'+A[0].t+':</b> '+A[0].s+(A.length>1?' (+'+(A.length-1)+' more)':'')+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
-  (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b style="color:#a32638">'+a.t+':</b> '+a.s+'<p style="margin:6px 0">'+a.d+'</p><div class="acts"><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div></div>'}).join('')+'</div>':'')+'</div>'}
- var T=[['Approvals',P.length,P.length?'Waiting for you':'All clear','approvals',P.length],['Due in 7 days',C.filter(function(c){return c[0]<=7}).length,'Next: '+C[0][1],'compliance',0],['Deals',DEALS.length,'1 with no movement in 14 days','deals',0]];
- var tiles='<div class="tiles">'+T.map(function(t){return '<a class="tile'+(t[4]?' w':'')+'" href="#'+t[3]+'"><span class="lbl">'+t[0]+'</span><b>'+t[1]+'</b><small>'+t[2]+'</small></a>'}).join('')+'</div>';
- var BR=[['Urgent decisions needed today','[Decision], with background and a recommendation'],['Decisions still waiting from earlier days','[Decision], open [N] days'],['Deadlines today and in the next 7 days','[Deadline], [date]'],['Today’s meetings','[Time] [Meeting], preparation note ready'],['Urgent tasks','[Task], owner [name]'],['Emails needing a reply, by urgency','[Sender], [subject]. Draft attached'],['Overdue commitments, both ways','[Commitment], [name], [N] days overdue'],['Deal updates from the Investment Analyst','[Deal name], [update]'],['Alerts',A.length?A.length+' open. See the alert line above.':'None']];
- var br=BR.map(function(b,i){return fold((i+1)+'. '+b[0],b[1],i===0)}).join('')+'<p class="mu" style="margin:8px 0 0">Example briefing sections. In a connected workspace, the briefing would use current information and can be shared through Teams and Outlook.</p>';
- return head('Today at Ihsan',0)+'<p class="intro">Demo workspace · Start with alerts and approvals, then open the daily briefing for the wider picture. Changes stay in this preview.</p>'+al+tiles+scheduleTiles(false)+'<div class="grid">'+
- card('appr','Waiting for your approval',pend(0,3),{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+
- card('brief','Daily briefing',br,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div>'},
+ var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length===1?'':'s')+'</span><span class="grow"><b>Attention needed</b> · '+E(A[0].t)+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
+ (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b>'+E(a.t)+'</b><p>'+E(a.s)+'</p><p>'+E(a.d)+'</p><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div>'}).join('')+'</div>':'')+'</div>'}
+ var events=upcomingEvents(),due=dueReminders(),deadlines=C.filter(function(c){return c[0]<=7}),stalled=DEALS.filter(function(d){return d[4]});
+ var stats=[['Approvals',P.length,P.length?'Waiting for you':'All clear','#approvals',!!P.length],
+ ['Deadlines',deadlines.length,'Due in 7 days','#compliance',!!deadlines.length],
+ ['Deals',DEALS.length,stalled.length+' awaiting progress','#deals',false],
+ ['Events',events.length,'Next 7 days','#calendar',false],
+ ['Reminders',due.length,'Due today or earlier','#calendar',!!due.length]];
+ var tiles='<div class="today-stats">'+stats.map(function(t){return '<a class="tile'+(t[4]?' w':'')+'" href="'+t[3]+'"'+(t[0]==='Approvals'?' data-open-approvals="1"':'')+(t[0]==='Events'?' data-schedule-target="cal-events"':t[0]==='Reminders'?' data-schedule-target="cal-reminders"':'')+'><span class="lbl">'+t[0]+'</span><b>'+t[1]+'</b><small>'+t[2]+'</small></a>'}).join('')+'</div>';
+ var next=events[0],nextText=next?E(next.title)+' · '+timeLabel(next.start)+' · '+E(next.place):'No upcoming events in the next 7 days.';
+ var focus='<div class="today-focus"><section class="focus-box"><h2>Next meeting or event</h2><p>'+nextText+'</p>'+(next?'<p>'+E(dayLabel(next.day))+'</p>':'')+'<a href="#calendar" data-schedule-target="cal-events">Open calendar →</a></section>'+
+ '<section class="focus-box"><h2>Reminders needing attention</h2><p>'+(due.length?E(due[0].title)+(due.length>1?' and '+(due.length-1)+' more':''):'No reminders due today or earlier.')+'</p><a href="#calendar" data-schedule-target="cal-reminders">Open reminders →</a></section></div>';
+ var brief='<div class="brief-line"><b>Decisions</b><p class="mu">'+(P.length?P.length+' drafts are waiting for your review.':'No drafts are waiting.')+'</p><a href="#approvals" data-open-approvals="1">Open approvals →</a></div>'+
+ '<div class="brief-line"><b>Deadlines</b><p class="mu">'+(deadlines.length?E(deadlines[0][1])+' · '+deadlines[0][0]+' days remaining':'No sample deadlines in the next 7 days.')+'</p><a href="#compliance">View compliance dates →</a></div>'+
+ '<div class="brief-line"><b>Investment pipeline</b><p class="mu">'+DEALS.length+' deals in the pipeline. '+(stalled.length?E(stalled[0][1])+' is awaiting progress.':'No stalled deals flagged.')+'</p><a href="#deals">View deals →</a></div>';
+ return '<div class="today-page">'+head('Today at Ihsan',0)+'<p class="intro">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Your daily overview. Demo workspace.</p>'+al+tiles+focus+
+ '<div class="grid">'+card('approval-queue','Waiting for your approval',pend(0,3),{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+
+ card('brief','Daily briefing',brief,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
 approvals:function(){
  var done=D.length?D.map(function(a){return '<div class="row">'+tag(a.ag)+'<span class="grow">'+E(a.t)+'</span><span class="tag ok">Approved</span></div>'}).join(''):'<p class="mu">Approved items will appear here.</p>';
  var help='<p>Review the prepared draft and approve it when you are satisfied. When you are away, the investment committee chair can approve agreed actions within the board’s limits.</p><p>The preview records your choice locally. It does not send anything. See Settings for the full list of approval rules.</p>';
@@ -461,6 +490,9 @@ function openSheet(){$('#sheetbody').innerHTML='<p class="mu">More sections</p>'
 function addApproval(ag,t){P.push({id:++seq,ag:ag,t:t,s:'Drafted just now. Waiting for you.',d:'Drafted by the '+AG[ag]+' at your request.',src:'This dashboard',draft:'Follow-up requested: '+t})}
 
 document.addEventListener('click',function(e){var el=e.target;
+ if(el.closest('[data-open-approvals]')){shut.delete('approval-queue');store('ihsan.approval.queue','open');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
+ var scheduleLink=el.closest('[data-schedule-target]');
+ if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
  var widget=el.closest('[data-show-widget]');
  if(widget){var id=widget.dataset.showWidget;if(id==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var parts=calSelected.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1)}shut.delete(id);store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var target=document.querySelector('[data-id="'+id+'"]');if(target){target.scrollIntoView({block:'start',behavior:'smooth'});target.querySelector('.hd').focus({preventScroll:true})}return}
  var day=el.closest('[data-cal-day]'),move=el.closest('[data-cal-move]'),today=el.closest('[data-cal-today]'),add=el.closest('[data-cal-add]'),cancel=el.closest('[data-cal-cancel]'),snooze=el.closest('[data-rem-snooze]');
