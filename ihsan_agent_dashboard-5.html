@@ -217,6 +217,24 @@ button.tile{text-align:left;cursor:pointer}
 .deal-record .fold{margin-top:12px}
 .deal-record .fh{color:var(--link)}
 @media(max-width:700px){.pipeline-stages{grid-template-columns:repeat(2,minmax(0,1fr))}.deals-page{gap:16px}.deals-page .bd{padding:0 14px 14px}}
+.gov-page{display:grid;gap:20px}
+.gov-page .head,.gov-page .intro{margin:0}
+.gov-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gov-nav button{background:#fff;border:1px solid var(--bd);border-radius:10px;text-align:left;padding:12px 14px;color:var(--ink)}
+.gov-nav button.on{background:#e6f0ff;border-color:#6996d2;color:#174b90}
+.gov-nav button small{display:block;color:var(--mu);font-size:12px;margin-top:3px}
+.gov-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.gov-panel h2{font-size:21px;margin:0 0 4px}
+.gov-panel .gov-description{margin:0 0 16px;color:var(--mu)}
+.gov-record{border:1px solid var(--bd);border-radius:10px;padding:15px;margin-top:12px;background:#fff}
+.gov-record h3{font-size:17px;margin:6px 0 4px}
+.gov-record p{margin:4px 0;color:var(--mu)}
+.gov-record .fold{margin-top:10px}
+.gov-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.gov-stat{background:#f5f8fc;border:1px solid var(--bd);border-radius:9px;padding:12px}
+.gov-stat b{display:block;font-size:18px}
+.gov-panel .chips{margin-bottom:14px}
+@media(max-width:650px){.gov-nav,.gov-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-panel{padding:14px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -352,8 +370,8 @@ var DEALS=[[0,'Community water network','Water','New proposal. Next step: first 
 var STG=['Identified','Screening','Due diligence','Investment committee','Negotiation and legal','Completion onwards'];
 var C=[[7,'Company filing · Water Services','Somalia','Draft ready for the responsible lawyer to file.'],[30,'Licence renewal · Cold Storage','Somalia','Documents are being collected.'],[60,'Annual return · Livestock Facility','Kenya','Reminder set. Nothing needed yet.']];
 var REG=[['Entity register','[N] companies, directors and shareholders by country'],['Minutes and resolutions','[N] drafted, [N] signed'],['Decision log','Every decision linked to who made it and when'],['Restructure tracker','Weekly note on Monday'],['Policy library','[N] policies, [N] awaiting board adoption'],['Related-party log','Phase 4']];
-var ADV=[['[Consultant], field verification','Due [date]',45,'Terms of reference awaiting your approval.'],['[Law firm], [matter]','Fees [X] of [estimate]',62,'Chief of Staff checks every question has an owner across advisors.']];
-var PAPERS=[['Papers in: [3] of [6]',1],['Investment pipeline report',1],['Portfolio performance',1],['[Contributor], paper',0],['[Contributor], paper',0],['[Contributor], paper',0]];
+var ADV=[['Field verification consultant','Scope awaiting approval',45,'Terms of reference are ready for your review.'],['Legal advisor · Cold storage','Fee estimate pending',62,'The Chief of Staff is tracking the outstanding questions.']];
+var PAPERS=[['Papers in: [3] of [6]',1],['Investment pipeline report',1],['Portfolio performance',1],['Compliance status report',0],['Risk register update',0],['Budget review paper',0]];
 
 function now(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
 var tt;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},2600)}
@@ -500,19 +518,45 @@ deals:function(){
  '<div class="grid">'+card('d-board','Pipeline',stageBoard()+'<p class="pipeline-note">You decide stage changes. The Investment Analyst reports stalled deals each week.</p>',{w:'c12'})+
  card('d-list','Deal register',dealRegister(),{w:'c12'})+'</div></div>'},
 governance:function(){
- var G=[['compliance','Compliance'],['board','Board'],['advisors','Advisors'],['registers','Registers'],['companies','New companies'],['finance','Group finance']],b='';
- var seg='<div class="seg" role="tablist">'+G.map(function(g){return '<button role="tab" data-gv="'+g[0]+'" aria-selected="'+(gv===g[0])+'" class="'+(gv===g[0]?'on':'')+'">'+g[1]+'</button>'}).join('')+'</div>';
- if(gv==='compliance'){var f=[[0,'All'],[7,'7 days'],[30,'30 days'],[60,'60 days']];
-  b='<div class="chips" style="margin-bottom:8px">'+f.map(function(x){return '<button data-win="'+x[0]+'" class="'+(cflt===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>'+compRows(cflt)+'<p class="mu" style="margin-bottom:0">Checked daily. Alerts at '+S.alerts+'. The agent never files; the advisor or agent responsible does.</p>'}
- else if(gv==='board'){b='<div class="kv"><span>Next meeting</span><b>[Date]</b></div><div class="kv"><span>Pack started (21 days before)</span><b>[Date]</b></div><div class="kv"><span>Pack complete and sent (7 days before)</span><b>[Date]</b></div><div class="kv"><span>Papers in</span><b>[3] of [6]</b></div><div class="bar"><i style="width:50%"></i></div>'+
-  fold('Papers',PAPERS.slice(1).map(function(x){return '<div class="kv"><span>'+x[0]+'</span><span class="tag '+(x[1]?'ok':'am')+'">'+(x[1]?'In':'Waiting')+'</span></div>'}).join(''))+
-  fold('Reserved matters','Needing Adeso Kenya’s consent as shareholder: [0]. A decision is not final until the consent is recorded.')+fold('How the pack is approved','The Chief of Staff assembles it with input from the other personas and contributors. You approve it, then it goes to the board.')+
-  '<div class="acts" style="margin-top:10px"><button class="btn p" data-act="chase" data-ag="cs" data-t="Reminder for outstanding board papers">Prepare reminder</button></div>'}
- else if(gv==='advisors'){b=ADV.map(function(a){return fold(a[0]+' <span class="mu">· '+a[1]+'</span>','<div class="bar"><i style="width:'+a[2]+'%"></i></div><p class="mu">'+a[3]+'</p><div class="acts"><button class="btn" data-act="chase" data-ag="cs" data-t="Status request to '+E(a[0])+'">Request update</button></div>')}).join('')+fold('Rules for consultants','Access only to their engagement folder, removed the day it ends. You approve the terms of reference and every engagement. Tracker and running cost report are monthly.')}
- else if(gv==='registers'){b=REG.map(function(r){return fold(r[0],'<p>'+r[1]+'</p>',0,'<span class="tag '+OWN[r[2]]+'">'+r[2]+'</span>')}).join('')+fold('Policy library',POL)+fold('SOP library by business type',SOP)}
- else if(gv==='companies'){b='<p class="mu">[Company], stage [3] of 14. For a company Ihsan acquires or invests in, stage 1 is replaced by a gap assessment and an alignment plan.</p><div class="bar"><i style="width:21%"></i></div>'+CO.map(function(c,i){return '<div class="kv"><span>'+(i+1)+'. '+c[0]+'</span><span class="mu">'+c[1]+'</span></div>'}).join('')}
- else{b='<p><span class="tag nt">Phase 3</span> Appears once the ERP is chosen. The agent reads from it only and cannot post, approve or edit entries.</p><div class="lock">'+tb(['Report','Due','Reviewed by'],GF)+'</div>'}
- return head('Governance',0)+'<p class="intro">Track deadlines, board papers, advisors and company records.</p>'+'<div class="grid"><section class="card c12"><div class="bd" style="padding-top:16px">'+seg+b+'</div></section></div>'},
+ var G=[['compliance','Compliance','Dates and filings'],['board','Board','Papers and decisions'],['advisors','Advisors','Engagements and fees'],['registers','Registers','Company records'],['companies','New companies','Setup progress'],['finance','Group finance','Future reporting']];
+ var nav='<nav class="gov-nav" aria-label="Governance sections">'+G.map(function(g){return '<button data-gv="'+g[0]+'" class="'+(gv===g[0]?'on':'')+'" aria-pressed="'+(gv===g[0])+'"><b>'+g[1]+'</b><small>'+g[2]+'</small></button>'}).join('')+'</nav>';
+ var title='',desc='',body='';
+ if(gv==='compliance'){
+  title='Compliance calendar';desc='See upcoming filings and the next action for each one.';
+  var filters=[[0,'All dates'],[7,'7 days'],[30,'30 days'],[60,'60 days']];
+  body='<div class="chips" role="group" aria-label="Deadline window">'+filters.map(function(x){return '<button data-win="'+x[0]+'" class="'+(cflt===x[0]?'on':'')+'" aria-pressed="'+(cflt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
+  C.filter(function(c){return !cflt||c[0]<=cflt}).map(function(c){return '<article class="gov-record"><span class="tag '+(c[0]<=7?'rd':c[0]<=30?'am':'ok')+'">'+c[0]+' days left</span><h3>'+E(c[1])+'</h3><p>'+E(c[2])+' · Chief of Staff</p>'+
+  fold('Next steps','<p>'+E(c[3])+'</p><p>The responsible lawyer or agent files the documents.</p><button class="btn" data-act="chase" data-ag="cs" data-t="Reminder about '+E(c[1])+'">Prepare reminder</button>')+'</article>'}).join('')+
+  '<p class="pipeline-note">Checked daily. Alerts are planned at '+E(S.alerts)+' days.</p>';
+ }else if(gv==='board'){
+  title='Board preparation';desc='Track papers and reviews ahead of the next board meeting.';
+  var papers=PAPERS.slice(1),received=papers.filter(function(p){return p[1]}).length;
+  body='<div class="gov-summary"><div class="gov-stat"><span class="mu">Next meeting</span><b>Not set</b></div><div class="gov-stat"><span class="mu">Papers received</span><b>'+received+' of '+papers.length+'</b></div><div class="gov-stat"><span class="mu">Papers waiting</span><b>'+(papers.length-received)+'</b></div></div>'+
+  '<div class="bar"><i style="width:'+(papers.length?received/papers.length*100:0)+'%"></i></div><p class="mu">Start the pack 21 days before the meeting. Complete it 7 days before.</p>'+
+  papers.map(function(p){return '<div class="kv"><span>'+E(p[0])+'</span><span class="tag '+(p[1]?'ok':'am')+'">'+(p[1]?'Received':'Waiting')+'</span></div>'}).join('')+
+  fold('Reserved matters','<p>Record Adeso Kenya’s consent for matters that require shareholder approval.</p>')+
+  fold('Approval process','<p>The Chief of Staff prepares the pack. You approve it before it goes to the board.</p>')+
+  '<button class="btn p" data-act="chase" data-ag="cs" data-t="Reminder for outstanding board papers">Prepare reminder</button>';
+ }else if(gv==='advisors'){
+  title='Advisors and consultants';desc='Review engagement progress, scope and outstanding updates.';
+  body=ADV.map(function(a){return '<article class="gov-record"><h3>'+E(a[0])+'</h3><p>'+E(a[1])+'</p><div class="bar"><i style="width:'+a[2]+'%"></i></div><p>'+E(a[3])+'</p><button class="btn" data-act="chase" data-ag="cs" data-t="Status request to '+E(a[0])+'">Request update</button></article>'}).join('')+
+  fold('Engagement rules','<p>You approve terms of reference and engagements. The Chief of Staff tracks fees and deadlines.</p>');
+ }else if(gv==='registers'){
+  title='Company registers';desc='Open a register to see what it covers and who maintains it.';
+  body=REG.map(function(r){return '<article class="gov-record">'+fold(E(r[0]),'<p>'+E(r[1])+'</p>',0,'<span class="tag '+OWN[r[2]]+'">'+E(r[2])+'</span>')+'</article>'}).join('')+
+  '<article class="gov-record">'+fold('Policy library',POL)+'</article><article class="gov-record">'+fold('Operating procedures by business type',SOP)+'</article>';
+ }else if(gv==='companies'){
+  title='New company setup';desc='Follow the steps for setting up a company and its responsible reviewers.';
+  body='<div class="gov-stat"><span class="mu">Example company</span><b>Stage 3 of '+CO.length+'</b></div><div class="bar"><i style="width:'+(3/CO.length*100)+'%"></i></div>'+
+  CO.map(function(c,i){return '<div class="kv"><span>'+(i+1)+'. '+E(c[0])+'</span><span class="mu">'+E(c[1])+'</span></div>'}).join('')+
+  '<p class="mu">For an acquired company, begin with a gap assessment and alignment plan.</p>';
+ }else{
+  title='Group finance';desc='Reporting becomes available when the ERP is connected.';
+  body='<p><span class="tag nt">Phase 3</span> Planned reporting</p>'+tb(['Report','Due','Reviewed by'],GF)+'<p class="mu">The agent can read reports after connection. Financial entries remain with authorised staff.</p>';
+ }
+ return '<div class="gov-page">'+head('Governance',0)+'<p class="intro">Track deadlines, board papers, advisors and company records.</p>'+nav+
+ '<section class="gov-panel"><h2>'+title+'</h2><p class="gov-description">'+desc+'</p>'+body+'</section></div>';
+},
 log:function(){return head('Activity log',0)+'<div class="grid">'+
  card('l-week','Agent this week','<div class="kv"><span>Items it could not complete</span><b>[N]</b></div><div class="kv"><span>Errors it found in its own work</span><b>[N]</b></div><div class="kv"><span>Corrections you made</span><b>[N]</b></div><div class="kv"><span>Running cost against estimate</span><b>[USD X] / ['+S.cost+']</b></div><div class="kv"><span>Adeso CFO time this month</span><b>[X]% of 5 to 10%</b></div>',{w:'c12',r:'<span class="mu">Weekly self-report</span>'})+
  card('l-all','All activity','<div class="chips" style="margin-bottom:6px">'+[['all','All'],['no','No approval needed'],['ap','Approved']].map(function(x){return '<button data-lf="'+x[0]+'" class="'+(logf===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>'+logRows(50,logf)+'<p class="mu" style="margin-bottom:0">Kept for seven years. You have full access; auditors get read-only access.</p>',{w:'c12',r:'<span class="btn" data-act="export" role="button" tabindex="0">Export log</span>'})+'</div>'},
