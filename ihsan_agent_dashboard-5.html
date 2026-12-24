@@ -133,6 +133,9 @@ body{font-size:15px}
 .notice-item small{display:block;color:#46566b;margin-top:3px}
 .notice-empty{padding:16px;color:#46566b}
 @media(max-width:860px){.notice-panel{position:fixed;top:65px;right:12px;width:340px}.top #vn{margin-left:0}.top #search-toggle{margin-left:auto;order:1}.top .notifications{order:2}.top #vn{order:3}}
+.schedule-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+button.tile{text-align:left;cursor:pointer}
+@media(max-width:500px){.schedule-tiles .tile small{white-space:normal}}
 /* Keep search centered in the header. */
 @media(min-width:861px){
  .top .search{position:absolute;left:50%;transform:translateX(-50%);width:min(36vw,430px);margin:0}
@@ -332,6 +335,17 @@ var reminders=remindersDefault;try{var savedRem=JSON.parse(store('ihsan.calendar
 function saveReminders(){store('ihsan.calendar.reminders',JSON.stringify(reminders))}
 function dayLabel(key){var p=key.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}
 function timeLabel(t){if(!t)return '';var p=t.split(':').map(Number);return (p[0]%12||12)+':'+('0'+p[1]).slice(-2)+(p[0]<12?' a.m.':' p.m.')}
+function dueReminders(){return reminders.filter(function(r){return !r.done&&r.day<=dateKey(calToday)})}
+function upcomingEvents(){var now=new Date(),minute=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);return calendarEvents.filter(function(e){return (e.day>dateKey(now)||(e.day===dateKey(now)&&e.end>minute))&&e.day<=dateKey(shiftDay(now,6))}).sort(function(a,b){return (a.day+a.start).localeCompare(b.day+b.start)})}
+function scheduleTiles(inCalendar){
+ var ev=upcomingEvents(),due=dueReminders();
+ var items=[['Upcoming events',ev.length,'Next 7 days','cal-events'],['Reminders due',due.length,'Today or earlier','cal-reminders']];
+ return '<div class="tiles schedule-tiles">'+items.map(function(x){
+  var inner='<span class="lbl">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small>';
+  return inCalendar?'<button class="tile'+(x[3]==='cal-reminders'&&due.length?' w':'')+'" data-show-widget="'+x[3]+'">'+inner+'</button>':
+   '<a class="tile'+(x[3]==='cal-reminders'&&due.length?' w':'')+'" href="#calendar">'+inner+'</a>';
+ }).join('')+'</div>';
+}
 function calendarView(){
  var year=calMonth.getFullYear(),month=calMonth.getMonth(),first=new Date(year,month,1).getDay(),days=new Date(year,month+1,0).getDate();
  var grid=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){return '<span class="cal-week">'+d+'</span>'}).join('');
@@ -344,8 +358,16 @@ function calendarView(){
  var agenda=events.length?events.map(function(e){return '<div class="event-row"><b>'+E(e.title)+'</b><small>'+timeLabel(e.start)+' – '+timeLabel(e.end)+'</small><small>'+E(e.place)+'</small></div>'}).join(''):'<p class="mu">No meetings or events on this day.</p>';
  var sorted=reminders.slice().sort(function(a,b){return Number(a.done)-Number(b.done)||(a.day+a.time).localeCompare(b.day+b.time)});
  var rem=sorted.length?sorted.map(function(r){return '<div class="rem-row"><label><input type="checkbox" data-rem-done="'+r.id+'" '+(r.done?'checked':'')+'> <span>'+E(r.title)+'</span></label><small>'+E(dayLabel(r.day))+' · '+timeLabel(r.time)+(r.done?' · Completed':'')+'</small>'+(!r.done?'<div class="acts"><button class="btn" data-rem-snooze="'+r.id+'">Snooze 1 hour</button></div>':'')+'</div>'}).join(''):'<p class="mu">No reminders yet.</p>';
- return head('Calendar & reminders',0)+'<p class="intro">Choose a date to see its meetings and events. A dot shows a day with events.</p><div class="cal-layout"><section class="cal-card"><div class="cal-controls"><button class="btn" data-cal-move="-1" aria-label="Previous month">‹</button><b>'+calMonth.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</b><button class="btn" data-cal-move="1" aria-label="Next month">›</button></div><div class="cal-grid">'+grid+'</div><button class="btn" data-cal-today="1" style="margin-top:12px">Back to today</button></section><section class="cal-card"><div class="cal-controls"><h2 style="margin:0">'+E(dayLabel(calSelected))+'</h2><button class="btn" data-event-add="1">Add event</button></div>'+(eventFormOpen?'<form class="rem-form" id="event-form"><label for="event-title">Event title</label><input class="in" id="event-title" required><label for="event-day">Date</label><input class="in" id="event-day" type="date" value="'+calSelected+'" required><label for="event-start">Start time</label><input class="in" id="event-start" type="time" required><label for="event-end">End time</label><input class="in" id="event-end" type="time" required><label for="event-place">Location</label><input class="in" id="event-place" required placeholder="Room or meeting link"><div class="acts"><button class="btn p" type="submit">Save event</button><button class="btn" type="button" data-event-cancel="1">Cancel</button></div></form>':'')+'<p class="mu">'+events.length+' event'+(events.length===1?'':'s')+'</p>'+agenda+'</section><section class="cal-card" style="grid-column:1/-1"><div class="cal-controls"><h2 style="margin:0">Reminders</h2><button class="btn p" data-cal-add="1">Add reminder</button></div>'+
- (remFormOpen?'<form class="rem-form" id="rem-form"><label for="rem-title">Reminder</label><input class="in" id="rem-title" required placeholder="What would you like to remember?"><label for="rem-date">Date</label><input class="in" id="rem-date" type="date" required value="'+calSelected+'"><label for="rem-time">Time</label><input class="in" id="rem-time" type="time" required value="09:00"><div class="acts"><button class="btn p" type="submit">Save reminder</button><button class="btn" type="button" data-cal-cancel="1">Cancel</button></div></form>':'')+rem+'</section></div><p class="mu">Sample calendar for this preview. Events and reminders are saved in this browser.</p>';
+ var calendarBody='<div class="cal-layout"><section class="cal-card"><div class="cal-controls"><button class="btn" data-cal-move="-1" aria-label="Previous month">‹</button><b>'+calMonth.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</b><button class="btn" data-cal-move="1" aria-label="Next month">›</button></div><div class="cal-grid">'+grid+'</div><button class="btn" data-cal-today="1" style="margin-top:12px">Back to today</button></section>'+
+ '<section class="cal-card"><div class="cal-controls"><h2 style="margin:0">'+E(dayLabel(calSelected))+'</h2><button class="btn" data-event-add="1">Add event</button></div>'+
+ (eventFormOpen?'<form class="rem-form" id="event-form"><label for="event-title">Event title</label><input class="in" id="event-title" required><label for="event-day">Date</label><input class="in" id="event-day" type="date" value="'+calSelected+'" required><label for="event-start">Start time</label><input class="in" id="event-start" type="time" required><label for="event-end">End time</label><input class="in" id="event-end" type="time" required><label for="event-place">Location</label><input class="in" id="event-place" required placeholder="Room or meeting link"><div class="acts"><button class="btn p" type="submit">Save event</button><button class="btn" type="button" data-event-cancel="1">Cancel</button></div></form>':'')+
+ '<p class="mu">'+events.length+' event'+(events.length===1?'':'s')+'</p>'+agenda+'</section></div>';
+ var reminderBody='<div class="cal-controls"><span class="mu">Check off, add or snooze reminders.</span><button class="btn p" data-cal-add="1">Add reminder</button></div>'+
+ (remFormOpen?'<form class="rem-form" id="rem-form"><label for="rem-title">Reminder</label><input class="in" id="rem-title" required placeholder="What would you like to remember?"><label for="rem-date">Date</label><input class="in" id="rem-date" type="date" required value="'+calSelected+'"><label for="rem-time">Time</label><input class="in" id="rem-time" type="time" required value="09:00"><div class="acts"><button class="btn p" type="submit">Save reminder</button><button class="btn" type="button" data-cal-cancel="1">Cancel</button></div></form>':'')+rem;
+ return head('Calendar & reminders',0)+'<p class="intro">Choose a date to see its meetings and events. A dot shows a day with events.</p>'+
+ scheduleTiles(true)+'<div class="grid">'+card('cal-events','Calendar & meetings',calendarBody,{w:'c12'})+
+ card('cal-reminders','Reminders',reminderBody,{w:'c12',r:'<span class="tag am">'+dueReminders().length+' due</span>'})+
+ '</div><p class="mu">Sample calendar for this preview. Events and reminders are saved in this browser.</p>';
 }
 var remFormOpen=false;
 var PAGES={
@@ -357,7 +379,7 @@ today:function(){
  var tiles='<div class="tiles">'+T.map(function(t){return '<a class="tile'+(t[4]?' w':'')+'" href="#'+t[3]+'"><span class="lbl">'+t[0]+'</span><b>'+t[1]+'</b><small>'+t[2]+'</small></a>'}).join('')+'</div>';
  var BR=[['Urgent decisions needed today','[Decision], with background and a recommendation'],['Decisions still waiting from earlier days','[Decision], open [N] days'],['Deadlines today and in the next 7 days','[Deadline], [date]'],['Today’s meetings','[Time] [Meeting], preparation note ready'],['Urgent tasks','[Task], owner [name]'],['Emails needing a reply, by urgency','[Sender], [subject]. Draft attached'],['Overdue commitments, both ways','[Commitment], [name], [N] days overdue'],['Deal updates from the Investment Analyst','[Deal name], [update]'],['Alerts',A.length?A.length+' open. See the alert line above.':'None']];
  var br=BR.map(function(b,i){return fold((i+1)+'. '+b[0],b[1],i===0)}).join('')+'<p class="mu" style="margin:8px 0 0">Example briefing sections. In a connected workspace, the briefing would use current information and can be shared through Teams and Outlook.</p>';
- return head('Today at Ihsan',0)+'<p class="intro">Demo workspace · Start with alerts and approvals, then open the daily briefing for the wider picture. Changes stay in this preview.</p>'+al+tiles+'<div class="grid">'+
+ return head('Today at Ihsan',0)+'<p class="intro">Demo workspace · Start with alerts and approvals, then open the daily briefing for the wider picture. Changes stay in this preview.</p>'+al+tiles+scheduleTiles(false)+'<div class="grid">'+
  card('appr','Waiting for your approval',pend(0,3),{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+
  card('brief','Daily briefing',br,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div>'},
 approvals:function(){
@@ -408,6 +430,8 @@ function openSheet(){$('#sheetbody').innerHTML='<p class="mu">More sections</p>'
 function addApproval(ag,t){P.push({id:++seq,ag:ag,t:t,s:'Drafted just now. Waiting for you.',d:'Drafted by the '+AG[ag]+' at your request.',src:'This dashboard',draft:'Follow-up requested: '+t})}
 
 document.addEventListener('click',function(e){var el=e.target;
+ var widget=el.closest('[data-show-widget]');
+ if(widget){var id=widget.dataset.showWidget;if(id==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var parts=calSelected.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1)}shut.delete(id);store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var target=document.querySelector('[data-id="'+id+'"]');if(target){target.scrollIntoView({block:'start',behavior:'smooth'});target.querySelector('.hd').focus({preventScroll:true})}return}
  var day=el.closest('[data-cal-day]'),move=el.closest('[data-cal-move]'),today=el.closest('[data-cal-today]'),add=el.closest('[data-cal-add]'),cancel=el.closest('[data-cal-cancel]'),snooze=el.closest('[data-rem-snooze]');
  var eventAdd=el.closest('[data-event-add]'),eventCancel=el.closest('[data-event-cancel]');
  if(eventAdd||eventCancel){eventFormOpen=!!eventAdd;render(true);if(eventAdd)$('#event-title').focus();return}
