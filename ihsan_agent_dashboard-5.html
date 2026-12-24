@@ -282,6 +282,7 @@ var tag=function(a){return '<span class="tag '+a+'">'+AG[a]+'</span>'};
 var PG=[['today','Today'],['calendar','Calendar & reminders'],['approvals','Approvals'],['deals','Deals'],['governance','Governance'],['log','Activity log'],['settings','Settings']];
 var page='today',flt='all',cflt=0,logf='all',brief=false,seq=10;
 var sv=store('ihsan.shut3'),savedShut=[];try{savedShut=sv?JSON.parse(sv):[]}catch(e){};var shut=new Set(Array.isArray(savedShut)?savedShut:[]),gv='compliance',alertsOpen=false;
+if(store('ihsan.approval.queue')!=='open')shut.add('approval-queue');else shut.delete('approval-queue');
 var S={brief:'9:00 a.m.',fu:'2 to 3 working days, then 4 to 5, then escalate',w:[60,30,7],cost:'USD Y'};
 
 var P=[{"id": 1, "ag": "ia", "t": "Request documents for the cold-storage review", "s": "The fisheries proposal needs cost and land documents.", "d": "The Investment Analyst prepared a request for the missing documents. The Chief of Staff reviewed the legal questions.", "src": "Cold-storage proposal · sample file", "draft": "Dear project partner,\n\nPlease share the cost breakdown and land title documents for the cold-storage review. Let us know when these can be provided.\n\nKind regards"}, {"id": 2, "ag": "ea", "t": "Reply to the programme advisor", "s": "A reply is ready for your review.", "d": "The Executive Assistant prepared a response to the advisor’s question.", "src": "Sample inbox · programme advisor", "draft": "Dear advisor,\n\nThank you for your note. We are reviewing the proposed dates and will confirm our availability shortly.\n\nBest regards"}, {"id": 3, "ag": "cs", "t": "Review the consultant’s proposed scope", "s": "Scope, deadline and estimated fee need your decision.", "d": "The Chief of Staff prepared a scope with input from the Investment Analyst. No engagement starts before approval.", "src": "Sample consultant register", "draft": "Scope: Verify the cold-storage cost estimates.\nDeliverable: Written findings.\nDeadline and fee: To be agreed before engagement."}, {"id": 4, "ag": "ia", "t": "Review the investment memo cover note", "s": "Chair review is still pending; the memo is incomplete.", "d": "The Investment Analyst prepared a cover note that makes the outstanding review clear.", "src": "Sample investment memo", "warn": true, "draft": "Please find the draft memo for your review. The chair’s review remains pending. The memo is incomplete until that review is recorded."}];
@@ -414,8 +415,7 @@ approvals:function(){
  var done=D.length?D.map(function(a){return '<div class="row">'+tag(a.ag)+'<span class="grow">'+E(a.t)+'</span><span class="tag ok">Approved</span></div>'}).join(''):'<p class="mu">Approved items will appear here.</p>';
  var help='<p>Review the prepared draft and approve it when you are satisfied. When you are away, the investment committee chair can approve agreed actions within the board’s limits.</p><p>The preview records your choice locally. It does not send anything. See Settings for the full list of approval rules.</p>';
  return '<div class="approval-page">'+head('Approvals',0)+'<p class="intro">Review the drafts waiting for your decision. Open any request to read and edit the draft before approving.</p>'+
- '<div class="approval-toolbar"><div><h2>Waiting for you <span class="tag am">'+P.length+'</span></h2><p class="mu">Requests from your three agents</p></div></div>'+
- '<div class="approval-list">'+pend(1)+'</div>'+
+ '<div class="grid">'+card('approval-queue','Waiting for you','<p class="mu" style="margin:0 0 16px">Requests from your three agents</p><div class="approval-list">'+pend(1)+'</div>',{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+'</div>'+
  '<section class="approval-extra">'+fold('Approved today · '+D.length,done)+fold('How approvals work',help)+'</section></div>'},
 
 deals:function(){
@@ -472,7 +472,7 @@ document.addEventListener('click',function(e){var el=e.target;
  if(add||cancel){remFormOpen=!!add;render(true);if(add)$('#rem-title').focus();return}
  if(snooze){var r=reminders.find(function(x){return x.id===Number(snooze.dataset.remSnooze)});if(r){var dt=new Date(r.day+'T'+r.time);dt.setHours(dt.getHours()+1);r.day=dateKey(dt);r.time=('0'+dt.getHours()).slice(-2)+':'+('0'+dt.getMinutes()).slice(-2);saveReminders();render(true);toast('Reminder moved one hour later')}return}
 
- var hd=el.closest('.hd');if(hd&&!el.closest('[data-act]')){var c=hd.parentNode,id=c.dataset.id,s=c.classList.toggle('shut');s?shut.add(id):shut['delete'](id);hd.setAttribute('aria-expanded',!s);store('ihsan.shut3',JSON.stringify(Array.from(shut)));return}
+ var hd=el.closest('.hd');if(hd&&!el.closest('[data-act]')){var c=hd.parentNode,id=c.dataset.id,s=c.classList.toggle('shut');s?shut.add(id):shut['delete'](id);if(id==='approval-queue')store('ihsan.approval.queue',s?'closed':'open');hd.setAttribute('aria-expanded',!s);store('ihsan.shut3',JSON.stringify(Array.from(shut)));return}
  var fh=el.closest('.fh');if(fh){var f=fh.parentNode,o=f.classList.toggle('open');fh.setAttribute('aria-expanded',o);return}
  var gvb=el.closest('[data-gv]');if(gvb){gv=gvb.dataset.gv;render(true);return}
  var fl=el.closest('[data-flt]');if(fl){flt=fl.dataset.flt;render(true);return}
