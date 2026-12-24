@@ -120,6 +120,19 @@ body{font-size:15px}
 }
 @media(max-width:420px){.brand span{display:none}.top{gap:8px}.logo{width:28px;height:28px}.tile .lbl{letter-spacing:0;font-size:10px}}
 
+ .notifications{position:relative;flex:none}
+.bell{position:relative;display:grid;place-items:center;width:42px;padding:8px}
+.count{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;border-radius:20px;background:#b42338;color:#fff;font-size:11px;font-weight:700;border:2px solid #fff}
+.count[hidden],.notice-panel[hidden]{display:none}
+.notice-panel{position:absolute;top:calc(100% + 10px);left:0;width:340px;max-width:calc(100vw - 24px);max-height:65vh;overflow:auto;background:#fff;border:1px solid #cbd8e6;border-radius:10px;box-shadow:0 12px 35px rgba(35,58,86,.18);z-index:45}
+.notice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid #dce3ec}
+.notice-head .btn{min-height:32px;padding:4px 9px}
+.notice-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #dce3ec;background:#fff;padding:12px;color:#202632}
+.notice-item.unread{background:#edf4ff}
+.notice-item:hover{background:#e3edfc}
+.notice-item small{display:block;color:#46566b;margin-top:3px}
+.notice-empty{padding:16px;color:#46566b}
+@media(max-width:860px){.notice-panel{position:fixed;top:65px;left:12px;width:340px}.top #vn{margin-left:0}}
 /* Light workspace theme */
 :root{
  --ink:#202632;--mu:#46566b;--lab:#526174;--line:#dce3ec;--bd:#cbd8e6;
@@ -172,9 +185,19 @@ h1,.hd,.t,.fh,.kv b,.deal b,.tile b{color:var(--ink)}
 <header class="top">
   <div class="logo" aria-hidden="true">I</div>
   <div class="brand"><b>Ihsan Fund agent</b><span>CEO workspace · Demo</span></div>
+  <div class="notifications">
+    <button class="btn bell" id="bell" aria-label="Notifications" aria-expanded="false" aria-controls="notice-panel">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span class="count" id="notice-count">0</span>
+    </button>
+    <section class="notice-panel" id="notice-panel" aria-label="Notifications" hidden>
+      <div class="notice-head"><strong>Notifications</strong><button class="btn" id="read-all">Mark all read</button></div>
+      <div id="notice-list"></div>
+    </section>
+  </div>
+  <button class="btn p" id="vn">Add a note</button>
   <div class="search"><input id="q" type="search" placeholder="Search deals, documents, decisions" aria-label="Search" autocomplete="off"><div class="res" id="res" hidden></div></div>
     <button class="btn" id="search-toggle" aria-expanded="false">Search</button>
-    <button class="btn p" id="vn">Add a note</button>
   <div class="av" title="Viewing as CEO">CEO</div>
 </header>
 <div class="shell"><nav class="side" id="side" aria-label="Main"></nav><main id="main"></main></div>
@@ -309,7 +332,7 @@ settings:function(){return head('Settings',0)+'<div class="grid"><section class=
  fold('Chief of Staff skills ('+SK.cs.length+')','<ul style="margin:0;padding-left:18px">'+SK.cs.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>')+
  '</div></section></div>'}};
 
-function render(keep){var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
+function render(keep){updateNotices();var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
  $('#side').innerHTML=PG.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'"'+(p[0]===page?' aria-current="page"':'')+'><span>'+p[1]+'</span>'+(p[0]==='approvals'&&P.length?'<span class="badge">'+P.length+'</span>':'')+'</a>'}).join('');
  var T=[['today','Today'],['approvals','Approvals'+(P.length?' ['+P.length+']':'')],['deals','Deals'],['governance','Governance']];
  $('#tabs').innerHTML=T.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'">'+p[1]+'</a>'}).join('')+'<a href="#more" id="more" class="'+(T.every(function(p){return p[0]!==page})?'on':'')+'">More</a>';
@@ -343,6 +366,28 @@ document.addEventListener('click',function(e){var el=e.target;
 document.addEventListener('keydown',function(e){if(e.key==='Escape'){$('#res').hidden=true;$('#sheet').hidden=true}
  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-act="export"]')){e.preventDefault();e.target.click()}});
 
+var readIds=[];try{readIds=JSON.parse(store('ihsan.notice.read')||'[]')}catch(e){}if(!Array.isArray(readIds))readIds=[];
+var noticeRead=new Set(readIds);
+function notices(){
+ return A.map(function(a){return {id:'alert-'+a.id,title:a.t,detail:a.s,href:'#today'}})
+ .concat(P.map(function(a){return {id:'approval-'+a.id,title:a.t,detail:'Waiting for your review',href:'#approvals'}}));
+}
+function saveNoticeRead(){store('ihsan.notice.read',JSON.stringify(Array.from(noticeRead)))}
+function updateNotices(){
+ var list=notices(),count=list.filter(function(n){return !noticeRead.has(n.id)}).length;
+ $('#notice-count').textContent=count>99?'99+':count;$('#notice-count').hidden=count===0;
+ $('#bell').setAttribute('aria-label','Notifications, '+count+' unread');
+ $('#read-all').disabled=count===0;
+ $('#notice-list').innerHTML=list.length?list.map(function(n){
+  return '<button class="notice-item'+(noticeRead.has(n.id)?'':' unread')+'" data-notice="'+n.id+'" data-href="'+n.href+'"><b>'+E(n.title)+'</b><small>'+E(n.detail)+' · '+(noticeRead.has(n.id)?'Read':'Unread')+'</small></button>';
+ }).join(''):'<div class="notice-empty">No notifications yet.</div>';
+}
+function closeNotices(){$('#notice-panel').hidden=true;$('#bell').setAttribute('aria-expanded','false')}
+$('#bell').addEventListener('click',function(){var panel=$('#notice-panel');panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)updateNotices()});
+$('#read-all').addEventListener('click',function(){notices().forEach(function(n){noticeRead.add(n.id)});saveNoticeRead();updateNotices()});
+$('#notice-list').addEventListener('click',function(e){var item=e.target.closest('[data-notice]');if(!item)return;noticeRead.add(item.dataset.notice);saveNoticeRead();closeNotices();updateNotices();location.hash=item.dataset.href});
+document.addEventListener('click',function(e){if(!e.target.closest('.notifications'))closeNotices()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#notice-panel').hidden){closeNotices();$('#bell').focus()}});
 var nd=$('#note-dialog');
 $('#vn').addEventListener('click',function(){nd.showModal();$('#note-text').focus()});
 $('#note-cancel').addEventListener('click',function(){nd.close()});
