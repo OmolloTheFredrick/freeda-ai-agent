@@ -293,6 +293,12 @@ button.tile{text-align:left;cursor:pointer}
 .settings-field small{display:block;margin-top:5px}
 .settings-field select{width:100%;border:1px solid var(--bd);background:#fff;color:var(--ink);padding:10px;border-radius:6px}
 .pref-error{color:#922638;background:#fff0f1;border-radius:6px;padding:9px 12px;margin-top:10px}
+.settings-details summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none}
+.settings-details summary::-webkit-details-marker{display:none}
+.settings-details summary b{display:block;font-size:21px;color:var(--ink)}
+.settings-details summary small{display:block;font-size:14px;color:var(--mu);margin-top:4px}
+.settings-details:not([open]) summary .chev{transform:rotate(-45deg)}
+.settings-details .settings-content{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -658,6 +664,7 @@ function savePreferences(){
  store('ihsan.preference.fields',JSON.stringify(d));store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));
  settingsDraft=null;toast('Preferences saved');render(true);
 }
+var settingsExpanded={};
 var settingsTab='preferences',settingsDraft=null;
 try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
 var PAGES={
@@ -759,7 +766,7 @@ settings:function(){
   body=[['Investment Analyst',SK.ia],['Executive Assistant',SK.ea],['Chief of Staff',SK.cs]].map(function(x){return fold(E(x[0])+' · '+x[1].length+' skills','<ul>'+x[1].map(function(v){return '<li>'+E(v)+'</li>'}).join('')+'</ul>')}).join('');
  }
  return '<div class="settings-page">'+head('Settings',0)+'<p class="intro">Manage workspace preferences and review how the agents work.</p>'+nav+
- '<section class="settings-panel"><h2>'+title+'</h2><p class="settings-desc">'+desc+'</p>'+body+'</section></div>';
+ '<details class="settings-panel settings-details" data-settings-detail="'+settingsTab+'" '+(settingsExpanded[settingsTab]===false?'':'open')+'><summary><span><b>'+title+'</b><small>'+desc+'</small></span><i class="chev"></i></summary><div class="settings-content">'+body+'</div></details></div>';
 }};
 
 function render(keep){updateNotices();var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
@@ -824,6 +831,7 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+filteredLog().map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
  else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
+document.addEventListener('toggle',function(e){var d=e.target;if(d.isConnected&&d.matches('[data-settings-detail]'))settingsExpanded[d.dataset.settingsDetail]=d.open},true);
 document.addEventListener('input',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;return}if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
 document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
 document.addEventListener('change',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;return}var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
