@@ -286,6 +286,13 @@ button.tile{text-align:left;cursor:pointer}
 .schedule-editor select{width:100%;background:#fff;color:var(--ink);border:1px solid var(--bd);border-radius:6px;padding:9px}
 .schedule-editor .settings-actions{margin-top:12px}
 @media(max-width:550px){.schedule-row .schedule-main{flex-wrap:wrap}}
+.pref-group{border:1px solid var(--bd);border-radius:10px;padding:16px;margin:0 0 14px;background:#f9fbfe}
+.pref-group h3{font-size:17px;margin:0 0 4px}
+.pref-group>p,.settings-field small{color:var(--mu);font-size:13px}
+.pref-group>p{margin:0 0 14px}
+.settings-field small{display:block;margin-top:5px}
+.settings-field select{width:100%;border:1px solid var(--bd);background:#fff;color:var(--ink);padding:10px;border-radius:6px}
+.pref-error{color:#922638;background:#fff0f1;border-radius:6px;padding:9px 12px;margin-top:10px}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -417,7 +424,7 @@ var L=[
  {time:'09:02',ag:'ea',t:'Briefing sent',by:'No approval needed'},{time:'08:40',ag:'ia',t:'Model updated: [deal], version [3]',by:'No approval needed'},
  {time:'Yesterday',ag:'cs',t:'Brief sent to [advisor]',by:'Approved by CEO'},{time:'Yesterday',ag:'ia',t:'Document request sent to [partner]',by:'Approved by investment committee chair'},
  {time:'Yesterday',ag:'ea',t:'Calendar holds placed for [meeting]',by:'No approval needed'},{time:'2 days ago',ag:'cs',t:'Compliance calendar refreshed',by:'No approval needed'}];
-var DEALS=[[0,'Community water network','Water','New proposal. Next step: first screen.'],[1,'Livestock feed facility','Livestock','The Investment Analyst is preparing the screening note.'],[2,'Mogadishu cold-storage facility','Fisheries · No movement for 14 days','Waiting for cost and land documents. A request is in Approvals.',1]];
+var DEALS=[[0,'Community water network','Water','New proposal. Next step: first screen.'],[1,'Livestock feed facility','Livestock','The Investment Analyst is preparing the screening note.'],[2,'Mogadishu cold-storage facility','Fisheries · No movement for 14 days','Waiting for cost and land documents. A request is in Approvals.',1,14]];
 var STG=['Identified','Screening','Due diligence','Investment committee','Negotiation and legal','Completion onwards'];
 var C=[[7,'Company filing · Water Services','Somalia','Draft ready for the responsible lawyer to file.'],[30,'Licence renewal · Cold Storage','Somalia','Documents are being collected.'],[60,'Annual return · Livestock Facility','Kenya','Reminder set. Nothing needed yet.']];
 var REG=[['Entity register','[N] companies, directors and shareholders by country'],['Minutes and resolutions','[N] drafted, [N] signed'],['Decision log','Every decision linked to who made it and when'],['Restructure tracker','Weekly note on Monday'],['Policy library','[N] policies, [N] awaiting board adoption'],['Related-party log','Phase 4']];
@@ -465,7 +472,7 @@ function dealRegister(){
  var items=DEALS.filter(function(d){return dealStage<0||d[0]===dealStage});
  var tools='<div class="deal-list-tools"><span class="mu">'+items.length+' deal'+(items.length===1?'':'s')+(dealStage<0?' · All stages':' · '+E(STG[dealStage]))+'</span>'+(dealStage>=0?'<button class="btn" data-deal-stage="-1">Show all</button>':'')+'</div>';
  return tools+(items.length?items.map(function(d){
-  return '<article class="deal-record"><div class="deal-meta"><span class="tag ia">'+E(STG[d[0]])+'</span>'+(d[4]?'<span class="tag am">No movement for 14 days</span>':'')+'</div><h3>'+E(d[1])+'</h3><p>'+E(d[3])+'</p>'+
+  return '<article class="deal-record"><div class="deal-meta"><span class="tag ia">'+E(STG[d[0]])+'</span>'+(dealStalled(d)?'<span class="tag am">No movement for '+d[5]+' days</span>':'')+'</div><h3>'+E(d[1])+'</h3><p>'+E(d[3])+'</p>'+
   fold('Deal details','<p>Sector · '+E(d[2])+'</p><p>Lead · Investment Analyst</p><p><b>Before it moves on</b></p><p>'+E(REQ[d[0]])+'.</p><button class="btn" data-act="chase" data-ag="ia" data-t="Weekly update on '+E(d[1])+'">Request update</button>')+'</article>';
  }).join(''):'<p class="mu">No deals in this stage yet.</p>')+
  fold('Weekly pipeline report · Mondays','<p>Deals by stage, changes, stalled work, decisions needed and deadlines in the next 14 days.</p>');
@@ -598,6 +605,59 @@ function scheduleView(){
   (!editing?'<button class="btn" data-schedule-edit="'+i+'">Edit</button>':'')+'</div>'+editor+'</article>';
  }).join('');
 }
+var prefDefaults={first:'3',second:'5',stallDays:'14',alert1:'60',alert2:'30',alert3:'7',overrun:'10',late:'2',backup:'Investment committee chair, within limits set by the board',cfoMin:'5',cfoMax:'10',ret:'',currency:'USD',cost:''};
+var prefGroups=[
+ ['Follow-ups and deals','Set when a follow-up advances and a deal is flagged as stalled.',[
+  ['first','First follow-up after','Working days',1,365,1],['second','Second follow-up after','Working days from the original request',1,365,1],['stallDays','Stalled deal after','Days without movement',1,365,1]]],
+ ['Compliance reminders','Choose how many days before a deadline to flag it.',[
+  ['alert1','Early reminder','Days before deadline',1,365,1],['alert2','Second reminder','Days before deadline',1,365,1],['alert3','Final reminder','Days before deadline',1,365,1]]],
+ ['Budget and milestones','Set thresholds for reporting a potential overrun or delay.',[
+  ['overrun','Budget overrun','Percent above budget',0,1000,0.1],['late','Milestone delay','Weeks late',1,52,1]]],
+ ['Approvals and review','Record the agreed backup and the expected finance review time.',[
+  ['backup','Backup approver','Must remain within the board’s agreed limits','text'],['cfoMin','CFO time from','Percent of time',0,100,0.1],['cfoMax','CFO time to','Percent of time',0,100,0.1]]],
+ ['Investment and costs','Record the board’s return threshold when available and the monthly cost estimate.',[
+  ['ret','Board return threshold','Percent, leave blank until set',-100,1000,0.1],['currency','Cost currency','', 'currency'],['cost','Monthly running cost','Leave blank until estimated',0,1000000000,0.01]]]
+];
+function initialPreferences(){
+ var v=Object.assign({},prefDefaults);
+ function nums(t){return String(t||'').match(/\d+(?:\.\d+)?/g)||[]}
+ var f=nums(S.fu),c=nums(S.cfo),a=nums(S.alerts),b=nums(S.budget),st=nums(S.stall),r=nums(S.ret),cost=nums(S.cost);
+ if(f.length>=2){v.first=f[1]||f[0];v.second=f[3]||f[2]||String(Number(v.first)+2)}
+ if(c.length){v.cfoMin=c[0];v.cfoMax=c[1]||c[0]}
+ if(a.length>=3){v.alert1=a[0];v.alert2=a[1];v.alert3=a[2]}
+ if(b.length>=2){v.overrun=b[0];v.late=b[1]}
+ if(st.length)v.stallDays=st[0];if(r.length)v.ret=r[0];if(cost.length)v.cost=cost[0];
+ if(S.backup)v.backup=S.backup;
+ try{var saved=JSON.parse(store('ihsan.preference.fields')||'null');if(saved)Object.keys(v).forEach(function(k){if(typeof saved[k]==='string')v[k]=saved[k]})}catch(e){}
+ return v;
+}
+function dealStalled(d){return typeof d[5]==='number'&&d[5]>=Number(initialPreferences().stallDays)}
+function compliancePriority(days){var p=initialPreferences();return days<=Number(p.alert3)?'rd':days<=Number(p.alert2)?'am':'ok'}
+function preferenceForm(){
+ if(!settingsDraft)settingsDraft=initialPreferences();
+ return '<form id="preferences-form">'+prefGroups.map(function(g){
+  return '<section class="pref-group"><h3>'+E(g[0])+'</h3><p>'+E(g[1])+'</p><div class="settings-fields">'+g[2].map(function(f){
+   var key=f[0],v=settingsDraft[key]||'',control;
+   if(f[3]==='currency')control='<select id="pr-'+key+'" data-setting="'+key+'">'+['USD','KES','SOS','EUR','GBP'].map(function(c){return '<option '+(c===v?'selected':'')+'>'+c+'</option>'}).join('')+'</select>';
+   else if(f[3]==='text')control='<input class="in" id="pr-'+key+'" data-setting="'+key+'" value="'+E(v)+'" required>';
+   else control='<input class="in" type="number" id="pr-'+key+'" data-setting="'+key+'" value="'+E(v)+'" min="'+f[3]+'" max="'+f[4]+'" step="'+f[5]+'" '+(key==='ret'||key==='cost'?'':'required')+'>';
+   return '<div class="settings-field"><label for="pr-'+key+'">'+E(f[1])+'</label>'+control+'<small>'+E(f[2])+'</small></div>';
+  }).join('')+'</div></section>';
+ }).join('')+'<div id="pref-error" class="pref-error" role="alert" hidden></div><div class="settings-actions"><button class="btn p" type="submit">Save changes</button><button class="btn" type="button" data-settings-discard="1">Discard edits</button><span class="mu" id="settings-state">Saved in this browser.</span></div></form>';
+}
+function savePreferences(){
+ var d=settingsDraft,err='';
+ if(Number(d.second)<=Number(d.first))err='The second follow-up must be after the first.';
+ else if(!(Number(d.alert1)>Number(d.alert2)&&Number(d.alert2)>Number(d.alert3)))err='Reminder days must decrease from early to final.';
+ else if(Number(d.cfoMin)>Number(d.cfoMax))err='The CFO time range must start below or at the end value.';
+ var box=$('#pref-error');if(err){box.textContent=err;box.hidden=false;return}
+ S.fu=d.first+' working days, then '+d.second+' working days, then escalate';
+ S.stall=d.stallDays+' days without movement';S.alerts=d.alert1+', '+d.alert2+' and '+d.alert3;
+ S.budget=d.overrun+'% over budget; '+d.late+' weeks late';S.backup=d.backup.trim();
+ S.cfo=d.cfoMin+' to '+d.cfoMax+'%';S.ret=d.ret===''?'':d.ret+'%';S.cost=d.currency+(d.cost===''?' —':' '+d.cost);
+ store('ihsan.preference.fields',JSON.stringify(d));store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));
+ settingsDraft=null;toast('Preferences saved');render(true);
+}
 var settingsTab='preferences',settingsDraft=null;
 try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
 var PAGES={
@@ -605,7 +665,7 @@ calendar:calendarView,
 today:function(){
  var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length===1?'':'s')+'</span><span class="grow"><b>Attention needed</b> · '+E(A[0].t)+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
  (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b>'+E(a.t)+'</b><p>'+E(a.s)+'</p><p>'+E(a.d)+'</p><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div>'}).join('')+'</div>':'')+'</div>'}
- var events=upcomingEvents(),due=dueReminders(),deadlines=C.filter(function(c){return c[0]<=7}),stalled=DEALS.filter(function(d){return d[4]});
+ var events=upcomingEvents(),due=dueReminders(),deadlines=C.filter(function(c){return c[0]<=7}),stalled=DEALS.filter(dealStalled);
  var stats=[['Approvals',P.length,P.length?'Waiting for you':'All clear','#approvals',!!P.length],
  ['Deadlines',deadlines.length,'Due in 7 days','#compliance',!!deadlines.length],
  ['Deals',DEALS.length,stalled.length+' awaiting progress','#deals',false],
@@ -637,9 +697,9 @@ governance:function(){
   title='Compliance calendar';desc='See upcoming filings and the next action for each one.';
   var filters=[[0,'All dates'],[7,'7 days'],[30,'30 days'],[60,'60 days']];
   body='<div class="chips" role="group" aria-label="Deadline window">'+filters.map(function(x){return '<button data-win="'+x[0]+'" class="'+(cflt===x[0]?'on':'')+'" aria-pressed="'+(cflt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
-  C.filter(function(c){return !cflt||c[0]<=cflt}).map(function(c){return '<article class="gov-record"><span class="tag '+(c[0]<=7?'rd':c[0]<=30?'am':'ok')+'">'+c[0]+' days left</span><h3>'+E(c[1])+'</h3><p>'+E(c[2])+' · Chief of Staff</p>'+
+  C.filter(function(c){return !cflt||c[0]<=cflt}).map(function(c){return '<article class="gov-record"><span class="tag '+compliancePriority(c[0])+'">'+c[0]+' days left</span><h3>'+E(c[1])+'</h3><p>'+E(c[2])+' · Chief of Staff</p>'+
   fold('Next steps','<p>'+E(c[3])+'</p><p>The responsible lawyer or agent files the documents.</p><button class="btn" data-act="chase" data-ag="cs" data-t="Reminder about '+E(c[1])+'">Prepare reminder</button>')+'</article>'}).join('')+
-  '<p class="pipeline-note">Checked daily. Alerts are planned at '+E(S.alerts)+' days.</p>';
+  '<p class="pipeline-note">Checked daily. Reminder offsets in days before the deadline · '+E(S.alerts)+'.</p>';
  }else if(gv==='board'){
   title='Board preparation';desc='Track papers and reviews ahead of the next board meeting.';
   var papers=PAPERS.slice(1),received=papers.filter(function(p){return p[1]}).length;
@@ -684,10 +744,8 @@ settings:function(){
  var nav='<nav class="settings-nav" aria-label="Settings sections">'+tabs.map(function(t){return '<button data-settings-tab="'+t[0]+'" class="'+(settingsTab===t[0]?'on':'')+'" aria-pressed="'+(settingsTab===t[0])+'">'+t[1]+'</button>'}).join('')+'</nav>';
  var title='',desc='',body='';
  if(settingsTab==='preferences'){
-  title='Preferences and thresholds';desc='Adjust the briefing time and working thresholds for this preview.';
-  if(!settingsDraft){settingsDraft={};PRM.forEach(function(p){settingsDraft[p[0]]=String(S[p[0]]||'')})}
-  body='<div class="settings-fields">'+PRM.map(function(p){return '<div class="settings-field"><label for="pr-'+p[0]+'">'+E(p[1])+'</label><input class="in" data-setting="'+p[0]+'" id="pr-'+p[0]+'" value="'+E(settingsDraft[p[0]]||'')+'"'+(p[0]==='ret'?' placeholder="Awaiting board policy"':'')+'></div>'}).join('')+'</div>'+
-  '<div class="settings-actions"><button class="btn p" data-act="save-set">Save changes</button><button class="btn" data-settings-discard="1">Discard edits</button><span class="mu" id="settings-state">Changes are saved in this browser.</span></div>';
+  title='Preferences and thresholds';desc='Set the working limits used in this dashboard preview.';
+  body=preferenceForm();
  }else if(settingsTab==='schedules'){
   title='Schedules';desc='Set the timing and availability of recurring work.';body=scheduleView();
  }else if(settingsTab==='approvals'){
@@ -768,9 +826,10 @@ document.addEventListener('click',function(e){var el=e.target;
  else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
 document.addEventListener('input',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;return}if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
 document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
-document.addEventListener('change',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
+document.addEventListener('change',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;return}var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
 document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
 document.addEventListener('submit',function(e){
+ if(e.target.id==='preferences-form'){e.preventDefault();savePreferences();return}
  if(e.target.id==='event-form'){
   e.preventDefault();var start=$('#event-start').value,end=$('#event-end').value;
   if(end<=start){$('#event-end').setCustomValidity('End time must be after start time.');$('#event-end').reportValidity();return}
