@@ -183,6 +183,30 @@ button.tile{text-align:left;cursor:pointer}
 .today-page .brief-line:first-child{border-top:0}
 @media(max-width:1100px){.today-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.today-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.today-focus{grid-template-columns:1fr}.today-page{gap:16px}.today-page .bd{padding:0 14px 14px}}
+.today-page{gap:26px}
+.today-heading{padding:4px 0 2px}
+.today-heading .eye{margin-bottom:8px}
+.today-heading h1{font-size:clamp(28px,3vw,38px);line-height:1.2}
+.today-heading p{margin:8px 0 0;color:var(--mu);font-size:15px}
+.today-stats{gap:14px}
+.today-stats .tile{padding:18px 16px;border-radius:12px}
+.today-stats .tile b{margin:8px 0 4px}
+.today-stats .tile .lbl{font-family:inherit;font-size:13px;letter-spacing:0;text-transform:none;font-weight:600}
+.today-focus{gap:16px}
+.focus-box{background:#fff;padding:20px;border-radius:12px;box-shadow:0 2px 8px rgba(35,58,86,.05)}
+.focus-box h2{font-size:18px;margin-bottom:10px}
+.focus-box p{line-height:1.55}
+.focus-box a,.brief-line a{text-decoration:none}
+.focus-box a:hover,.brief-line a:hover{text-decoration:underline}
+.today-page .brief-line{border:1px solid var(--bd);border-radius:10px;background:#f5f8fc;padding:16px}
+.today-page .brief-line:nth-child(1){border-top:3px solid #6996d2}
+.today-page .brief-line:nth-child(2){border-top:3px solid #d9a64b}
+.today-page .brief-line:nth-child(3){border-top:3px solid #9c80cf}
+.brief-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.brief-line p{margin:7px 0 12px}
+.brief-line a{font-weight:500;font-size:13px}
+@media(max-width:850px){.brief-grid{grid-template-columns:1fr}.today-page{gap:20px}}
+@media(max-width:600px){.today-page{gap:16px}.focus-box{padding:16px}.today-stats .tile{padding:12px}.today-page .hd{padding:14px}}
 /* Approval page */
 .approval-page{display:grid;gap:22px}
 .approval-page .head{margin-bottom:0}
@@ -437,9 +461,8 @@ today:function(){
  var brief='<div class="brief-line"><b>Decisions</b><p class="mu">'+(P.length?P.length+' drafts are waiting for your review.':'No drafts are waiting.')+'</p><a href="#approvals" data-open-approvals="1">Open approvals →</a></div>'+
  '<div class="brief-line"><b>Deadlines</b><p class="mu">'+(deadlines.length?E(deadlines[0][1])+' · '+deadlines[0][0]+' days remaining':'No sample deadlines in the next 7 days.')+'</p><a href="#compliance">View compliance dates →</a></div>'+
  '<div class="brief-line"><b>Investment pipeline</b><p class="mu">'+DEALS.length+' deals in the pipeline. '+(stalled.length?E(stalled[0][1])+' is awaiting progress.':'No stalled deals flagged.')+'</p><a href="#deals">View deals →</a></div>';
- return '<div class="today-page">'+head('Today at Ihsan',0)+'<p class="intro">'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Your daily overview. Demo workspace.</p>'+al+tiles+focus+
- '<div class="grid">'+card('approval-queue','Waiting for your approval',pend(0,3),{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+
- card('brief','Daily briefing',brief,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
+ return '<div class="today-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Today at Ihsan</h1><p>'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Daily overview · Demo</p></header>'+al+tiles+focus+
+ '<div class="grid">'+card('brief','Daily briefing','<div class="brief-grid">'+brief+'</div>',{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
 approvals:function(){
  var done=D.length?D.map(function(a){return '<div class="row">'+tag(a.ag)+'<span class="grow">'+E(a.t)+'</span><span class="tag ok">Approved</span></div>'}).join(''):'<p class="mu">Approved items will appear here.</p>';
  var help='<p>Review the prepared draft and approve it when you are satisfied. When you are away, the investment committee chair can approve agreed actions within the board’s limits.</p><p>The preview records your choice locally. It does not send anything. See Settings for the full list of approval rules.</p>';
