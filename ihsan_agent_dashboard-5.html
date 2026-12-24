@@ -124,7 +124,7 @@ body{font-size:15px}
 .bell{position:relative;display:grid;place-items:center;width:42px;padding:8px}
 .count{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;border-radius:20px;background:#b42338;color:#fff;font-size:11px;font-weight:700;border:2px solid #fff}
 .count[hidden],.notice-panel[hidden]{display:none}
-.notice-panel{position:absolute;top:calc(100% + 10px);left:0;width:340px;max-width:calc(100vw - 24px);max-height:65vh;overflow:auto;background:#fff;border:1px solid #cbd8e6;border-radius:10px;box-shadow:0 12px 35px rgba(35,58,86,.18);z-index:45}
+.notice-panel{position:absolute;top:calc(100% + 10px);right:0;width:340px;max-width:calc(100vw - 24px);max-height:65vh;overflow:auto;background:#fff;border:1px solid #cbd8e6;border-radius:10px;box-shadow:0 12px 35px rgba(35,58,86,.18);z-index:45}
 .notice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid #dce3ec}
 .notice-head .btn{min-height:32px;padding:4px 9px}
 .notice-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #dce3ec;background:#fff;padding:12px;color:#202632}
@@ -132,7 +132,7 @@ body{font-size:15px}
 .notice-item:hover{background:#e3edfc}
 .notice-item small{display:block;color:#46566b;margin-top:3px}
 .notice-empty{padding:16px;color:#46566b}
-@media(max-width:860px){.notice-panel{position:fixed;top:65px;left:12px;width:340px}.top #vn{margin-left:0}}
+@media(max-width:860px){.notice-panel{position:fixed;top:65px;right:12px;width:340px}.top #vn{margin-left:0}.top #search-toggle{margin-left:auto;order:0}}
 /* Light workspace theme */
 :root{
  --ink:#202632;--mu:#46566b;--lab:#526174;--line:#dce3ec;--bd:#cbd8e6;
@@ -185,6 +185,8 @@ h1,.hd,.t,.fh,.kv b,.deal b,.tile b{color:var(--ink)}
 <header class="top">
   <div class="logo" aria-hidden="true">I</div>
   <div class="brand"><b>Ihsan Fund agent</b><span>CEO workspace · Demo</span></div>
+  <div class="search"><input id="q" type="search" placeholder="Search deals, documents, decisions" aria-label="Search" autocomplete="off"><div class="res" id="res" hidden></div></div>
+    <button class="btn" id="search-toggle" aria-expanded="false">Search</button>
   <div class="notifications">
     <button class="btn bell" id="bell" aria-label="Notifications" aria-expanded="false" aria-controls="notice-panel">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
@@ -196,8 +198,6 @@ h1,.hd,.t,.fh,.kv b,.deal b,.tile b{color:var(--ink)}
     </section>
   </div>
   <button class="btn p" id="vn">Add a note</button>
-  <div class="search"><input id="q" type="search" placeholder="Search deals, documents, decisions" aria-label="Search" autocomplete="off"><div class="res" id="res" hidden></div></div>
-    <button class="btn" id="search-toggle" aria-expanded="false">Search</button>
   <div class="av" title="Viewing as CEO">CEO</div>
 </header>
 <div class="shell"><nav class="side" id="side" aria-label="Main"></nav><main id="main"></main></div>
