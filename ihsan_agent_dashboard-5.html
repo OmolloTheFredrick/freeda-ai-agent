@@ -293,6 +293,12 @@ button.tile{text-align:left;cursor:pointer}
 .settings-field small{display:block;margin-top:5px}
 .settings-field select{width:100%;border:1px solid var(--bd);background:#fff;color:var(--ink);padding:10px;border-radius:6px}
 .pref-error{color:#922638;background:#fff0f1;border-radius:6px;padding:9px 12px;margin-top:10px}
+.gov-details summary,.activity-details summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none}
+.gov-details summary::-webkit-details-marker,.activity-details summary::-webkit-details-marker{display:none}
+.gov-details summary b,.activity-details summary b{display:block;font-size:21px;color:var(--ink)}
+.gov-details summary small,.activity-details summary small{display:block;font-size:14px;color:var(--mu);margin-top:4px}
+.gov-details:not([open]) summary .chev,.activity-details:not([open]) summary .chev{transform:rotate(-45deg)}
+.gov-details .gov-content,.activity-details .activity-content{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
 .settings-details summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none}
 .settings-details summary::-webkit-details-marker{display:none}
 .settings-details summary b{display:block;font-size:21px;color:var(--ink)}
@@ -442,7 +448,7 @@ var tt;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on')
 function card(id,title,body,o){o=o||{};if(flt!=='all'&&o.ag&&o.ag!==flt)return '';var s=shut.has(id);
  return '<section class="card '+(o.w||'')+(s?' shut':'')+'" data-id="'+id+'"><button class="hd" aria-expanded="'+!s+'"><span>'+title+'</span><span class="sp"></span>'+(o.r||'')+'<i class="chev"></i></button><div class="bd">'+body+'</div></section>'}
 function fold(h,b,open,r){return '<div class="fold'+(open?' open':'')+'"><button class="fh" aria-expanded="'+!!open+'"><span>'+h+'</span><span class="sp"></span>'+(r||'')+'<i class="chev"></i></button><div class="fb">'+b+'</div></div>'}
-function head(t,chips,nf){var c=chips?'<div class="chips" role="group" aria-label="Filter by agent">'+[['all','All'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<button data-flt="'+x[0]+'" class="'+(flt===x[0]?'on':'')+'" aria-pressed="'+(flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>':'';var pl=PG.filter(function(p){return p[0]===page})[0][1];return '<div class="head"><div><div class="eye"><i></i>Freeda Chief of Staff &bull; Ihsan Fund agent &bull; '+pl+'</div><h1>'+t+'</h1></div>'+'<div class="tools">'+c+'</div></div>'}
+function head(t,chips,nf){var c=chips?'<div class="chips" role="group" aria-label="Filter by agent">'+[['all','All'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<button data-flt="'+x[0]+'" class="'+(flt===x[0]?'on':'')+'" aria-pressed="'+(flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>':'';var pl=PG.filter(function(p){return p[0]===page})[0][1];return '<div class="head"><div><div class="eye"><i></i>Ihsan Fund agent &bull; '+pl+'</div><h1>'+t+'</h1></div>'+'<div class="tools">'+c+'</div></div>'}
 var empty='<p class="mu">Nothing to show here yet.</p>';
 function aRow(a,full){
  if(a.edit)return '<div class="'+(full?'approval-item ':'')+'row col"><div>'+tag(a.ag)+' <b>'+E(a.t)+'</b></div><p class="mu">Review the draft below. You can edit it before approving.</p><textarea data-ta="'+a.id+'" aria-label="Edit draft">'+E(a.draft)+'</textarea><div class="acts"><button class="btn" data-act="cancel" data-id="'+a.id+'">Cancel</button><button class="btn p" data-act="save" data-id="'+a.id+'">Approve this draft</button></div></div>';
@@ -665,6 +671,7 @@ function savePreferences(){
  settingsDraft=null;toast('Preferences saved');render(true);
 }
 var settingsExpanded={};
+var pageExpanded={};
 var settingsTab='preferences',settingsDraft=null;
 try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
 var PAGES={
@@ -734,7 +741,7 @@ governance:function(){
   body='<p><span class="tag nt">Phase 3</span> Planned reporting</p>'+tb(['Report','Due','Reviewed by'],GF)+'<p class="mu">The agent can read reports after connection. Financial entries remain with authorised staff.</p>';
  }
  return '<div class="gov-page">'+head('Governance',0)+'<p class="intro">Track deadlines, board papers, advisors and company records.</p>'+nav+
- '<section class="gov-panel"><h2>'+title+'</h2><p class="gov-description">'+desc+'</p>'+body+'</section></div>';
+ '<details class="gov-panel gov-details" data-page-detail="gov-'+gv+'" '+(pageExpanded['gov-'+gv]===false?'':'open')+'><summary><span><b>'+title+'</b><small>'+desc+'</small></span><i class="chev"></i></summary><div class="gov-content">'+body+'</div></details></div>';
 },
 log:function(){
  var approved=L.filter(function(x){return /Approved/.test(x.by)}).length,automatic=L.filter(function(x){return /No approval/.test(x.by)}).length;
@@ -743,8 +750,8 @@ log:function(){
  return '<div class="activity-page">'+head('Activity log',0)+'<p class="intro">Review what the agents did, who requested it and whether approval was needed.</p>'+stats+
  '<section class="activity-panel"><div class="activity-toolbar"><h2>Activity history</h2><button class="btn" data-act="export">Export shown entries</button></div>'+filters+
  '<div class="activity-filters" style="margin-top:12px"><input class="in" id="activity-search" type="search" placeholder="Search actions or people" aria-label="Search activity" value="'+E(logQuery)+'"><select id="activity-agent" aria-label="Filter by agent">'+[['all','All agents'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<option value="'+x[0]+'" '+(logAgent===x[0]?'selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></div>'+
- '<p class="mu" id="activity-count">'+filteredLog().length+' entries</p><div id="activity-list">'+activityRows()+'</div>'+
- '<p class="mu">This preview shows the current session’s activity. Export a copy if you need to keep it.</p></section></div>'
+ '<details class="activity-details" data-page-detail="activity-history" '+(pageExpanded['activity-history']===false?'':'open')+'><summary><span><b>Activity entries</b><small id="activity-count">'+filteredLog().length+' entries</small></span><i class="chev"></i></summary><div class="activity-content"><div id="activity-list">'+activityRows()+'</div>'+
+ '<p class="mu">This preview shows the current session’s activity. Export a copy if you need to keep it.</p></div></details></section></div>'
 },
 settings:function(){
  var tabs=[['preferences','Preferences'],['schedules','Schedules'],['approvals','Approval rules'],['people','People and labels'],['skills','Agent skills']];
@@ -832,6 +839,7 @@ document.addEventListener('click',function(e){var el=e.target;
   var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
  else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
 document.addEventListener('toggle',function(e){var d=e.target;if(d.isConnected&&d.matches('[data-settings-detail]'))settingsExpanded[d.dataset.settingsDetail]=d.open},true);
+document.addEventListener('toggle',function(e){var d=e.target;if(d.isConnected&&d.matches('[data-page-detail]'))pageExpanded[d.dataset.pageDetail]=d.open},true);
 document.addEventListener('input',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;return}if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
 document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
 document.addEventListener('change',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;return}var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
