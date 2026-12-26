@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import task_planner_tools
+from freeda_app.tools import task_planner_tools
 from freeda_core import access, ak5, paths, tasks as store
 
 OWNER = access.OWNER_LOCAL
@@ -301,7 +301,7 @@ def test_store_ticket_field_and_validation(task_path):
 # The Home tasks widget
 # ---------------------------------------------------------------------------
 def test_home_tasks_widget_renders_the_board_card_and_badge(tmp_path, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
     store.add(OWNER, "Prep the deck", ticket="TK-3", now=NOW)
@@ -319,7 +319,7 @@ def test_home_tasks_widget_renders_the_board_card_and_badge(tmp_path, monkeypatc
 
 
 def test_home_tasks_widget_has_no_board_card_without_the_flag(tmp_path, monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
     monkeypatch.delenv("FREEDA_AK5", raising=False)

@@ -1,0 +1,484 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://freeda.local/docs/ihsan/schemas/skill.schema.json",
+  "title": "Ihsan Skill Definition",
+  "description": "Versioned workflow inventory entry for one Ihsan skill. This schema describes and validates workflow configuration; it is not yet an executable runtime format.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "legacy_ref",
+    "version",
+    "name",
+    "owner_persona",
+    "description",
+    "build_wave",
+    "build_wave_basis",
+    "trigger",
+    "inputs",
+    "steps",
+    "outputs",
+    "deterministic_checks",
+    "approval",
+    "human_only_actions",
+    "consultations",
+    "record_updates",
+    "escalations",
+    "acceptance_tests",
+    "dependencies",
+    "open_questions",
+    "source_notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^(ea|ia|cos)\\.[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "legacy_ref": {
+      "type": "string",
+      "pattern": "^(IA|EA|CoS)-[0-9]+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "owner_persona": {
+      "type": "string",
+      "enum": [
+        "executive-assistant",
+        "investment-analyst",
+        "chief-of-staff"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "build_wave": {
+      "type": "string",
+      "enum": [
+        "wave-1-launch",
+        "wave-2-core",
+        "wave-3-erp",
+        "wave-4-full-ops",
+        "unscheduled"
+      ]
+    },
+    "build_wave_basis": {
+      "type": "string",
+      "enum": [
+        "explicit-in-source",
+        "inferred-from-source",
+        "blocked-on-decision"
+      ]
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "details"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "scheduled",
+            "event",
+            "conditional",
+            "system"
+          ]
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schedule": {
+          "type": "string"
+        }
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "required",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio",
+              "approval",
+              "calendar",
+              "contact",
+              "contract",
+              "document",
+              "email",
+              "erp-readonly",
+              "external-data",
+              "financial-model",
+              "meeting",
+              "register",
+              "report",
+              "text",
+              "other"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "external",
+          "classification",
+          "template"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "alert",
+              "approval-request",
+              "calendar-update",
+              "draft-document",
+              "draft-email",
+              "excel-workbook",
+              "record-update",
+              "report",
+              "task-list",
+              "translation",
+              "other"
+            ]
+          },
+          "external": {
+            "type": "boolean"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "restricted",
+              "inherits-input",
+              "to-be-classified"
+            ]
+          },
+          "system_of_record": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "template": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "reference"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "source-described",
+                  "missing-client-input",
+                  "controlled",
+                  "not-applicable"
+                ]
+              },
+              "reference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notes": {
+                "type": "string"
+              }
+            },
+            "description": "Template provenance for this output. A null reference means no controlled template file has been supplied. Use missing-client-input when a controlled file is required but absent, even if the source describes the content; use source-described only when the source structure is enough and no separate controlled file is required."
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "deterministic_checks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "highest_tool_level",
+        "external_action_requires_approval",
+        "approval_owner",
+        "approval_chain",
+        "notes"
+      ],
+      "properties": {
+        "highest_tool_level": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "external_action_requires_approval": {
+          "type": "boolean"
+        },
+        "approval_owner": {
+          "type": "string",
+          "enum": [
+            "none",
+            "ceo",
+            "cfo",
+            "delegated-backup",
+            "board",
+            "investment-committee",
+            "investment-committee-chair",
+            "chair-and-secretary",
+            "external-counsel",
+            "auditor",
+            "tax-advisor",
+            "business-manager-and-ceo",
+            "human-administrator",
+            "to-be-decided",
+            "output-dependent"
+          ],
+          "description": "Primary owner of the approval decision. Use output-dependent where different outputs or actions have different stated approvers; use approval_chain for reviewers and final approvers only where one shared route applies."
+        },
+        "notes": {
+          "type": "string"
+        },
+        "approval_chain": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "executive-assistant",
+              "investment-analyst",
+              "chief-of-staff",
+              "ceo",
+              "cfo",
+              "investment-committee",
+              "investment-committee-chair",
+              "board",
+              "board-chair",
+              "board-secretary",
+              "sharia-lead",
+              "external-counsel",
+              "tax-advisor",
+              "auditor",
+              "consultant",
+              "sector-consultant",
+              "business-manager",
+              "bookkeeper",
+              "local-agent",
+              "local-verifier",
+              "surveyor-engineer",
+              "partner",
+              "fundraising-partner",
+              "co-ceo",
+              "adeso-it",
+              "human-administrator",
+              "none",
+              "to-be-decided"
+            ]
+          },
+          "uniqueItems": true,
+          "description": "People/roles in the normalized review/approval route. It is ordered only where the source states an order; conditional, joint or output-specific nuance must be read from notes in this draft inventory."
+        }
+      },
+      "description": "Approval envelope for the skill. Personas may prepare Level 2 work, but external effect requires the stated human approval chain."
+    },
+    "human_only_actions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "consultations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "when",
+          "consult",
+          "required"
+        ],
+        "properties": {
+          "when": {
+            "type": "string",
+            "minLength": 1
+          },
+          "consult": {
+            "type": "string",
+            "enum": [
+              "executive-assistant",
+              "investment-analyst",
+              "chief-of-staff",
+              "ceo",
+              "cfo",
+              "investment-committee",
+              "investment-committee-chair",
+              "board",
+              "board-chair",
+              "board-secretary",
+              "sharia-lead",
+              "external-counsel",
+              "tax-advisor",
+              "auditor",
+              "consultant",
+              "sector-consultant",
+              "business-manager",
+              "bookkeeper",
+              "local-agent",
+              "local-verifier",
+              "surveyor-engineer",
+              "partner",
+              "fundraising-partner",
+              "co-ceo",
+              "adeso-it",
+              "human-administrator"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "record_updates": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true
+    },
+    "escalations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "condition",
+          "target",
+          "priority"
+        ],
+        "properties": {
+          "condition": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "priority",
+              "immediate"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "acceptance_tests": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "source_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Version of this skill definition as controlled configuration, distinct from schema_version."
+    }
+  }
+}

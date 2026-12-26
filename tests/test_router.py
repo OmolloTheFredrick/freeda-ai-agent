@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-import context
-import router
+from freeda_app.runtime import context
+from freeda_app.runtime import router
 
 
 @pytest.fixture

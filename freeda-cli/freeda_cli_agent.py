@@ -15,6 +15,8 @@ from pathlib import Path
 from freeda_cli_config import BACKEND_DEFAULT_PORTS, config_error, load_config, load_state
 from freeda_cli_backends import STARTERS, resolve_backend
 from freeda_cli_utils import (  # type: ignore
+    package_file,
+
     format_host_port,
     pid_alive,
     port_listening,
@@ -24,6 +26,7 @@ from freeda_cli_utils import (  # type: ignore
 
 def _find_agent_entry() -> Path | None:
     candidates = [
+        package_file("agent.py", "cli"),
         Path.cwd() / "agent.py",
         Path(__file__).resolve().parent.parent / "agent.py",  # sibling of freeda-cli/
     ]

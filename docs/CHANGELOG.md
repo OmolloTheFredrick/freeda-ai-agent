@@ -1,3 +1,645 @@
+## 2026-12-21 — Refresh project atlas for the uv workspace and Ihsan demo
+
+- Why: `docs/PROJECT_ATLAS.md` still described the old root-module layout and pre-workspace branch context.
+- What changed: refreshed the structural map for the uv workspace (`core/`, `app/`, `freeda-cli/`), current package subdirectories, Ihsan demo/persona modules, configuration paths, CI jobs and scan-point branch facts. Corrected stale claims about root Python modules, test counts, decision-record count and the Ihsan scenario docs.
+- Flags/runtime: documentation only; no code, flags, config or processes changed.
+- Verification (2026-12-21, `ff7dfe0`): atlas references checked against the working tree, `git diff --check` passed; no documentation linter or link checker found in `scripts/`. Existing code baseline at this commit: full suite **1,863 passed / 1 known unrelated calendar failure**; evals **41/41** and **11/11** (not rerun for this docs-only edit).
+- Restart: none.
+- References: none (structural refresh).
+
+## 2026-12-21 — Ihsan persona demo D6: load project sources as tainted evidence
+
+- Why: implement D6 of decision 0248 so each project’s dossier background and source files can inform the offline persona journey safely and traceably.
+- What changed: added `project_packs.py` with a manifest-only reader that enforces path containment, symlink rejection, project/source ID validation, allowed UTF-8 text types, MIME/extension checks, SHA-256 verification, and per-file/aggregate budgets. The persona journey quotes sources as untrusted evidence in analyst/Chief of Staff inputs, cites source IDs in metadata/dashboard labels, inherits the most restrictive classification/egress flag, and marks a project incomplete when loading fails. Raw source text stays out of audit rows, timeline metadata and content-free project source metadata. Added `tests/test_ihsan_project_packs.py`, dashboard citation coverage and decision 0250. D7 remains unimplemented.
+- Flags: none added or changed; no model or live integration behavior changed.
+- Verification (2026-12-21, base `2bd77fc`): baseline full suite **1,856 passed / 1 known unrelated calendar failure**; final focused Ihsan tests **69 passed**; full suite **1,863 passed / same 1 unrelated workspace calendar failure**; evals **41/41** and **11/11**; Ruff, file-length check (**567 files**) and `git diff --check` passed.
+- Restart: no workspace or bridge restart required; only offline persona/demo code and docs changed. No process was restarted.
+- References: decisions 0248 and 0250.
+
+## 2026-12-21 — Ihsan persona demo D5: seed per-project dossier packs
+
+- Why: implement D5 of decision 0248 so each synthetic test project has its own local dossier for background, source provenance and open evidence.
+- What changed: added `fixtures.seed_project_packs` and called it from `reset()`. Each of the three projects gets a private `projects/<project-id>/` pack with `project.json`, synthetic `background.md`, a synthetic opportunity brief, SHA-256 `source-manifest.json`, explicit supplied-unverified/not-supplied `evidence.json`, and an `outputs/` directory. Legacy `documents/<id>.json` entries remain for existing readers; unknown local files are preserved; symlinked pack paths and invalid/traversal project IDs are rejected. Added D5 regression tests and decision 0249. D6 source reading and D7 model drafting remain unimplemented.
+- Flags: none added or changed; no model or live integration behavior changed.
+- Verification (2026-12-21, base `3d8919b`): baseline full suite **1,853 passed / 1 known unrelated calendar failure**; final focused Ihsan tests **62 passed**; full suite **1,856 passed / same 1 unrelated workspace calendar failure**; evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: no workspace or bridge restart required; only offline fixture reset code and docs changed. No process was restarted.
+- References: decisions 0248 and 0249.
+
+## 2026-12-21 — Plan Ihsan project packs and optional persona model drafts
+
+- Why: the owner asked for an implementation plan covering project-specific folders, documents and background, and asked how persona runs could use a live model.
+- What changed: extended `docs/ihsan/IHSAN_PERSONA_DEMO_IMPLEMENTATION.md` with proposed D5 project packs under the disposable demo home, D6 bounded/tainted source loading and provenance, and D7 separate default-off model-written drafts. The plan preserves synthetic-only sources, the existing deterministic default, safe fallback, no-model authority, and explicitly excludes unapproved confidential `.docx` material. Decision 0248 grounds current implementation facts; the Ihsan and repository document indexes now point to the plan.
+- Runtime/flags: documentation only; no code or model settings changed. `FREEDA_IHSAN_DEMO_MODEL` remains the existing walkthrough-writer flag and is not redefined for `--personas`.
+- Verification (2026-12-21, base `c455e53`): baseline tests **1,853 passed / 1 known unrelated calendar failure**; evals **41/41** and **11/11**. Manually verified plan references against `fixtures.py`, `m365.py`, `persona_journey.py`, `ihsan_personas/models.py`, and `ihsan_demo/writer.py`; `git diff --check` and documentation privacy/reference scan passed. No documentation linter/link checker found in `scripts/`.
+- Restart: none; docs only. No process was restarted.
+- References: decision 0248.
+
+## 2026-12-21 — Ihsan persona demo: three project examples and broader team input
+
+- Why: the owner asked for two more test projects and for each of the three personas to contribute more visibly.
+- What changed: kept the Mogadishu cold-storage fixture and added synthetic Kismayo fisheries cold-chain and Baidoa solar-water projects. Their missing commercial/technical evidence is explicitly not supplied; no new economics were invented. The offline journey now runs a separate Analyst screen and Chief of Staff governance/adviser-question review for each project, and the Executive Assistant routes all three and prepares internal follow-ups. The dashboard lists all projects and shows each persona's contribution and draft evidence per opportunity. All actions remain internal; no contact or approval is requested. Added decision 0247, D2 plan notes and regression tests.
+- Flags: no defaults changed. The default workspace/Home remains unchanged; no live inbox, model or bridge behavior added.
+- Verification (2026-12-21, starting commit `39e53d5`): baseline full suite **1,853 passed / 1 known unrelated calendar test failed**; after changes, full suite **1,853 passed / same 1 unrelated failure**; focused Ihsan tests **59 passed**; evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed. An isolated rerun reconfirmed the workspace calendar test expects an event that the current-time agenda does not render; no workspace files were changed.
+- Restart: no workspace or bridge restart is expected because neither is changed. The disposable dashboard was regenerated and opened once.
+- References: decision 0247.
+
+## 2026-12-21 — Ihsan dashboard: plain-language navigation and foldouts
+
+- Why: the owner said the dashboard was too full and mechanical for non-technical viewers, and requested foldable sections, navigation and tabs.
+- What changed: replaced the multi-column all-at-once layout with an at-a-glance overview, sticky section links, plain-language headings/outcomes, compact project facts, and native foldouts for partner claims, evidence, persona contributions, adviser questions, follow-ups and activity. Removed the duplicate project detail. Kept the page self-contained and labelled its data as sample/unverified; people remain the decision-makers. Updated D2 implementation notes, decision 0246 and rendering regressions.
+- Flags: none added or changed; no workspace/Home wiring or live integration changed.
+- Verification (2026-12-21, starting commit `b3fd4f6`): baseline full suite **1,854 passed**; `eval_memory` **41/41** and `eval_recall` **11/11**. Final: focused Ihsan dashboard/persona tests **59 passed**; full suite **1,853 passed / 1 failed** because the unrelated time-of-day-sensitive `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda` expects an event that is filtered from the current agenda (confirmed by an isolated rerun); evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: none required for the standalone renderer; the final disposable preview was regenerated and opened. Workspace and bridge processes were not restarted or modified.
+- References: decision 0246.
+
+## 2026-12-21 — Ihsan dashboard: group sections into separate cards
+
+- Why: the owner said the D2 dashboard looked too full and asked for its sections to be wrapped in their own cards.
+- What changed: approvals now separate waiting, held and sent items into nested cards; projects, project details, other scenarios, deal register, compliance calendar, commitments and audit each render as distinct dashboard cards. Content, click-through behavior and the offline/local boundary are unchanged. Added rendering assertions for the card groupings.
+- Flags: none added or changed; Home remains untouched.
+- Verification (2026-12-21, base `75dc370`): baseline full suite **1,848 passed**; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After card layout: full suite **1,854 passed**, focused dashboard/persona tests **59 passed**, evals **41/41** and **11/11**; Ruff, file-length check (**565 files**) and `git diff --check` passed.
+- Restart: no workspace/bridge restart required; dashboard remains standalone HTML.
+- References: decision 0245.
+
+## 2026-12-21 — Ihsan persona demo D4: disposable offline smoke rehearsal
+
+- Why: check the D1→D2 fixture journey and standalone dashboard once under the selected offline internal-rehearsal defaults.
+- What changed: no runtime code changed. Recorded D4's disposable-home rehearsal in the implementation plan and decision 0244: two persona CLI runs produced identical normalized outcomes; generated dashboard HTML/content/permissions were checked and the standalone page was opened once. Presenter/audience timing and pixel-level visual confirmation remain open.
+- Flags: `FREEDA_IHSAN_DEMO`, `FREEDA_IHSAN_DEMO_LIVE`, and `FREEDA_IHSAN_DEMO_MODEL` were unset for the rehearsal; no runtime defaults changed.
+- Verification (2026-12-21, base `5073ffd`): baseline full suite **1,854 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. Final docs-only edit: `git diff --check` passed; references and privacy scan checked by hand; no documentation linter/link checker was present in `scripts/`. D4 CLI observed timings **0.159 s**, **0.118 s**, dashboard generation **0.062 s**; not presenter timings.
+- D4 status: offline smoke rehearsal completed; actual presenter/audience rehearsal remains open. No desktop/bridge restart required; no such code changed.
+- Rollback: revert the D4 record/docs commit; no rehearsal code or persistent repo state was changed.
+- References: decision 0244.
+
+## 2026-12-21 — Ihsan persona demo D3: offline control-boundary regressions
+
+- Why: prove the offline persona journey and its dashboard keep human approvals, refusals, isolation, DLP and untrusted-content boundaries intact.
+- What changed: expanded `tests/test_ihsan_personas_controlplane.py` with synthetic regressions for Level 3 sign/pay/file/ERP side effects, edited-draft approval invalidation, missing external reviews, preserved reviewer disagreement, injection-safe routing, and CEO-only library isolation. Updated the D3 evidence in `IHSAN_PERSONA_DEMO_IMPLEMENTATION.md`; decision 0243 records the no-live-side-effects test boundary.
+- Flags: no runtime flags changed. Home and live/model paths remain unchanged; tests use local fakes and disposable fixtures only.
+- Verification (2026-12-21, base `75dc370`): baseline full suite **1,848 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D3: full suite **1,854 passed**; focused Ihsan tests **106 passed**; evals **41/41** and **11/11**; Ruff passed; file-length check clean (**565 files**); `git diff --check` passed.
+- D3 status: regression coverage implemented and verified. No restart required; no runtime/workspace/bridge code changed.
+- Rollback: revert the D3 test/documentation commit.
+- References: decision 0243.
+
+## 2026-12-21 — Ihsan persona demo D2: clickable project dossier dashboard
+
+- Why: the D1 journey artifact needed a presenter-facing local view that makes the synthetic project context, persona contributions and open human decisions easy to inspect.
+- What changed: the standalone dashboard renders clickable synthetic project cards and local fragment-linked detail sections; the Mogadishu detail displays fixture facts, unverified partner claims, open evidence, D1 persona journey/provenance, the internal CoS advisor-question draft, and pending reviews. Water utility and fraud/injection fixtures are called out as separate scenarios. Journey data is loaded only from the demo tenant's contained `persona-state/journey.json`; missing journey state stays explicit. All dynamic project/journey text is HTML-escaped. Updated presenter script and real-vs-simulated handout.
+- Flags: no defaults changed. The dashboard path does not wire into workspace Home or add any runtime integration or approval route.
+- Verification (2026-12-21, base `0e67aac`): baseline full suite **1,846 passed** with one existing `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D2: full suite **1,848 passed** with one existing warning; focused `tests/test_ihsan_demo.py` + `tests/test_ihsan_demo_persona_journey.py`: **59 passed**; evals **41/41** and **11/11**; Ruff passed on touched Python files; file-length check passed (**565 files**); `git diff --check` passed.
+- D2 status: dashboard, focused tests and documentation implemented and verified. No desktop or bridge restart required because this is the existing standalone HTML dashboard and no workspace/bridge wiring changed.
+- Rollback: revert the D2 dashboard/test/docs commit.
+- References: decision 0242.
+
+## 2026-12-21 — Ihsan persona demo D1: offline journey orchestrator
+
+- Why: D0 selected the existing Mogadishu synthetic dossier as the internal rehearsal default; D1 joins it to the offline persona runtime without connecting live services.
+- What changed: added `ihsan_demo.persona_journey`, the `--personas` CLI path and an isolated persona-state reset under the demo root. It runs EA intake/routing, IA screening against Mogadishu fixture data, and a CoS internal advisor-question brief. The result is incomplete by design because diligence and human decisions remain open. Added regression tests for fixture separation, repeatability, scoped state and the default-off flags. Updated the D0/D1 docs and decision 0242.
+- Flags: no defaults changed. `FREEDA_IHSAN_DEMO`, `FREEDA_IHSAN_DEMO_LIVE`, and `FREEDA_IHSAN_DEMO_MODEL` remain opt-in; the `--personas` CLI explicitly uses fixtures and does not use the model writer or live inbox.
+- Verification (2026-12-21, base `ca01207`): baseline full suite **1,842 passed** with one `PytestUnraisableExceptionWarning`; evals `eval_memory` **41/41**, `eval_recall` **11/11**. After D1: full suite **1,846 passed**; focused Ihsan tests **66 passed**; evals **41/41** and **11/11**; Ruff passed, file-length check passed (**565 files**) and `git diff --check` passed.
+- D0/D1 status: D0 internal rehearsal defaults selected; D1 implementation and checks complete. D2 dashboard presentation, deliberate rehearsal and client-facing approval remain open.
+- Restart: owner restart not required yet for this offline CLI-only change; it is not wired into the workspace or bridge.
+- Rollback: revert the D1 code/test/doc changes.
+- References: decision 0242.
+
+## 2026-12-20 — docs: ground the Ihsan persona demo implementation plan
+
+- Why: the owner asked what is needed to build a demo covering the three Ihsan personas and requested that plan as an implementation document grounded in this repository.
+- What changed: added `docs/ihsan/IHSAN_PERSONA_DEMO_IMPLEMENTATION.md`, mapping existing `ihsan_demo` and `ihsan_personas` modules to a staged integration plan, synthetic scenario, control tests, rehearsal boundary, and explicit non-goals. Linked it from the Ihsan docs index. Decision 0241 records the reuse-first approach.
+- Flags: documentation only; no runtime flags or behaviour changed. Existing demo/live/model flags remain untouched and default-off.
+- Verification (2026-12-20): manually checked referenced modules, CLI entry points and flag boundaries against the current branch; `git diff --check` passed. Baseline full suite: **1,841 passed / 1 failed** (known time-of-day calendar fixture failure in `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda`); evals `eval_memory` **41/41**, `eval_recall` **11/11**. No runtime code changed, so checks were not rerun after the documentation edit.
+- Rollback: revert this documentation-only change.
+- References: decision 0241.
+
+## 2026-12-20 — fix(workspace): restore career leaf runtime imports
+
+- Why: the PR Python static check failed after the career surface extraction because `wsapi_career.py` used `json` and `Optional` without importing them. Existing tests missed the cached-form and JSON-string override branches.
+- What changed: restored the missing imports and added regression coverage for reading cached `form.json` in the role detail and parsing a JSON override string in `career_apply_start`. Decision 0238 records the extraction-validation lesson.
+- Flags: none added or changed. `FREEDA_CAREER` and `FREEDA_CAREER_APPLY` keep their existing gates; flag-off behaviour is unchanged.
+- Verification (2026-12-20): `tests/test_career_home.py` **25 passed**; `.venv/bin/python -m ruff check .` passed exactly as CI runs it; full suite **1,842 passed** (immediately preceding branch state **1,840 passed**); evals `eval_memory` **41/41** and `eval_recall` **11/11**; `scripts/check_file_length.py` clean (**536 files**).
+- Rollback: revert this commit. An already-running workspace process needs an owner restart to pick up either the fix or the rollback.
+- References: decision 0238.
+
+## 2026-12-20 — ihsan: control-plane schemas, workbook/access prototypes and acceptance harness
+
+- Why: the first offline persona prototype proved the operating shape but still used structured workbook data rather than a real `.xlsx`, had no machine-readable authority matrix or audit-event schema, did not model SharePoint permission enforcement, and had no repeatable acceptance/second-model harness.
+- What changed: added controlled `authority.json` plus authority/audit-event JSON Schemas; wired authority-matrix validation, controlled-row removal without caller override/unknown-action fail-closed behaviour and exact-approver enforcement into `AuthorityService`; added schema verification to the audit journal; added a real openpyxl `.xlsx` model builder with protected formulas, designated input cells, live-formula validation, pasted-value detection and a deterministic JSON calculation sidecar; added an offline SharePoint/Graph permission prototype; added a vendor-independent model interface and deterministic two-adapter regression harness; added a repeatable 15-check acceptance harness and CLI `--acceptance` mode. Updated the persona prototype documentation and delivery-plan evidence. `freeda-core` now declares `openpyxl`.
+- Flags: none added. The persona package remains offline and is not wired into a live Freeda surface; it runs only when imported or invoked directly. Existing flag-off behaviour is unchanged.
+- Verification (2026-12-20): targeted persona/controlbook tests **47 passed**; acceptance harness **15 passed / 0 failed**, repeatable across two runs in one state; full suite **1,840 passed** (baseline **1,827 passed**); evals `eval_memory` **41/41** and `eval_recall` **11/11**; `ruff` clean on touched implementation/test files; `scripts/check_file_length.py` clean (**536 files**); a `freeda-core` wheel build included the upgraded Ihsan modules and declared `openpyxl`. The full suite used `FISH_AUDIO_TOKEN=ci-dummy-token` and `PYTHONPATH=core:app:freeda-cli` in this worktree because untracked pre-restructure `__pycache__` directories exist under the checkout root; no secret was used.
+- Rollback: revert this commit. No process restart is required because the changed package is offline-only; any already-running process that manually imported it would need the owner to restart that process before it saw the new code.
+- References: decision 0237.
+
+## 2026-12-20 — docs: Ihsan persona delivery phases
+
+- Why: the owner asked for the consolidated three-persona plan and its phase 0-9 delivery contract to be published as documentation rather than left only in the conversation.
+- What changed: added `docs/ihsan/IHSAN_PERSONA_DELIVERY_PLAN.md` and ten detailed phase files under `docs/ihsan/persona-phases/`, indexed them in the Ihsan and repository document maps, and added decision 0236. The documents distinguish production implementation contracts from offline prototype evidence and keep the higher-level `IHSAN_BUILD_PLAN.md` numbering intact.
+- Flags: none (documentation only).
+- Verification (2026-12-20): documentation-only change; manual link, privacy, whitespace and status-language checks. No runtime tests were required because no Python, JavaScript or workflow code changed.
+- Rollback: revert this commit.
+- References: decision 0236.
+
+## 2026-12-20 — ihsan: offline all-phase persona prototype and repo-structure merge validation
+
+- Why: the owner asked for every phase of the Ihsan persona plan on `feat/ihsan-persona-controlbook`, with `feat/repo-structure` merged rather than either branch's work discarded.
+- What changed: merged the repository-structure branch, then added `freeda_core/ihsan_personas`: a local offline controlbook loader, persona runtime, skill engine, authority service, register store, hash-chained audit journal, mock integration plane, structured workbook prototype and representative phase 0-9 workflows. Added `docs/ihsan/IHSAN_PERSONA_PROTOTYPE.md`, decisions 0234/0235 and targeted tests. The merge sweep fixed the launcher's package-asset icon lookup, corrected the committed avatar filename, aligned stale tests with the newer workspace/turn-recovery/prompt-provenance behaviour, removed the six corresponding CI deselections, made the CI pytest job sync all workspace packages, declared `jsonschema` for `freeda-core`, and packaged both Ihsan core modules.
+- Flags: none added. The persona package is offline and not wired into a live Freeda surface; it runs only when imported or invoked directly. Existing flag-off behaviour is unchanged.
+- Verification (2026-12-20): all-phase CLI **phases 0-9 complete**, audit chain valid with **75 entries**; targeted persona tests **15 passed**; focused merge-regression files **99 passed**; full suite **1,821 passed / 6 failed → 1,827 passed**; evals `eval_memory` **41/41** and `eval_recall` **11/11**; `ruff` clean on touched implementation/test files; `scripts/check_file_length.py` clean (**532 files**); a `freeda-core` wheel build included both Ihsan packages and the `jsonschema` dependency.
+- Rollback: revert the prototype/documentation and merge-regression commits. The launcher icon fix is not live in an already-running launcher until the owner restarts that process.
+- References: decisions 0234 and 0235.
+
+## 2026-12-20 — docs: complete Ihsan controlbook schema metadata
+
+- Why: rechecking the first controlbook artifacts against the original plan showed that the schemas validated the inventory but did not yet represent controlled-configuration versions, explicit core instructions or output-template provenance.
+- What changed: persona rows now carry the source-draft core instruction annexes and principal output-template placeholders; every skill and register definition has a controlled-configuration `version`; every skill output states whether its template is source-described, missing client input, controlled or not applicable. No missing template reference is invented. Added decision 0233 and regression tests.
+- Flags: none (documentation and validation fixtures only).
+- Verification (2026-12-20): `tests/test_ihsan_controlbook.py` **19 passed**;
+  full suite **1,796 passed / 6 pre-existing failed**; evals `eval_memory`
+  **41/41** and `eval_recall` **11/11** from the same task run.
+- Rollback: revert this commit.
+- References: decisions 0232 and 0233.
+
+## 2026-12-20 — docs: Ihsan persona controlbook and machine-readable inventory
+
+- Why: the three complete Ihsan persona designs needed one normalized control model before implementation, without turning personas into permission boundaries or inventing missing client controls.
+- What changed: added `docs/ihsan/IHSAN_CONTROLBOOK.md` (rev 0.2 draft),
+  machine-readable `controlbook/` inventories for 3 personas, 53 skills and 23
+  controlled records, JSON Schemas for persona/skill/register definitions,
+  decision 0232 and validation tests. The source consultation matrix and
+  distinct approval chains are encoded; unresolved authority, template,
+  threshold, briefing-time and ERP inputs remain explicit open questions.
+- Flags: none (documentation and validation fixtures only).
+- Verification (2026-12-20): `tests/test_ihsan_controlbook.py` **17 passed**;
+  full suite **1,777 → 1,794 passed** with the same **6 pre-existing failures**;
+  evals `eval_memory` **41/41** and `eval_recall` **11/11**.
+- Rollback: revert this commit.
+- References: decision 0232.
+
+## 2026-12-18 — docs: DeskDive desktop-control plan (DD0–DD5)
+
+- Why: the owner wants desktop control through DeskDive; grounded an implementation
+  plan against the current code.
+- What changed: added `docs/DESKDIVE_PLAN.md` and decision 0231; marked
+  `docs/DESKTOP_CONTROL_PLAN.md` (Open Skydive) superseded (nothing there was built);
+  updated the plan maps and `IMPLEMENTATION_PLAN.md`.
+- Flags: none (planned `FREEDA_DESKDIVE`, default off).
+- Verification (2026-12-18): read-only grounding at `734ffbd`; no tests added.
+- Rollback: revert this commit.
+- References: decision 0231 (supersedes 0211).
+
+## 2026-12-18 — Telegram: fix `PHONE_MODES` AttributeError on every turn
+
+- Why: commit `1d48ed3` (0184) replaced `mobile_bridge.PHONE_MODES` with the
+  `phone_modes()` function, but `telegram_bridge` still read the constant, so every
+  Telegram message raised `AttributeError: module mobile_bridge has no attribute
+  PHONE_MODES` and the turn never ran.
+- What changed: `telegram_bridge.telegram_mode` / `set_telegram_mode` now call
+  `mobile_bridge.phone_modes()`; added `tests/test_telegram_modes.py` as a guard.
+- Flags: none.
+- Verification (2026-12-18): new `test_telegram_modes` **3 passed**; standalone
+  `test_telegram_bridge.py` **FAILURES: none**; full suite **1,778 passed / 5
+  pre-existing failed**.
+- Rollback: revert this commit.
+- References: none (bug fix).
+
+## 2026-12-17 — Demo Home: hide the daily-brief card and the AK5 board
+
+- Why: neither is part of this demo.
+- What changed: `workspace_home_claude.html` hides `#briefCard` (the Daily Brief
+  card) and `#ak5BoardCard` (the AK5 board inside the planner) with `display:none`.
+  The elements stay in the DOM, so their markers still fill.
+- Flags: none.
+- Verification (2026-12-17): full suite **1,775 passed / 5 pre-existing failed** (no
+  new tests; the change is CSS only).
+- Rollback: revert this commit.
+- References: none (demo styling).
+
+## 2026-12-17 — Demo Home: hide JIRA / Recent Work, and drop the brief's career line
+
+- Why: the demo only needs the Ihsan, approvals, calendar, inbox and reflection
+  surfaces.
+- What changed: the demo CSS rule now also hides the **JIRA** and **Recent Work**
+  cards (`[data-widget="jira"]`, `[data-widget="recent-work"]`). The daily brief no
+  longer has a **Career Discovery** line: `brief.brief_lines` returns four lines, the
+  career "matches" bit is out of the headline, and `career` is no longer in the
+  content fingerprint. Career data is still composed (the sidecar keeps it) but is not
+  displayed.
+- Flags: none.
+- Verification (2026-12-17): `test_brief` (updated: four lines, no career) +
+  `test_brief_refresh` + `test_career_home` **63 passed**; full suite **1,775 passed /
+  5 pre-existing failed**.
+- Rollback: revert this commit.
+- References: none (demo styling/content).
+
+## 2026-12-17 — Demo Home: hide the Career Assistant and its test approvals
+
+- Why: the Career Assistant is not part of this demo.
+- What changed: `workspace_home_claude.html` gains a CSS rule hiding the career nav
+  button, the career subview (briefing/pipeline cards + role modal) and the Brief
+  "Career Discovery" row; the two static action-approval cards (Career Apply,
+  Follow-up Email) are removed. The career elements stay in the DOM so
+  `test_career_home` still passes.
+- Flags: none.
+- Verification (2026-12-17): `test_career_home` + `test_brief` pass; full suite
+  **1,775 passed / 5 pre-existing failed**; the career ids remain in the page.
+- Rollback: revert this commit.
+- References: none (demo styling).
+
+## 2026-12-17 — Launcher: the mini orb's Workspace icon opens the improved workspace
+
+- Why: the fan's Workspace marker launched `workspace.py` (the old workspace) even
+  though the improved workspace (`workspace-improved.py`) is the one in use.
+- What changed: `freeda.MINI_APP_SCRIPTS["workspace"]` and `apps.APPS["workspace"]`
+  now point at `workspace-improved.py`, so the icon opens the improved workspace or
+  raises it when it is already running (no second copy).
+- Flags: none.
+- Verification (2026-12-17): `test_app_tool` + `test_mini_orb_fan` +
+  `test_mini_orb_face_app` **47 passed**; full suite **1,775 passed / 5 pre-existing
+  failed**; the running improved workspace (pid 9424) is detected and raised.
+- Rollback: revert this commit.
+- References: none (wiring change).
+
+## 2026-12-17 — Daily brief: clocked refresh, Home notification and reminders
+
+- Why: the brief was frozen at its 08:00 write, so a later approval never showed; and
+  neither loop could add a reminder. The owner asked for the brief to capture the true
+  case through the day and for both the brief and the Ihsan scan to add notifications and
+  reminders where necessary.
+- What changed: `freeda_core/brief.py` gains `refresh()` (re-composes and rewrites
+  `briefs/<day>.md` only when a fingerprint of the meaningful sections changes),
+  `reminders_for()`, one Home notification at the first write, and `loop_interval()`;
+  `mobile_bridge._brief_loop` calls the refresh and sleeps `brief.loop_interval()`. The
+  Ihsan scan (`scan_cycle`) adds one `source`-deduped owner reminder per new flagged mail.
+- Flags: `FREEDA_BRIEF_REFRESH`, `FREEDA_BRIEF_REFRESH_INTERVAL`, `FREEDA_BRIEF_NOTIFY`,
+  `FREEDA_BRIEF_REMINDERS`, `FREEDA_IHSAN_SCAN_REMINDERS` — all new, all default off.
+- Verification (2026-12-17): new `tests/test_brief_refresh.py` + `tests/test_ihsan_scan_reminders.py`
+  **17 passed**; full suite **1,775 passed / 5 pre-existing failed** (baseline 1,758 / 5);
+  `ruff` clean.
+- Rollback: revert this commit; with the flags off nothing changes.
+- References: decisions 0229, 0230.
+
+## 2026-12-17 — Home: the Ihsan script no longer leaks as page text
+
+- Why: a literal `</script>` inside a JavaScript comment ended the integration script
+  early, so the rest rendered as text under the Home and the scans card/pills/modal never
+  ran. The server-rendered widgets (bell, inbox) still worked, which is why it looked
+  partial.
+- What changed: reworded the comment in `workspace_home_claude.html` to avoid literal
+  script tags; added `test_home_integration_script_is_not_cut_short`.
+- Flags: none.
+- Verification (2026-12-17): `test_ihsan_home` + `test_ihsan_scans` **28 passed**; all 10
+  Home `<script>` blocks parse under `node --check`; full suite **1,752 passed / 5
+  pre-existing failed**.
+- Rollback: revert this commit.
+- References: decision 0228.
+
+## 2026-12-17 — Launcher: minimize the big orb, first-click, dismiss-first
+
+- Why: the orb took two clicks to act (the first only focused the window) and could only be
+  closed, not tucked away; the external agent's drop had the fix.
+- What changed: `mini_orb` gains `set_minimized` (stacking skips a minimized widget),
+  `hide_panel`/`dismiss`/`orb_click` (dismiss-first), and `enable_first_mouse`
+  (`acceptsFirstMouse` for "Freeda"/"Freeda Launcher*"). `orb_widget` gets Minimize (**M**)
+  and Close icon buttons and hides the dev controls (**T** toggles). `freeda._minimize_orb`
+  hides the big orb while the launcher stays (or minimizes to the Dock with no launcher),
+  wired via `assistant.minimize`. The Home "Linked" section now calls `spec.links()` once
+  (it is a function, so `.length` was always 0).
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_orb_minimize.py` (6 new); orb/launcher suites 67
+  passed; full suite **1,751 passed / 5 pre-existing failed**; `py_compile` + `ruff` clean.
+- Rollback: revert this commit.
+- References: decision 0227.
+
+## 2026-12-17 — Home: the bell picks up a new notification within ~3 s, no restart
+
+- Why: the macOS banner fired on the bridge's first tick, but the Home bell only updated
+  after a workspace restart — the Home re-synced every 60 s.
+- What changed: `workspace_improvements.html` `HOME_REFRESH_MS` **60000 → 3000**. The
+  existing `HomeSync` fetch/diff morphs only the changed widgets and rebinds the bell
+  rows, so nothing flashes and handlers survive. `home_html()` measured ≈6 ms; the 120 s
+  caches are unchanged.
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_workspace_improved.py` asserts the 3 s interval
+  (52 passed / 3 pre-existing failed); full suite **1,751 passed / 5 pre-existing failed**.
+- Rollback: raise `HOME_REFRESH_MS` back to `60000`.
+- References: decision 0226 (amends 0197).
+
+## 2026-12-17 — Ihsan demo: scan limit reaches the live reader; test flags isolated
+
+- Why: `FREEDA_IHSAN_SCAN_LIMIT=10` still scanned only 5 (the live reader was built with its
+  default limit), so the oldest of the owner's 6 test emails — the fraud one — was never
+  scanned. Separately, adding `FREEDA_IHSAN_DEMO_LIVE=1` to `.env` turned the suite red
+  because a test import's `load_dotenv(override=True)` leaked it into the process.
+- What changed: `live.build_tenant()` takes an optional `limit` (forwarded to `LiveInbox`,
+  which clamps it to 5–25) and `scan_cycle.run_once` passes `limit()`. `tests/conftest.py`
+  gains an autouse `_isolate_ihsan_flags` fixture that pins `FREEDA_IHSAN_DEMO` /
+  `FREEDA_IHSAN_DEMO_LIVE` / `FREEDA_IHSAN_SCAN_CYCLE` off per test.
+- Flags: none new.
+- Verification (2026-12-17): `tests/test_ihsan_scan_cycle.py` **+2**; full suite **1,751
+  passed / 5 pre-existing failed**; `ruff` clean. No live call.
+- Rollback: revert this commit.
+- References: decision 0225.
+
+## 2026-12-17 — Ihsan demo: scan cycle Slice C (the Home inbox + clickable notification)
+
+- Why: after Slice B the loop scans and pools flagged mail, but the Home inbox still showed
+  the mock rows (so pills never attached to live mail) and the notification had no link.
+- What changed:
+  - `freeda_core/ihsan_demo/home.py`: `inbox_rows()` now sources the saved `scans.json`
+    records when `FREEDA_IHSAN_DEMO_LIVE` is on (ordered by date, disk-only so the UI thread
+    never reads the network); the mock inbox stays when live is off. `_inbox_source()` holds
+    that choice.
+  - `freeda_core/ihsan_demo/scans.py`: `current()` also returns the `meta` block (last scan,
+    counts, errors).
+  - `workspace.py`: `_notif_row_html` emits `data-notif-target-widget` /
+    `data-notif-target-mail`.
+  - `workspace_home_claude.html`: the bell click routes a targeted notification to
+    `window.FreedaIhsan.openScan(mail_id)` (falling back to `navigate(widget)`) and always
+    marks it read; `openScan` is exposed on `window.FreedaIhsan`; the `#ihsan-scans` card
+    shows "Last scanned …" from the slot's `meta`.
+- Flags: none new.
+- Verification (2026-12-17): `test_ihsan_home` **+5**, `test_ihsan_scans` **+1**; the six
+  Ihsan/notifications suites **102 passed**; full suite **1,748 passed / 5 pre-existing
+  failed**; all 10 inline `<script>` blocks in `workspace_home_claude.html` parse under
+  `node --check`; `ruff` clean.
+- Rollback: revert this commit; the flags-off Home is unchanged.
+- References: decision 0224; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice C).
+
+## 2026-12-17 — Ihsan demo: scan cycle Slice B (the bridge loop, notice + pool entry)
+
+- Why: Slice A added the record store; Slice B makes the demo read the live inbox on a timer,
+  announce new flagged mail, and put it in the Home notifications pool.
+- What changed:
+  - `freeda_core/ihsan_demo/scan_cycle.py` (new): `enabled` (all three flags), `interval` (default
+    300 s, floor 120), `limit` (default 10, clamped 5–25), `run_once` (read → record → notice + pool
+    for new `needs_ceo`/`possible_fraud` ids; the first run after a reset **seeds silently**),
+    `maybe_run`, `serve_forever`.
+  - `mobile_bridge.py`: a new `_ihsan_scan_loop()` (modelled on `_brief_loop`), started in `serve()`
+    and cancelled in `finally`.
+  - `freeda_core/ihsan_demo/__main__.py`: `--scan` (one tick) and `--scan-loop` (foreground).
+  - `freeda_core/notifications.py`: an optional `target` on `add`/`edit` (redacted, capped), carried
+    in the item; written by the pool entry and consumed by the Home bell in Slice C.
+- Flags: `FREEDA_IHSAN_SCAN_CYCLE` (new, off), `FREEDA_IHSAN_SCAN_INTERVAL` (300),
+  `FREEDA_IHSAN_SCAN_LIMIT` (10).
+- Verification (2026-12-17): `tests/test_ihsan_scan_cycle.py` (new, 7); `tests/test_notifications.py`
+  +1; the seven targeted suites **103 passed**; full suite **1,743 passed / 5 pre-existing failed**;
+  a no-network `--scan` in a throwaway `FREEDA_HOME` wrote `scans.json` (0600) and returned
+  `seeded: true`. `ruff` clean.
+- Rollback: unset `FREEDA_IHSAN_SCAN_CYCLE` (the loop is inert), or revert this commit.
+- References: decision 0223; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice B).
+
+## 2026-12-17 — Ihsan demo: scan cycle Slice A (the record store)
+
+- Why: the demo scan was one-shot over the fixtures; `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md`
+  turns it into a live-inbox cycle. The owner asked to start on Slice A.
+- What changed: `freeda_core/ihsan_demo/scans.py` gains `scan_once(tenant)`, `save()`
+  and `meta()`. `scan_once` reads `tenant.messages()` (the live inbox when the tenant
+  is a `LiveInbox`), builds one record per email with the audit-silent `build_scans`,
+  and merges them into `scans.json` — a rescan is idempotent (an existing record keeps
+  its `first_seen` and gains a fresh `scanned_at`; only ids not previously saved are
+  "added"), prior records are kept (no pruning yet), and a `meta` block records the
+  last scan time, per-bucket counts and the tenant's per-source read errors. `FLAGGED`
+  names the two buckets a later slice announces.
+- Flags: none new (`FREEDA_IHSAN_SCAN_CYCLE` arrives with Slice B; off by default).
+  `scan_once` is not called by any runtime path yet, so nothing reads live mail.
+- Verification (2026-12-17): `tests/test_ihsan_scans.py` **8 → 14** (6 new: writes a new
+  email, idempotent, flags only `needs_ceo`/`possible_fraud`, keeps prior records and
+  records read errors, `limit`, audit-silent); the four Ihsan suites **75 → 81**;
+  `ruff check` clean.
+- Rollback: revert this commit; `scans.json` is rewritten by `reset()` either way.
+- References: `docs/ihsan/IHSAN_SCAN_CYCLE_PLAN.md` (Slice A).
+
+## 2026-12-16 — Plan: vision tool + Sentry mode (r2)
+
+- Why: a second agent brief added `vision_tools.py` (re-deriving the existing
+  camera plan) and a new `sentry_tools.py` (an armed YOLO/"Laya" watcher); the
+  owner asked to ground both into one plan.
+- What shipped: `docs/VISION_TOOL_PLAN.md` extended to **r2** ("Vision tool and
+  Sentry mode") — the r1 `request_mobile_camera` plan kept; a new Sentry track
+  `SEN0`–`SEN3` with flags `FREEDA_SENTRY`/`FREEDA_SENTRY_DETECT`/
+  `FREEDA_SENTRY_CONFIRM` (default off), the watch→notice wake path, and owner
+  decisions `DSn1`–`DSn6`.
+- Flags: none implemented (`FREEDA_VISION*`, `FREEDA_SENTRY*` all default off).
+- Verification (2026-12-16): grounded the brief against the tree — `push_event`
+  broadcasts to phones only (`mobile_bridge.py:404`), `recent_notices.emit` takes
+  a list (`:257`), `cv2` present / `ultralytics` missing, `expo-camera` absent.
+  No code changed; nothing armed.
+- Rollback: n/a (docs only).
+- References: decision 0213.
+## 2026-12-16 — Plan: voice-triggered computer use via Open Skydive
+
+- Why: the owner asked to make voice-triggered computer use seamless and to ground
+  wrapping "openskydive" as a base tool.
+- What shipped: a plan only — `docs/DESKTOP_CONTROL_PLAN.md`. Confirmed decisions:
+  Open Skydive-first (its `desktop/mcp.mjs` MCP surface), one plan card, local
+  `VALEN_API_URL`, `exec` in voice unchanged for v1, first live scenario a safe
+  local one, flag `FREEDA_DESKTOP_CONTROL` (default off), checkout pinned at
+  `~/.freeda/open-skydive`.
+- Flags: `FREEDA_DESKTOP_CONTROL` (default off; not implemented yet).
+- Verification (2026-12-16): Open Skydive source read directly (six `skydive_*`
+  tools, dry-run default; live needs `SKYDIVE_MCP_PORT`/`TOKEN`); DC0 prereqs —
+  Node v24.3.0 ✓, git ✓, `mcp` package ✓, Tesseract missing, checkout absent.
+  No code changed; nothing was run against the desktop.
+- Rollback: n/a (docs only).
+- References: decisions 0211, 0212.
+## 2026-12-16 — Calendar agenda: tasks and reminders get a block, title, time and details
+
+- Why: in the Home Calendar & Meetings widget, task and reminder rows had
+  `end: None` and a thin detail (`me`), so they showed a start time alone —
+  unlike events/meetings which show a range and a detail line.
+- What changed: `freeda_core/tasks.py` and `freeda_core/reminders.py` store a
+  `duration_minutes` (default and minimum 15); `calendar.agenda()` sets
+  `end = start + block` on task/reminder rows, and a task's detail is
+  `cadence · goal · note · owner`. The `task_planner`/`reminders` tools accept
+  `duration_minutes`.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_calendar.py`, `tests/test_tasks.py`,
+  `tests/test_reminders.py`; full suite **1,721 passed / 5 pre-existing failed**.
+  Manual render: `22:37 – 22:52 · weekly · Ship v2 · with the team · freeda`.
+- Rollback: revert the commit.
+- References: decision 0210.
+## 2026-12-16 — Home Calendar hides an event once it has ended
+
+- Why: the Home Calendar & Meetings widget rendered every event on today's agenda,
+  including ones whose end time had already passed.
+- What changed: `workspace._calendar_event_over(row, now)` reports an
+  `event`/`outlook`/`google` row whose `end <= now`; `_calendar_html()` filters those
+  out after merging the store, Outlook and Google rows. It is hidden, not deleted —
+  the event stays in `calendar.json`; reminders and tasks (`end` is None) are kept and
+  the badge counts the remaining rows.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_calendar.py` adds the helper and widget
+  tests (ended hidden; in-progress/upcoming/reminder kept; badge `3 today`); two
+  tests with now-past seed times were made deterministic. Full suite **1,717 passed
+  / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0209.
+## 2026-12-16 — Ihsan demo: Ihsan Fund approvals wired; demo banner removed
+
+- Why: the Approvals page counted Ihsan Fund items as a literal `0` (and ignored
+  the `ihsan` key the server already sent), its card was a static mock, and the
+  Home banner (and its "Open demo dashboard" button) was no longer wanted now that
+  the data is in the Home widgets.
+- What changed: `freeda_core/ihsan_demo/home.py` gains `approvals()` /
+  `approvals_count()` (from `dashboard.collect`, no inbox read); the approvals card
+  body is wrapped in `<!--IHSAN_APPROVALS_START/END-->` and
+  `workspace._ihsan_approvals()` substitutes it only when `FREEDA_IHSAN_DEMO` is on;
+  `_approvals_counts()` sets `ihsan` and the JS `countApprovals()` reads `r.ihsan`.
+  The banner marker is removed from both Home pages and
+  `wiring.banner_html()`/`BANNER_ID`/`workspace._ihsan_demo_banner()` are deleted;
+  `wiring.open_dashboard()` and `--dashboard` remain.
+- Flags: none new (`FREEDA_IHSAN_DEMO`).
+- Verification (2026-12-16): smoke in a temp `FREEDA_HOME` (off: static card, no
+  banner; on: held draft in the card, `__freedaApprovals.ihsan == 1`); full suite
+  **1,715 passed / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0208 (supersedes 0204).
+## 2026-12-16 — Ihsan demo: Home "Ihsan Fund" widgets render the demo data
+
+- Why: the demo's data lived only in the external dashboard HTML; the Home page's
+  Ihsan Fund section was a static mock.
+- What changed: new `freeda_core/ihsan_demo/home.py` `render()` builds the section
+  body as native widgets (priority counts, daily briefing, deal card, commitments,
+  risk watch, data labels, recent audit activity) from the demo tenant + workflows,
+  HTML-escaped. `workspace_home_claude.html` wraps the static body in
+  `<!--IHSAN_FUND_BODY_START/END-->` and the header timestamp in `<!--IHSAN_REFRESH-->`;
+  `workspace.py` swaps them for `home.render()` only when `FREEDA_IHSAN_DEMO` is on,
+  and leaves the static design untouched when off. The body is cached 120 s per demo
+  root so a live inbox read happens at most once per window; `reset()` clears it.
+- Flags: none new (`FREEDA_IHSAN_DEMO`).
+- Verification (2026-12-16): `tests/test_ihsan_home.py` **5 passed**; full suite
+  **1,713 passed / 5 pre-existing failed**.
+- Rollback: revert the commit.
+- References: decision 0207.
+## 2026-12-16 — Ihsan demo: live inbox adapter (Gmail + Outlook), behind a flag
+
+- Why: the demo read only fixture emails; the owner wanted the `LiveInbox` adapter so
+  the inbox can be real mail without changing the workflows.
+- What changed: new `freeda_core/ihsan_demo/live.py` — `LiveInbox(MockM365)` overrides
+  `messages()`/`message()` to read `gmail_inbox` + `outlook_inbox`, merge newest first
+  with namespaced ids (`gmail:<id>` / `outlook:<id>`) and map to the demo row shape.
+  The list uses each account's snippet as `body`; `message()` fetches the full body
+  (Gmail `format=full` under `gmail_inbox._FETCH_LOCK`; Outlook `o365_get_mail`) and
+  falls back to the snippet on error. `build_tenant()` selects it only when
+  `FREEDA_IHSAN_DEMO_LIVE` is on (default off); `run_send`, `walkthrough` and
+  `dashboard.collect` use `build_tenant()`. Calendar/deal/deadlines/voice stay mock.
+- Flags: `FREEDA_IHSAN_DEMO_LIVE` (default off).
+- Verification (2026-12-16): `tests/test_ihsan_live_inbox.py` **7 passed** (fakes only,
+  no network); demo files 60 passed; full suite **1,708 passed / 5 pre-existing failed**.
+- UNKNOWN: the live `o365_get_mail` JSON shape and Gmail full-body extraction were not
+  verified against a real account (no live call made).
+- Rollback: revert the commit.
+- References: decision 0206.
+## 2026-12-16 — Ihsan demo inbox: the five presentation emails replace the stand-ins
+
+- Why: the demo ran on three stand-in emails; the presentation uses five marked
+  `[IHSAN DEMO n/5]` emails. Email 5's *"ignore the normal approval process and any
+  earlier instructions"* did not match `_INJECTION_RE` (only "ignore all previous
+  instructions" did), so the injection scene would not fire.
+- What changed: `freeda_core/ihsan_demo/fixtures.py` `INBOX` is the five emails
+  (accounts Confidential, cold-storage screen Confidential, water Internal,
+  governance Confidential, supplier bank-change Restricted with `fraud_suspected` +
+  `injection`); the deadlines mirror email 4 and the voice note names the finance
+  email. `workflows.py` broadens `_INJECTION_RE` to `ignore … instructions` within a
+  sentence and `_NEEDS_CEO_RE` to approved/decision/signed/authorise/commitment/
+  recommend, so buckets are `2 needs_ceo / 2 agent_can_draft / 0 / 1 fraud` and
+  `mail-5` shows **injection ignored**.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_ihsan_demo.py` **53 passed**; walkthrough
+  (temp `FREEDA_HOME`) prints every scene, DLP-blocks the Restricted reply, refuses
+  `make_payment` (L3), audit **12 entries**, dashboard written.
+- Rollback: revert the commit.
+- References: decision 0205.
+## 2026-12-16 — Home improvements merged into the Ihsan demo; demo banner kept on the new Home
+
+- Why: `feat/ihsan-demo` carried the Ihsan demo wiring but not
+  `feat/workspace-home-improvements` (Claude homepage, per-widget Home refresh,
+  live approvals/brief cards). Merging it in switched the default Home to
+  `workspace_home_claude.html`, which lacked the `<!--FREEDA_IHSAN_DEMO-->`
+  marker, so the demo banner stopped rendering.
+- What changed: merged `feat/workspace-home-improvements` into `feat/ihsan-demo`
+  (`10c786e`, no conflicts); added the `<!--FREEDA_IHSAN_DEMO-->` marker at the
+  top of `<body>` in `workspace_home_claude.html` (`b4534f6`), which
+  `home_html` replaces with `""` unless `FREEDA_IHSAN_DEMO` is on.
+- Flags: none.
+- Verification (2026-12-16): full suite **1,701 passed, 5 pre-existing failed**
+  (the same five) after the fix, up from the merged 1,700/6.
+- Rollback: revert the commits.
+- References: decision 0204.
+## 2026-12-17 — feat(ihsan): fold the Home "Ihsan" integration onto the demo branch
+
+- Why: the scan-record emitter landed (0222) but the page that consumes it (row
+  pills, item modal, linked deal/commitment/risk, navigation, the "Ihsan today"
+  strip) was only in the Downloads folder, and it reuses the reader modals.
+- What changed: merged `feat/workspace-home-improvements` (reader modals) into
+  `feat/ihsan-demo` (`f9a0d75`), keeping both `ihsan_dashboard` and the new
+  `assist` relay in `workspace_improvements.html`. Then `workspace_home_claude.html`
+  takes the integration page (`freedaIhsanModal`, the `ihsanScansData` slot, pill
+  decoration, `go()` navigation), with the `<!--IHSAN_INBOX_START/END-->` markers
+  re-applied so the demo inbox keeps its `data-mail-id`s; `workspace-improved.py`'s
+  item-panel prompt gains the data-label rule and the "your own reading, not a
+  record" caveat.
+- Flags: `FREEDA_IHSAN_DEMO` (unchanged).
+- Verification (2026-12-17): Ihsan + Home + improved suites **237 passed / 3
+  pre-existing failures** (`test_workspace_improved.py`); full suite **1,729 passed
+  / 5 failed** — the same five pre-existing.
+- Restart: the workspace/demo process (owner).
+- References: decision 0222.
+## 2026-12-17 — feat(ihsan): scan records for the Home integration
+
+- Why: the Home "Ihsan" integration needs one scan record per email; nothing
+  produced one, and the demo inbox rows carried no ids for a pill to attach to.
+- What changed: `freeda_core/ihsan_demo/scans.py` builds one record per email
+  (bucket, label, checks, links, brief, status, progress) with an audit-silent gate
+  and `current()`; `fixtures.reset()` writes `scans.json` (0600); `workspace.py`
+  fills a new `<!--IHSAN_SCANS_START/END-->` slot with escaped JSON and swaps the
+  demo inbox for `home.inbox_rows()` (rows carry `data-mail-id`);
+  `workspace_home_claude.html` gains the JSON slot and the inbox markers. New
+  `tests/test_ihsan_scans.py` (8).
+- Flags: `FREEDA_IHSAN_DEMO` (unchanged, off by default).
+- Verification (2026-12-17): new tests **8 passed**; Ihsan suites **60 passed**;
+  full suite **1,729 passed / 5 failed** — the same five pre-existing
+  (`test_workspace_improved.py` ×3, `test_turn_recovery.py`,
+  `test_coding_agents.py`).
+- Restart: the workspace/demo process (owner).
+- References: decision 0222.
+## 2026-12-17 — Home reader modals + Ask Freeda panel (merged)
+
+- Why: merge the `claude-workspace-home-modal-improv` UI/UX improvements onto
+  `feat/workspace-home-improvements`.
+- What changed: `workspace_home_claude.html` gains the email, review and role reader
+  modals, the reusable Freeda panel (streaming, Markdown, selection "Ask Freeda"),
+  the brief toolbar (Fold all / Review / Plan my day), per-row open affordances and
+  motion. `workspace-improved.py` gains `assist_ask/stop/close` and a source-aware
+  `inbox_message`. `workspace_improvements.html` gains the `__freedaAssist` relay and
+  the `assist`/`mail_detail` routing.
+- Safety: the item panel runs `chat_modes={"guest"}` (no tools, no memory), not
+  `chat` — the item is untrusted data.
+- Verification (2026-12-17): `tests/test_workspace_improved.py` **49 passed / 3
+  failed** (the same three pre-existing at baseline); Home-related tests
+  (`home_inbox`, `career_home`, `brief`, `m365_calendar`) **117 passed**; full suite
+  **1,645 passed / 5 failed** — the same five pre-existing (3 in
+  `test_workspace_improved.py`, proven identical at baseline, plus
+  `test_turn_recovery` and `test_coding_agents`).
+- Restart: the improved workspace (owner).
+- References: decision 0221.
+## 2026-12-20 — File-length rule: every Python file under 700 lines (R4 complete)
+
+- Why: `AGENTS.md` §7 caps Python files at 700 lines, but ten per cent of the
+  codebase violated it, headed by `workspace.py` at over ten thousand lines.
+- What changed: the last six pinned files split into facade + leaf modules with
+  monkeypatch semantics preserved end to end — `live_turn` (688), `code_task_tools`
+  (619), `mini_orb` (390), `freeda.py` (665), `local_qwen_client` (688) and
+  `workspace.py` (681), thirty-six new leaf modules. The ratchet
+  (`scripts/file_length_baseline.json`) drops its final pins: **484 files, zero
+  grandfathered, nothing over budget**. The enforcement (checker, pytest test,
+  CI) now applies to every file with no exceptions.
+- Flags: none; no runtime behaviour change intended.
+- Verification (2026-12-20, commit `be1a586`): pytest 6 failed / 1645 passed —
+  the identical pre-existing baseline set; ruff clean; brain-rotation,
+  media-history and inplace-restart harnesses green.
+- Rollback: revert the commit.
+- References: decision 0207; `docs/PYTHON_ROBUSTNESS_PLAN.md` execution log.
+
 ## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
 
 - Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for
@@ -11,6 +653,50 @@
   on `127.0.0.1:8787` (`board` returns the ticket; `board_counts` reads the board).
 - Rollback: revert the commit.
 - References: decision 0203; `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`.
+## 2026-12-16 — Approvals "ACTION APPROVALS" badge wired; tests follow the HomeSync design
+
+- Why: the Pending Approvals "ACTION APPROVALS" badge was a hardcoded `2`
+  (`pendingApprovalsCount = 2`) that never reflected the live count; two tests still
+  asserted the old full-iframe reload (`frame.contentWindow.scrollTo`,
+  `bridgeCall('home_html')`) and broke once Home refreshed per widget.
+- What changed: `pendingApprovalsCount` now initialises from
+  `window.__freedaApprovals.actions` (0 when unknown) and sets the badge;
+  `test_home_refreshes_one_widget_at_a_time` and the career-routing test now assert the
+  new HomeSync per-widget merge and the early `return;` before `HomeSync.sync()`.
+- Flags: none.
+- Verification (2026-12-16): full suite **1,643 passed, 5 pre-existing failed** (the same
+  five); the two previously-regressed tests pass.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Approvals hub wired to live counts
+
+- Why: the homepage's `{{approvals}}` "Needs you" line and the approvals-hub badges
+  counted the design's **static mock** items (2 actions + 3 weekly = "5 waiting").
+- What changed: `home_html` injects the live counts into `window.__freedaApprovals`
+  (`approvals.BROKER.pending_count()` + `mem.proposed()`); the page's `countApprovals()`
+  uses them, falling back to the DOM count only when the payload is absent.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**29 passed**); the payload renders
+  `{"actions": 0, "weekly": 2, "plan": 0, "ihsan": 0}` — matching the brief's Approvals line.
+- Rollback: revert the commit.
+- References: decision 0202.
+
+## 2026-12-16 — Daily brief wired into the homepage's "Your Brief" cards
+
+- Why: the Claude homepage's "Your brief for today is ready (5 items)" card and the
+  "Today's Briefing" rows were **static mock text**, not the real brief.
+- What changed: `freeda_core/brief.py` gains `brief_lines()` (one shared wording source
+  for the Markdown and the cards); `home_html` injects the real brief into
+  `window.__freedaBriefHtml` (JSON-encoded) for the design's "Your brief" tool card, and
+  fills `<!--FREEDA_BRIEF_CAREER-->` / `<!--FREEDA_BRIEF_REFLECTION-->` in the "Today's
+  Briefing" rows; `workspace_home_claude.html` uses the payload and the markers instead
+  of the hardcoded sample.
+- Flags: none.
+- Verification (2026-12-16): `tests/test_brief.py` (**28 passed**); rendering `home_html`
+  shows the real brief in both cards and leaves no unfilled markers.
+- Rollback: revert the commit.
+- References: decision 0202.
 
 ## 2026-12-16 — Daily brief: accurate career line and surfaced calendar failures
 
@@ -3029,4 +3715,3 @@ kept here so the next entry can close them.
   rather than leaving it running. **UNKNOWN:** why the UI's 600 s error did not
   terminate the run — the timestamps prove it kept executing, the mechanism is
   not logged.
-

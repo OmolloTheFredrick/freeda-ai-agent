@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import local_qwen_client as lqc
+from freeda_app.runtime import local_qwen_client as lqc
 from freeda_core import access
 
 

@@ -12,7 +12,7 @@ import types
 
 import pytest
 
-import mini_orb
+from freeda_app.surfaces import mini_orb
 
 
 @pytest.fixture(autouse=True)

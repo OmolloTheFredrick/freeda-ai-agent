@@ -83,8 +83,8 @@ def test_master_carries_name_and_relationships_carry_edges(freeda_home, legacy):
 
 
 def test_email_output_identical_before_and_after(freeda_home, legacy):
-    import email_recipients
-    import email_signature
+    from freeda_app.integrations import email_recipients
+    from freeda_app.integrations import email_signature
 
     before_name = email_signature.owner_name()
     before_signature = email_signature.fred_signature_text()

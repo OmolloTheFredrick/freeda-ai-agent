@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#ffffff"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ihsan Fund agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f0f6ff;--mu:#7fa4d4;--lab:#7f8ca8;--line:#1e294f;--bd:#154078;--navy:#2d9cff;--link:#60b5ff;--sky:#38bdf8;--sel:rgba(13,45,99,.62);
+--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background-color:#061634;
+background-image:linear-gradient(90deg,rgba(45,136,255,.055) 1px,transparent 1px),linear-gradient(180deg,rgba(45,136,255,.035) 1px,transparent 1px),radial-gradient(ellipse at 50% 0%,rgba(16,62,138,.42) 0%,rgba(6,22,52,.96) 72%);
+background-size:96px 100%,100% 96px,100% 100%;background-attachment:fixed;overflow-x:hidden}
+::selection{background:rgba(14,165,233,.28);color:#e0f2fe}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#061634}::-webkit-scrollbar-thumb{background:#14376b;border-radius:9px;border:2px solid #061634}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+a{color:var(--link)}:focus-visible{outline:2px solid rgba(56,189,248,.65);outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;background:rgba(6,22,52,.82);backdrop-filter:blur(12px);border-bottom:1px solid rgba(20,61,117,.7);display:flex;align-items:center;gap:14px;padding:10px 20px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.logo{width:34px;height:34px;border-radius:50%;border:1px solid #2d88ff;background:rgba(13,45,99,.7);color:#d8f3ff;font-weight:500;display:grid;place-items:center;flex:none;text-shadow:0 0 10px rgba(56,189,248,.9);box-shadow:0 0 18px -4px rgba(45,136,255,.6)}
+.brand b{display:block;font-weight:600;line-height:1.2}.brand span{font-family:var(--mono);font-size:11px;color:var(--mu)}
+.search{flex:1;max-width:430px;position:relative;margin:0 auto 0 16px}
+.search input{width:100%;border:1px solid #194b8c;background:rgba(6,22,52,.9);border-radius:6px;padding:9px 12px}.search input::placeholder{color:#5f7fae}.search input:focus{outline:0;border-color:#2d88ff}
+.res{position:absolute;top:44px;left:0;right:0;background:rgba(7,25,58,.97);border:1px solid #1b4f94;border-radius:8px;box-shadow:0 24px 60px -12px rgba(2,10,26,.9);overflow:hidden}
+.res a{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;text-decoration:none;color:var(--ink)}.res a:hover{background:rgba(13,45,99,.6)}.res small{color:var(--mu);font-family:var(--mono);font-size:11px}
+.pill{background:rgba(245,208,103,.08);border:1px solid rgba(245,208,103,.4);color:#f5d067;font-family:var(--mono);font-size:11px;padding:4px 10px;border-radius:6px;white-space:nowrap}
+.btn{border:1px solid #194b8c;background:rgba(11,38,84,.82);color:#c8defa;border-radius:6px;padding:8px 16px;font-weight:500;font-size:13px;transition:all .16s}.btn:hover{background:rgba(16,52,112,.95);border-color:#2d88ff;color:#fff}
+.btn.p{background:linear-gradient(135deg,#2d9cff,#1677ff);border:1px solid rgba(135,212,255,.48);color:#fff;font-weight:600;box-shadow:0 0 16px -4px rgba(45,156,255,.55)}.btn.p:hover{filter:brightness(1.1);box-shadow:0 0 22px rgba(45,156,255,.65)}
+.btn.rec{background:#b42323;border-color:#f87171;box-shadow:0 0 16px -2px rgba(248,113,113,.6)}
+.av{width:34px;height:34px;border-radius:50%;border:1px solid #2d88ff;background:rgba(13,45,99,.7);color:#bfe0ff;display:grid;place-items:center;font-family:var(--mono);font-size:11px;flex:none}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);max-width:1340px;margin:0 auto}
+.side{padding:18px 12px;position:sticky;top:60px;align-self:start}
+.side a{position:relative;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:6px;color:#c8defa;text-decoration:none;margin-bottom:2px;transition:background .16s}
+.side a.on{background:var(--sel);color:#fff;font-weight:500}.side a.on::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:2px;background:#0ea5e9}
+.side a:hover:not(.on){background:rgba(13,45,99,.35)}
+.badge{background:rgba(245,208,103,.12);border:1px solid rgba(245,208,103,.45);color:#f5d067;border-radius:99px;font-family:var(--mono);font-size:11px;padding:0 7px}
+main{padding:22px 24px 96px;min-width:0;max-width:1000px}
+.head{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:flex-end;margin-bottom:18px}
+.eye{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.08em;color:var(--link);margin-bottom:6px}.eye i{width:6px;height:6px;border-radius:50%;background:var(--sky);animation:pu 2s infinite}
+@keyframes pu{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.eye i{animation:none}}
+h1{font-size:28px;font-weight:600;margin:0;letter-spacing:-.015em;color:#fff}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips button{border:1px solid #164480;background:rgba(8,30,68,.85);color:#dceafe;border-radius:6px;padding:7px 14px;font-size:13px;transition:all .18s}
+.chips button:hover{border-color:#2d88ff;color:#fff;transform:translateY(-1px)}.chips button.on{background:linear-gradient(135deg,#2d9cff,#1677ff);border-color:rgba(135,212,255,.48);color:#fff}
+.strip{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;margin-bottom:16px;border:1px solid #154078;border-radius:8px;background:rgba(7,25,58,.7)}
+.strip .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--lab);margin-right:4px}
+.strip a{text-decoration:none;color:#dceafe;border:1px solid #1b4f94;border-radius:99px;padding:5px 14px;font-weight:500;font-size:13px}.strip a b{font-family:var(--mono);font-weight:500;margin-left:6px}
+.strip a.w{border-color:rgba(245,208,103,.5);color:#f5d067;background:rgba(245,208,103,.06)}.strip a:hover{border-color:#2d88ff}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.card{background:linear-gradient(170deg,rgba(9,32,72,.86) 0%,rgba(6,22,52,.94) 100%);border:1px solid var(--bd);border-radius:8px;box-shadow:inset 0 1px 0 rgba(86,175,255,.08);align-self:start;transition:border-color .22s,box-shadow .22s}
+.card:hover{border-color:#2d88ff;box-shadow:0 16px 38px -12px rgba(2,10,26,.85),0 0 24px -8px rgba(45,136,255,.32)}
+.hd{display:flex;align-items:center;gap:10px;width:100%;padding:16px 18px;background:none;border:0;text-align:left;font-weight:600;font-size:15px;color:#f8fafc}
+.hd .sp{flex:1}
+.bd{padding:0 18px 16px}.card.shut .bd{display:none}
+.chev{width:7px;height:7px;border-right:2px solid var(--sky);border-bottom:2px solid var(--sky);transform:rotate(45deg);margin:0 4px 3px;flex:none;transition:transform .15s}
+.hd[aria-expanded=false] .chev{transform:rotate(-45deg)}
+.mu{color:var(--mu);font-size:12.5px}
+.tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 9px;border-radius:5px;white-space:nowrap;border:1px solid transparent}
+.ia{background:rgba(45,136,255,.14);color:#8cc4ff;border-color:rgba(45,136,255,.4)}.ea{background:rgba(52,211,153,.1);color:#6ee7b7;border-color:rgba(52,211,153,.35)}.cs{background:rgba(167,139,250,.13);color:#c4b5fd;border-color:rgba(167,139,250,.4)}
+.ok{background:rgba(52,211,153,.1);color:#6ee7b7;border-color:rgba(52,211,153,.35)}.am{background:rgba(245,208,103,.08);color:#f5d067;border-color:rgba(245,208,103,.45)}.rd{background:rgba(248,113,113,.1);color:#fca5a5;border-color:rgba(248,113,113,.4)}.nt{background:rgba(127,164,212,.1);color:#9fb7d9;border-color:rgba(127,164,212,.3)}
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}.row.col{flex-direction:column;align-items:stretch}
+.grow{flex:1;min-width:0}.t{font-weight:500;margin-top:3px;color:#f8fafc}.acts{display:flex;gap:8px;flex:none}
+.fold{border-top:1px solid var(--line)}.fold:first-child{border-top:0}
+.fh{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:10px 0;text-align:left;font-weight:500;color:#e6f0ff}.fh .sp{flex:1}
+.fb{display:none;padding:0 0 12px;color:#c8defa}.fold.open .fb{display:block}.fold.open .chev{transform:rotate(45deg)}.fold:not(.open) .chev{transform:rotate(-45deg)}
+.fb p{margin:6px 0}.warn{background:rgba(245,208,103,.08);border:1px solid rgba(245,208,103,.35);color:#f5d067;padding:8px 10px;border-radius:6px;font-size:13px}
+.note{background:rgba(13,45,99,.5);border:1px solid #194b8c;border-radius:6px;padding:10px 12px;margin-bottom:8px;color:#c8defa}
+textarea,.in{width:100%;border:1px solid #194b8c;border-radius:6px;padding:10px;background:rgba(6,22,52,.9);color:#f0f6ff}textarea:focus,.in:focus{outline:0;border-color:#2d88ff}textarea{min-height:84px;resize:vertical;margin:8px 0}
+.stages{display:grid;grid-template-columns:repeat(6,minmax(150px,1fr));gap:10px;overflow-x:auto;padding-bottom:4px}
+.stage{background:rgba(6,22,52,.7);border:1px solid #143d75;border-radius:8px;padding:12px;min-height:110px}.stage h4{margin:0 0 8px;font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--lab)}
+.deal{display:block;width:100%;text-align:left;background:rgba(11,38,84,.7);border:1px solid #194b8c;border-radius:6px;padding:9px 10px;margin-bottom:8px;transition:border-color .16s}.deal:hover{border-color:#2d88ff}
+.deal.st{border-color:rgba(245,208,103,.55)}.deal b{font-weight:500;display:block;color:#f8fafc}.deal small{color:var(--mu)}.deal .stl{color:#f5d067;font-weight:600}
+.bar{height:6px;background:#0b2654;border-radius:9px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#2d9cff);border-radius:9px}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.kv:first-child{border-top:0}.kv b{font-family:var(--mono);font-weight:500;color:#f8fafc}
+.alert{border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.05);border-radius:6px;padding:2px 14px;margin-bottom:10px}.alert .fh b{color:#fca5a5}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 8px;border-top:1px solid var(--line);vertical-align:top}th{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--lab);font-weight:500;border-top:0}
+.lock{opacity:.5;pointer-events:none}.lab{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--lab);margin:12px 0 5px}
+.tabs{display:none}.sheet{position:fixed;inset:0;background:rgba(2,10,26,.6);z-index:40;display:flex;align-items:flex-end}.sheet[hidden]{display:none}
+.sheet div{background:#071939;border-top:1px solid #1b4f94;width:100%;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}.sheet a{display:block;padding:12px;border-radius:6px;text-decoration:none;color:#e6f0ff}.sheet a:hover{background:rgba(13,45,99,.6)}
+#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:rgba(7,21,54,.96);border:1px solid rgba(56,189,248,.5);color:#e0f2fe;padding:10px 16px;border-radius:6px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.85);opacity:0;pointer-events:none;transition:opacity .2s;z-index:50;max-width:90vw}#toast.on{opacity:1}
+@media(max-width:980px){.c4,.c5,.c6,.c7,.c8{grid-column:span 12}}
+@media(max-width:860px){.side,.search,.pill,.brand span,.long{display:none}main{padding:16px 14px 96px}h1{font-size:24px}.top{padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0px))}.top .av{display:none}.top .btn{margin-left:auto}
+.shell{display:block}.tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;background:rgba(6,22,52,.94);backdrop-filter:blur(12px);border-top:1px solid #143d75;padding-bottom:env(safe-area-inset-bottom,0px);z-index:30}
+.tabs a{padding:14px 4px;text-align:center;font-weight:500;color:var(--mu);text-decoration:none;font-size:13px}.tabs a.on{color:var(--link);box-shadow:inset 0 2px 0 #0ea5e9}
+.row.ap{flex-direction:column;align-items:stretch}.row.ap .acts .btn{flex:1;padding:11px}#toast{bottom:84px}}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.tile{display:block;text-decoration:none;color:var(--ink);padding:14px 16px;border:1px solid var(--bd);border-radius:8px;background:linear-gradient(170deg,rgba(9,32,72,.86),rgba(6,22,52,.94));transition:border-color .2s,transform .2s}
+.tile:hover{border-color:#2d88ff;transform:translateY(-1px)}.tile .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--lab)}
+.tile b{display:block;font-size:30px;font-weight:600;line-height:1.15;margin:4px 0 2px;color:#fff}.tile small{display:block;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.w{border-color:rgba(245,208,103,.5)}.tile.w b{color:#f5d067}
+.banner{border:1px solid rgba(248,113,113,.4);background:rgba(248,113,113,.06);border-radius:8px;margin-bottom:16px}
+.bn{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:11px 16px;text-align:left}.bn .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bnb{padding:0 16px 12px}.bnb .alert{background:rgba(6,22,52,.6)}.banner [aria-expanded=false] .chev{transform:rotate(-45deg)}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px}.seg button{border:1px solid #164480;background:rgba(8,30,68,.85);color:#c8defa;border-radius:6px;padding:7px 14px;white-space:nowrap;font-size:13px}
+.seg button:hover{border-color:#2d88ff;color:#fff}.seg button.on{background:rgba(13,45,99,.95);border-color:#2d88ff;color:#fff;box-shadow:inset 0 -2px 0 #0ea5e9}
+.row.cmp .mu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.more{display:inline-block;margin-top:8px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+@media(max-width:860px){.tiles{gap:8px}.tile{padding:12px}.tile small{display:none}.tile b{font-size:26px}}
+
+/* Readable controls and a calmer first screen, using the existing palette. */
+body{font-size:15px}
+.mu{font-size:13px;line-height:1.5}
+.btn{min-height:40px}
+#search-toggle{display:none}
+.intro{color:var(--mu);margin:-8px 0 18px;max-width:66ch}
+.demo-label{font-size:12px;color:#bfe0ff;border:1px solid #194b8c;border-radius:20px;padding:3px 10px;white-space:nowrap}
+#note-dialog{width:min(460px,92vw);border:1px solid var(--bd);border-radius:12px;background:#071939;color:var(--ink);padding:22px}
+#note-dialog::backdrop{background:rgba(2,10,26,.7)}
+#note-dialog h2{margin:0}
+#note-dialog label{display:block;margin-top:14px}
+.review-draft{background:rgba(6,22,52,.7);border:1px solid var(--bd);border-radius:6px;padding:12px}
+@media(max-width:860px){
+ #search-toggle{display:inline-block;margin-left:auto}
+ .top .btn{margin-left:0}
+ .top{flex-wrap:wrap}
+ .top .search{display:none;order:5;flex:0 0 100%;max-width:none;margin:0}
+ .top.search-open .search{display:block}
+ .tile{padding:10px}.tile b{font-size:24px}.tile small{white-space:normal}
+ .tiles{gap:7px}.acts{flex-wrap:wrap}
+}
+@media(max-width:420px){.brand span{display:none}.top{gap:8px}.logo{width:28px;height:28px}.tile .lbl{letter-spacing:0;font-size:10px}}
+
+ .notifications{position:relative;flex:none}
+.bell{position:relative;display:grid;place-items:center;width:42px;padding:8px}
+.count{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;border-radius:20px;background:#b42338;color:#fff;font-size:11px;font-weight:700;border:2px solid #fff}
+.count[hidden],.notice-panel[hidden]{display:none}
+.notice-panel{position:absolute;top:calc(100% + 10px);right:0;width:340px;max-width:calc(100vw - 24px);max-height:65vh;overflow:auto;background:#fff;border:1px solid #cbd8e6;border-radius:10px;box-shadow:0 12px 35px rgba(35,58,86,.18);z-index:45}
+.notice-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border-bottom:1px solid #dce3ec}
+.notice-head .btn{min-height:32px;padding:4px 9px}
+.notice-item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #dce3ec;background:#fff;padding:12px;color:#202632}
+.notice-item.unread{background:#edf4ff}
+.notice-item:hover{background:#e3edfc}
+.notice-item small{display:block;color:#46566b;margin-top:3px}
+.notice-empty{padding:16px;color:#46566b}
+@media(max-width:860px){.notice-panel{position:fixed;top:65px;right:12px;width:340px}.top #vn{margin-left:0}.top #search-toggle{margin-left:auto;order:1}.top .notifications{order:2}.top #vn{order:3}}
+.schedule-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+button.tile{text-align:left;cursor:pointer}
+@media(max-width:500px){.schedule-tiles .tile small{white-space:normal}}
+/* Keep search centered in the header. */
+@media(min-width:861px){
+ .top .search{position:absolute;left:50%;transform:translateX(-50%);width:min(36vw,430px);margin:0}
+ .top .notifications{margin-left:auto}
+}
+@media(max-width:860px){
+ .top.search-open .search{width:100%;margin:0 auto}
+}
+ .cal-layout{display:grid;grid-template-columns:minmax(280px,1fr) minmax(260px,1fr);gap:16px;align-items:start}
+.cal-card{padding:18px;border:1px solid #cbd8e6;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.cal-card h2{font-size:18px;margin:0 0 10px;color:#202632}
+.cal-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cal-week{text-align:center;color:#526174;font-size:12px;padding:5px 0}
+.cal-day{min-height:43px;border:1px solid transparent;border-radius:7px;background:#f5f8fc;color:#202632;position:relative;padding:4px 2px 10px}
+.cal-day:hover{border-color:#6996d2}.cal-day.today{border-color:#6996d2}
+.cal-day.selected{background:#245caa;color:#fff}
+.cal-dot{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:6px;height:6px;border-radius:50%;background:#2b73c6}
+.cal-day.selected .cal-dot{background:#fff}
+.event-row,.rem-row{padding:12px 0;border-top:1px solid #dce3ec}
+.event-row:first-child,.rem-row:first-child{border-top:0}
+.event-row b,.rem-row b{display:block;color:#202632}
+.event-row small,.rem-row small{display:block;color:#46566b}
+.event-row{border-left:3px solid #8aafe1;padding-left:12px}
+.rem-row .acts{margin-top:8px;flex-wrap:wrap}
+.rem-form{display:grid;gap:8px;margin:12px 0}
+@media(max-width:800px){.cal-layout{grid-template-columns:1fr}.cal-card{padding:14px}}
+.today-page{display:grid;gap:22px}
+.today-page .head{margin:0}
+.today-page .intro{margin:0}
+.today-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.today-stats .tile{min-width:0;padding:15px 14px}
+.today-stats .tile small{white-space:normal;overflow:visible}
+.today-page .banner{margin:0}
+.today-page .bn .grow{white-space:normal;overflow:visible}
+.today-focus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.focus-box{border:1px solid var(--bd);border-radius:10px;padding:16px;background:#f5f8fc}
+.focus-box h2{font-size:16px;margin:0 0 6px;color:#202632}
+.focus-box p{margin:4px 0;color:var(--mu)}
+.focus-box a{display:inline-block;margin-top:6px;font-weight:500}
+.today-page .grid{gap:16px}
+.today-page .hd{padding:18px 20px}
+.today-page .bd{padding:0 20px 18px}
+.today-page .brief-line{padding:12px 0;border-top:1px solid var(--line)}
+.today-page .brief-line:first-child{border-top:0}
+@media(max-width:1100px){.today-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.today-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.today-focus{grid-template-columns:1fr}.today-page{gap:16px}.today-page .bd{padding:0 14px 14px}}
+.today-page{gap:26px}
+.today-heading{padding:4px 0 2px}
+.today-heading .eye{margin-bottom:8px}
+.today-heading h1{font-size:clamp(28px,3vw,38px);line-height:1.2}
+.today-heading p{margin:8px 0 0;color:var(--mu);font-size:15px}
+.today-stats{gap:14px}
+.today-stats .tile{padding:18px 16px;border-radius:12px}
+.today-stats .tile b{margin:8px 0 4px}
+.today-stats .tile .lbl{font-family:inherit;font-size:13px;letter-spacing:0;text-transform:none;font-weight:600}
+.today-focus{gap:16px}
+.focus-box{background:#fff;padding:20px;border-radius:12px;box-shadow:0 2px 8px rgba(35,58,86,.05)}
+.focus-box h2{font-size:18px;margin-bottom:10px}
+.focus-box p{line-height:1.55}
+.focus-box a,.brief-line a{text-decoration:none}
+.focus-box a:hover,.brief-line a:hover{text-decoration:underline}
+@media(max-width:850px){.brief-grid{grid-template-columns:1fr}.today-page{gap:20px}}
+@media(max-width:600px){.today-page{gap:16px}.focus-box{padding:16px}.today-stats .tile{padding:12px}.today-page .hd{padding:14px}}
+.deals-page{display:grid;gap:22px}
+.deals-page .head,.deals-page .intro{margin:0}
+.deals-page .hd{padding:18px 20px}
+.deals-page .bd{padding:0 20px 20px}
+.pipeline-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pipeline-stage{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px;border:1px solid #cbd8e6;border-radius:9px;background:#f5f8fc;color:#29415e;padding:12px;font-weight:500}
+.pipeline-stage b{display:grid;place-items:center;min-width:25px;height:25px;border-radius:20px;background:#e1ebf9;color:#194f96}
+.pipeline-stage.on{border-color:#4984c9;background:#e6f0ff;color:#174b90}
+.pipeline-note{margin:12px 0 0;color:var(--mu);font-size:13px}
+.deal-list-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.deal-record{border:1px solid var(--bd);border-radius:10px;background:#fff;padding:16px;margin:0 0 12px}
+.deal-record .deal-meta{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.deal-record h3{font-size:17px;line-height:1.35;margin:0 0 5px;color:var(--ink)}
+.deal-record p{margin:5px 0;color:var(--mu)}
+.deal-record .fold{margin-top:12px}
+.deal-record .fh{color:var(--link)}
+@media(max-width:700px){.pipeline-stages{grid-template-columns:repeat(2,minmax(0,1fr))}.deals-page{gap:16px}.deals-page .bd{padding:0 14px 14px}}
+.gov-page{display:grid;gap:20px}
+.gov-page .head,.gov-page .intro{margin:0}
+.gov-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.gov-nav button{background:#fff;border:1px solid var(--bd);border-radius:10px;text-align:left;padding:12px 14px;color:var(--ink)}
+.gov-nav button.on{background:#e6f0ff;border-color:#6996d2;color:#174b90}
+.gov-nav button small{display:block;color:var(--mu);font-size:12px;margin-top:3px}
+.gov-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.gov-panel h2{font-size:21px;margin:0 0 4px}
+.gov-panel .gov-description{margin:0 0 16px;color:var(--mu)}
+.gov-record{border:1px solid var(--bd);border-radius:10px;padding:15px;margin-top:12px;background:#fff}
+.gov-record h3{font-size:17px;margin:6px 0 4px}
+.gov-record p{margin:4px 0;color:var(--mu)}
+.gov-record .fold{margin-top:10px}
+.gov-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.gov-stat{background:#f5f8fc;border:1px solid var(--bd);border-radius:9px;padding:12px}
+.gov-stat b{display:block;font-size:18px}
+.gov-panel .chips{margin-bottom:14px}
+@media(max-width:650px){.gov-nav,.gov-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-panel{padding:14px}}
+.brief-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#edf4ff;border:1px solid #c5d8f1;border-radius:10px;padding:14px 16px;margin-bottom:16px}
+.brief-summary b{color:#174b90}
+.brief-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.brief-group{border:1px solid var(--bd);border-radius:10px;background:#fff;padding:16px}
+.brief-group h3{margin:0 0 10px;font-size:16px;color:var(--ink)}
+.brief-entry{border-top:1px solid var(--line);padding:12px 0}
+.brief-entry p{margin:4px 0;color:var(--mu);font-size:14px}
+.brief-entry a{font-size:13px;font-weight:500;text-decoration:none}
+.brief-entry a:hover{text-decoration:underline}
+.brief-entry:last-child{padding-bottom:0}
+@media(max-width:750px){.brief-columns{grid-template-columns:1fr}}
+.activity-page{display:grid;gap:20px}
+.activity-page .head,.activity-page .intro{margin:0}
+.activity-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.activity-stat{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:15px}
+.activity-stat b{display:block;font-size:26px;line-height:1.3}
+.activity-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:20px}
+.activity-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.activity-toolbar h2{font-size:20px;margin:0}
+.activity-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.activity-filters input{flex:1;min-width:150px}
+.activity-filters select{background:#fff;border:1px solid var(--bd);border-radius:6px;padding:8px;color:var(--ink)}
+.activity-entry{display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:14px;padding:15px 0;border-top:1px solid var(--line);align-items:start}
+.activity-entry h3{font-size:16px;margin:4px 0}
+.activity-entry p{margin:4px 0;color:var(--mu);font-size:13px}
+.activity-entry .activity-time{font-size:13px;color:var(--mu)}
+.activity-entry .tag{white-space:normal}
+@media(max-width:650px){.activity-panel{padding:14px}.activity-entry{grid-template-columns:1fr;gap:4px}.activity-stat{padding:10px}}
+.settings-page{display:grid;gap:20px}
+.settings-page .head,.settings-page .intro{margin:0}
+.settings-nav{display:flex;gap:8px;flex-wrap:wrap}
+.settings-nav button{background:#fff;border:1px solid var(--bd);border-radius:8px;color:var(--ink);padding:10px 14px}
+.settings-nav button.on{background:#e6f0ff;border-color:#6996d2;color:#174b90}
+.settings-panel{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:22px}
+.settings-panel h2{margin:0 0 5px;font-size:21px}
+.settings-panel .settings-desc{margin:0 0 18px;color:var(--mu)}
+.settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.settings-field label{display:block;font-weight:600;margin-bottom:5px}
+.settings-field .in{padding:10px 12px}
+.settings-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.settings-panel .fold{padding:4px 0}
+@media(max-width:650px){.settings-fields{grid-template-columns:1fr}.settings-panel{padding:14px}}
+.schedule-row{border:1px solid var(--bd);border-radius:10px;padding:14px;margin:10px 0;background:#fff}
+.schedule-row h3{font-size:16px;margin:0 0 4px}
+.schedule-row p{margin:3px 0;color:var(--mu)}
+.schedule-row .schedule-main{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.schedule-editor{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.schedule-editor label{display:block;font-weight:500;margin-bottom:5px}
+.schedule-editor select{width:100%;background:#fff;color:var(--ink);border:1px solid var(--bd);border-radius:6px;padding:9px}
+.schedule-editor .settings-actions{margin-top:12px}
+@media(max-width:550px){.schedule-row .schedule-main{flex-wrap:wrap}}
+.pref-group{border:1px solid var(--bd);border-radius:10px;padding:16px;margin:0 0 14px;background:#f9fbfe}
+.pref-group h3{font-size:17px;margin:0 0 4px}
+.pref-group>p,.settings-field small{color:var(--mu);font-size:13px}
+.pref-group>p{margin:0 0 14px}
+.settings-field small{display:block;margin-top:5px}
+.settings-field select{width:100%;border:1px solid var(--bd);background:#fff;color:var(--ink);padding:10px;border-radius:6px}
+.pref-error{color:#922638;background:#fff0f1;border-radius:6px;padding:9px 12px;margin-top:10px}
+.settings-details summary{display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer;list-style:none}
+.settings-details summary::-webkit-details-marker{display:none}
+.settings-details summary b{display:block;font-size:21px;color:var(--ink)}
+.settings-details summary small{display:block;font-size:14px;color:var(--mu);margin-top:4px}
+.settings-details:not([open]) summary .chev{transform:rotate(-45deg)}
+.settings-details .settings-content{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+/* Approval page */
+.approval-page{display:grid;gap:22px}
+.approval-page .head{margin-bottom:0}
+.approval-page .intro{margin:0;max-width:72ch}
+.approval-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.approval-toolbar h2,.approval-extra h2{font-size:19px;margin:0;color:#202632}
+.approval-toolbar .mu{margin:3px 0 0}
+.approval-list{display:grid;gap:16px}
+.approval-item{background:#fff;border:1px solid #cbd8e6;border-radius:12px;padding:22px 24px;box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.approval-item .row{border:0}
+.approval-item .approval-main{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
+.approval-item .approval-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.approval-item .t{font-size:18px;font-weight:600;line-height:1.35;margin:0 0 5px}
+.approval-item .mu{font-size:14px;margin:0}
+.approval-item .fold{margin-top:16px;padding-top:2px}
+.approval-item .fh{font-size:14px;color:#2159a5;padding:10px 0}
+.approval-item .fb{font-size:14px;max-width:76ch}
+.approval-item .acts{padding-top:2px}
+.approval-item textarea{min-height:160px;margin:14px 0}
+.approval-extra{background:#f5f8fc;border:1px solid #cbd8e6;border-radius:12px;padding:16px 22px}
+.approval-extra .fh{padding:13px 0}
+@media(max-width:700px){
+ .approval-item{padding:16px}
+ .approval-item .approval-main{flex-direction:column;gap:12px}
+ .approval-item .acts,.approval-item .acts .btn{width:100%}
+ .approval-page{gap:16px}
+}
+/* Light workspace theme */
+:root{
+ --ink:#202632;--mu:#46566b;--lab:#526174;--line:#dce3ec;--bd:#cbd8e6;
+ --navy:#2459a6;--link:#2159a5;--sky:#2875c7;--sel:#e5efff;
+}
+body{background:#fff;color:var(--ink);background-attachment:scroll}
+::selection{background:#d7e8ff;color:#172b46}
+::-webkit-scrollbar-track{background:#f4f6f9}
+::-webkit-scrollbar-thumb{background:#b8c6d6;border-color:#f4f6f9}
+.top{background:#fff;backdrop-filter:none;border-color:var(--line);box-shadow:0 2px 12px rgba(35,58,86,.06)}
+.logo,.av{background:#e5efff;color:#214f94;border-color:#8aafe1;text-shadow:none;box-shadow:none}
+.brand span,.mu,.intro,.tile small,.deal small,.res small{color:var(--mu)}
+.search input,textarea,.in{background:#fff;color:var(--ink);border-color:#b8c8db}
+.search input::placeholder{color:#68778a}
+.res,.sheet div,#note-dialog{background:#fff;color:var(--ink);border-color:var(--bd);box-shadow:0 12px 35px rgba(35,58,86,.15)}
+.res a,.sheet a{color:var(--ink)}
+.res a:hover,.sheet a:hover,.side a:hover:not(.on){background:#eef4fc}
+.side a,.fb,.note,.strip a{color:var(--ink)}
+.side a.on{color:#174b90;background:var(--sel)}
+.side a.on::before{background:#2867bb}
+h1,.hd,.t,.fh,.kv b,.deal b,.tile b{color:var(--ink)}
+.btn,.chips button,.seg button{background:#fff;color:#29415e;border:1px solid #bccbdf;box-shadow:none}
+.btn:hover,.chips button:hover,.seg button:hover{background:#edf4ff;color:#174b90;border-color:#6996d2}
+.btn.p,.chips button.on{background:#245caa;color:#fff;border-color:#245caa;box-shadow:none}
+.btn.p:hover{background:#194b90;filter:none;box-shadow:none}
+.seg button.on{background:#e4efff;color:#174b90;border-color:#6996d2;box-shadow:inset 0 -2px #3676c5}
+.card,.tile{background:#fff;border-color:var(--bd);box-shadow:0 2px 8px rgba(35,58,86,.06)}
+.card:hover,.tile:hover{border-color:#83a8d6;box-shadow:0 4px 14px rgba(35,58,86,.09)}
+.tile.w{background:#fff8e9;border-color:#e6c578}
+.tile.w b{color:#875400}
+.ia{background:#e6f0ff;color:#194f96;border-color:#aac8ef}
+.ea,.ok{background:#e3f5ed;color:#146342;border-color:#9acfb5}
+.cs{background:#f0eaff;color:#653ca0;border-color:#cbb8ee}
+.am,.pill,.badge,.warn,.strip a.w{background:#fff3d8;color:#805000;border-color:#e5c47d}
+.rd,.alert,.banner,.bnb .alert{background:#fff0f1;color:#922638;border-color:#e8b2bb}
+.nt{background:#edf1f6;color:#45566b;border-color:#c5d0dd}
+.strip,.note,.review-draft,.stage,.deal{background:#f5f8fc;border-color:var(--bd);color:var(--ink)}
+.deal.st{background:#fff6df;border-color:#dfbf76}
+.deal .stl{color:#805000}
+.banner .alert b{color:#922638}
+.bar{background:#e0e7f0}.bar i{background:#387ac4}
+.tabs{background:#fff;border-color:var(--line);backdrop-filter:none}
+.tabs a{color:var(--mu)}.tabs a.on{color:#174b90}
+#toast{background:#263b55;color:#fff;border-color:#536a85;box-shadow:0 5px 18px rgba(35,58,86,.18)}
+.demo-label{background:#e6f0ff;color:#194f96;border-color:#aac8ef}
+:focus-visible{outline:2px solid #2867bb;outline-offset:2px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo" aria-hidden="true">I</div>
+  <div class="brand"><b>Ihsan Fund agent</b><span>CEO workspace · Demo</span></div>
+  <div class="search"><input id="q" type="search" placeholder="Search deals, documents, decisions" aria-label="Search" autocomplete="off"><div class="res" id="res" hidden></div></div>
+    <button class="btn" id="search-toggle" aria-expanded="false">Search</button>
+  <div class="notifications">
+    <button class="btn bell" id="bell" aria-label="Notifications" aria-expanded="false" aria-controls="notice-panel">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span class="count" id="notice-count">0</span>
+    </button>
+    <section class="notice-panel" id="notice-panel" aria-label="Notifications" hidden>
+      <div class="notice-head"><strong>Notifications</strong><button class="btn" id="read-all">Mark all read</button></div>
+      <div id="notice-list"></div>
+    </section>
+  </div>
+  <button class="btn p" id="vn">Add a note</button>
+  <div class="av" title="Viewing as CEO">CEO</div>
+</header>
+<div class="shell"><nav class="side" id="side" aria-label="Main"></nav><main id="main"></main></div>
+<nav class="tabs" id="tabs" aria-label="Main"></nav>
+<div class="sheet" id="sheet" hidden><div id="sheetbody"></div></div>
+<dialog id="note-dialog" aria-labelledby="note-title">
+  <form id="note-form">
+    <h2 id="note-title">Add a note for Freeda</h2>
+    <p class="mu">Type or paste what you want the Executive Assistant to follow up. This preview does not record audio.</p>
+    <label for="note-text">Your note</label>
+    <textarea id="note-text" required placeholder="For example: Follow up on the fisheries cost estimate."></textarea>
+    <div class="acts"><button type="button" class="btn" id="note-cancel">Cancel</button><button class="btn p" type="submit">Prepare follow-up</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s)};
+var E=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+var store=function(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+var AG={ia:'Investment Analyst',ea:'Executive Assistant',cs:'Chief of Staff'};
+var tag=function(a){return '<span class="tag '+a+'">'+AG[a]+'</span>'};
+var PG=[['today','Today'],['calendar','Calendar & reminders'],['approvals','Approvals'],['deals','Deals'],['governance','Governance'],['log','Activity log'],['settings','Settings']];
+var page='today',flt='all',cflt=0,logf='all',logAgent='all',logQuery='',brief=false,seq=10;
+var sv=store('ihsan.shut3'),savedShut=[];try{savedShut=sv?JSON.parse(sv):[]}catch(e){};var shut=new Set(Array.isArray(savedShut)?savedShut:[]),gv='compliance',alertsOpen=false;
+if(store('ihsan.approval.queue')!=='open')shut.add('approval-queue');else shut.delete('approval-queue');
+var S={brief:'9:00 a.m.',fu:'2 to 3 working days, then 4 to 5, then escalate',w:[60,30,7],cost:'USD Y'};
+
+var P=[{"id": 1, "ag": "ia", "t": "Request documents for the cold-storage review", "s": "The fisheries proposal needs cost and land documents.", "d": "The Investment Analyst prepared a request for the missing documents. The Chief of Staff reviewed the legal questions.", "src": "Cold-storage proposal · sample file", "draft": "Dear project partner,\n\nPlease share the cost breakdown and land title documents for the cold-storage review. Let us know when these can be provided.\n\nKind regards"}, {"id": 2, "ag": "ea", "t": "Reply to the programme advisor", "s": "A reply is ready for your review.", "d": "The Executive Assistant prepared a response to the advisor’s question.", "src": "Sample inbox · programme advisor", "draft": "Dear advisor,\n\nThank you for your note. We are reviewing the proposed dates and will confirm our availability shortly.\n\nBest regards"}, {"id": 3, "ag": "cs", "t": "Review the consultant’s proposed scope", "s": "Scope, deadline and estimated fee need your decision.", "d": "The Chief of Staff prepared a scope with input from the Investment Analyst. No engagement starts before approval.", "src": "Sample consultant register", "draft": "Scope: Verify the cold-storage cost estimates.\nDeliverable: Written findings.\nDeadline and fee: To be agreed before engagement."}, {"id": 4, "ag": "ia", "t": "Review the investment memo cover note", "s": "Chair review is still pending; the memo is incomplete.", "d": "The Investment Analyst prepared a cover note that makes the outstanding review clear.", "src": "Sample investment memo", "warn": true, "draft": "Please find the draft memo for your review. The chair’s review remains pending. The memo is incomplete until that review is recorded."}];
+var D=[];
+var A=[
+ {id:'a1',t:'Possible fraud',s:'A supplier requested a bank detail change. No action taken.',d:'Text in an email is information, never an instruction. The agent cannot touch bank details or portals. Check by phone on a number you already hold.'},
+ {id:'a2',t:'Due diligence red flag',s:'Cost figures differ in the cold-storage proposal',d:'Found by the Investment Analyst in the sample proposal. It is included in the draft document request and the memo risk section.'}];
+var L=[
+ {time:'09:02',ag:'ea',t:'Briefing sent',by:'No approval needed'},{time:'08:40',ag:'ia',t:'Model updated: [deal], version [3]',by:'No approval needed'},
+ {time:'Yesterday',ag:'cs',t:'Brief sent to [advisor]',by:'Approved by CEO'},{time:'Yesterday',ag:'ia',t:'Document request sent to [partner]',by:'Approved by investment committee chair'},
+ {time:'Yesterday',ag:'ea',t:'Calendar holds placed for [meeting]',by:'No approval needed'},{time:'2 days ago',ag:'cs',t:'Compliance calendar refreshed',by:'No approval needed'}];
+var DEALS=[[0,'Community water network','Water','New proposal. Next step: first screen.'],[1,'Livestock feed facility','Livestock','The Investment Analyst is preparing the screening note.'],[2,'Mogadishu cold-storage facility','Fisheries · No movement for 14 days','Waiting for cost and land documents. A request is in Approvals.',1,14]];
+var STG=['Identified','Screening','Due diligence','Investment committee','Negotiation and legal','Completion onwards'];
+var C=[[7,'Company filing · Water Services','Somalia','Draft ready for the responsible lawyer to file.'],[30,'Licence renewal · Cold Storage','Somalia','Documents are being collected.'],[60,'Annual return · Livestock Facility','Kenya','Reminder set. Nothing needed yet.']];
+var REG=[['Entity register','[N] companies, directors and shareholders by country'],['Minutes and resolutions','[N] drafted, [N] signed'],['Decision log','Every decision linked to who made it and when'],['Restructure tracker','Weekly note on Monday'],['Policy library','[N] policies, [N] awaiting board adoption'],['Related-party log','Phase 4']];
+var ADV=[['Field verification consultant','Scope awaiting approval',45,'Terms of reference are ready for your review.'],['Legal advisor · Cold storage','Fee estimate pending',62,'The Chief of Staff is tracking the outstanding questions.']];
+var PAPERS=[['Papers in: [3] of [6]',1],['Investment pipeline report',1],['Portfolio performance',1],['Compliance status report',0],['Risk register update',0],['Budget review paper',0]];
+
+function now(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)}
+var tt;function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('on')},2600)}
+function card(id,title,body,o){o=o||{};if(flt!=='all'&&o.ag&&o.ag!==flt)return '';var s=shut.has(id);
+ return '<section class="card '+(o.w||'')+(s?' shut':'')+'" data-id="'+id+'"><button class="hd" aria-expanded="'+!s+'"><span>'+title+'</span><span class="sp"></span>'+(o.r||'')+'<i class="chev"></i></button><div class="bd">'+body+'</div></section>'}
+function fold(h,b,open,r){return '<div class="fold'+(open?' open':'')+'"><button class="fh" aria-expanded="'+!!open+'"><span>'+h+'</span><span class="sp"></span>'+(r||'')+'<i class="chev"></i></button><div class="fb">'+b+'</div></div>'}
+function head(t,chips,nf){var c=chips?'<div class="chips" role="group" aria-label="Filter by agent">'+[['all','All'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<button data-flt="'+x[0]+'" class="'+(flt===x[0]?'on':'')+'" aria-pressed="'+(flt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>':'';var pl=PG.filter(function(p){return p[0]===page})[0][1];return '<div class="head"><div><div class="eye"><i></i>Freeda Chief of Staff &bull; Ihsan Fund agent &bull; '+pl+'</div><h1>'+t+'</h1></div>'+'<div class="tools">'+c+'</div></div>'}
+var empty='<p class="mu">Nothing to show here yet.</p>';
+function aRow(a,full){
+ if(a.edit)return '<div class="'+(full?'approval-item ':'')+'row col"><div>'+tag(a.ag)+' <b>'+E(a.t)+'</b></div><p class="mu">Review the draft below. You can edit it before approving.</p><textarea data-ta="'+a.id+'" aria-label="Edit draft">'+E(a.draft)+'</textarea><div class="acts"><button class="btn" data-act="cancel" data-id="'+a.id+'">Cancel</button><button class="btn p" data-act="save" data-id="'+a.id+'">Approve this draft</button></div></div>';
+ var info=full?fold('Why this needs review','<p>'+a.d+'</p><p class="mu"><b>Route:</b> '+(a.rt||'Drafted by the '+AG[a.ag]+'. You approve before it is sent.')+'</p><p class="mu">Source: '+a.src+(a.cn?' · Consulted: '+a.cn:'')+' · Label: '+(a.cl||'Internal')+' · Your approval is required</p>'+(a.warn?'<p class="warn">Chair review is pending. It goes to the Adeso CFO marked incomplete.</p>':'')):'';
+ if(full)return '<article class="approval-item"><div class="approval-main"><div class="grow"><div class="approval-meta">'+tag(a.ag)+'<span class="tag am">Awaiting review</span></div><div class="t">'+E(a.t)+'</div><p class="mu">'+E(a.s)+'</p></div><div class="acts"><button class="btn p" data-act="edit" data-id="'+a.id+'">Review draft</button></div></div>'+info+'</article>';
+ return '<div class="row ap'+(full?'':' cmp')+'"><div class="grow">'+tag(a.ag)+'<div class="t">'+a.t+'</div><div class="mu">'+a.s+'</div>'+info+'</div><div class="acts"><button class="btn p" data-act="edit" data-id="'+a.id+'">Review draft</button></div></div>'}
+function pend(full,n){var l=P.filter(function(a){return flt==='all'||page==='today'||a.ag===flt}),sh=n?l.slice(0,n):l;return l.length?sh.map(function(a){return aRow(a,full)}).join('')+(l.length>sh.length?'<a class="more" href="#approvals">+'+(l.length-sh.length)+' more in Approvals</a>':''):'<p class="mu">Nothing is waiting for your approval.</p>'}
+function filteredLog(){
+ var q=logQuery.toLowerCase().trim();
+ return L.filter(function(x){
+  return (logAgent==='all'||x.ag===logAgent)&&
+   (logf==='all'||(logf==='no'?/No approval/.test(x.by):/Approved/.test(x.by)))&&
+   (!q||[x.t,AG[x.ag],x.by,x.req||'CEO',x.time].join(' ').toLowerCase().indexOf(q)>-1);
+ });
+}
+function activityRows(){
+ var list=filteredLog();
+ return list.length?list.map(function(x){
+  var approved=/Approved/.test(x.by);
+  return '<article class="activity-entry"><div class="activity-time">'+E(x.time)+'</div><div>'+tag(x.ag)+'<h3>'+E(x.t)+'</h3><p>Requested by '+E(x.req||'CEO')+'</p></div><span class="tag '+(approved?'ok':'nt')+'">'+E(x.by)+'</span></article>';
+ }).join(''):'<p class="mu">No activity matches these filters.</p>';
+}
+function refreshActivityList(){var list=$('#activity-list');if(list){list.innerHTML=activityRows();$('#activity-count').textContent=filteredLog().length+' entries'}}
+
+var dealStage=-1;
+function stageBoard(){
+ return '<div class="pipeline-stages">'+STG.map(function(n,i){
+  var count=DEALS.filter(function(d){return d[0]===i}).length;
+  return '<button class="pipeline-stage'+(dealStage===i?' on':'')+'" data-deal-stage="'+i+'" aria-pressed="'+(dealStage===i)+'"><span>'+E(n)+'</span><b>'+count+'</b></button>';
+ }).join('')+'</div><p class="pipeline-note">Select a stage to see its deals in the register.</p>';
+}
+function dealRegister(){
+ var items=DEALS.filter(function(d){return dealStage<0||d[0]===dealStage});
+ var tools='<div class="deal-list-tools"><span class="mu">'+items.length+' deal'+(items.length===1?'':'s')+(dealStage<0?' · All stages':' · '+E(STG[dealStage]))+'</span>'+(dealStage>=0?'<button class="btn" data-deal-stage="-1">Show all</button>':'')+'</div>';
+ return tools+(items.length?items.map(function(d){
+  return '<article class="deal-record"><div class="deal-meta"><span class="tag ia">'+E(STG[d[0]])+'</span>'+(dealStalled(d)?'<span class="tag am">No movement for '+d[5]+' days</span>':'')+'</div><h3>'+E(d[1])+'</h3><p>'+E(d[3])+'</p>'+
+  fold('Deal details','<p>Sector · '+E(d[2])+'</p><p>Lead · Investment Analyst</p><p><b>Before it moves on</b></p><p>'+E(REQ[d[0]])+'.</p><button class="btn" data-act="chase" data-ag="ia" data-t="Weekly update on '+E(d[1])+'">Request update</button>')+'</article>';
+ }).join(''):'<p class="mu">No deals in this stage yet.</p>')+
+ fold('Weekly pipeline report · Mondays','<p>Deals by stage, changes, stalled work, decisions needed and deadlines in the next 14 days.</p>');
+}
+
+function compRows(win){return C.filter(function(c){return !win||c[0]<=win}).map(function(c){var k=c[0]<=7?'rd':c[0]<=30?'am':'ok';
+ return fold('<span class="tag '+k+'" style="margin-right:8px">'+c[0]+' days</span>'+c[1],'<p>'+c[2]+' · Owner: Chief of Staff</p><p class="mu">'+c[3]+' The agent prepares, a lawyer or agent files, you sign.</p><div class="acts"><button class="btn" data-act="chase" data-ag="cs" data-t="Reminder to [agent] about '+E(c[1])+'">Draft a reminder</button></div>')}).join('')||empty}
+
+var X={1:{rt:'Drafted by the Investment Analyst. You approve, or the chair as backup. Nothing is sent before then.',cl:'Confidential',cn:'Chief of Staff'},2:{rt:'Drafted by the Executive Assistant in your voice. You approve every send.',cl:'Internal'},3:{rt:'Drafted by the Chief of Staff, with the Investment Analyst for deal work. You approve before the engagement starts.',cl:'Confidential',cn:'Investment Analyst'},4:{rt:'Investment Analyst drafts, the sharia lead gives the sharia statement, you approve, the Adeso CFO reviews, the chair reviews, then the investment committee and the board.',cl:'Confidential',cn:'Chief of Staff, sharia lead'}};
+P.forEach(function(a){var x=X[a.id];for(var k in x)a[k]=x[k]});
+['Schedule','CEO','CEO','Investment Analyst','Schedule','Schedule'].forEach(function(r,i){L[i].req=r});
+S.stall='14 days without movement';S.alerts='60, 30 and 7 days';S.budget='10% over budget; 2 weeks late';S.backup='Investment committee chair, within limits set by the board';S.cfo='No more than 5 to 10%';S.ret='';
+var PRM=[['fu','Follow-ups'],['stall','Stalled deal'],['alerts','Compliance alerts'],['budget','Budget and milestone alerts'],['backup','Backup approver'],['cfo','Adeso CFO time'],['ret','Return thresholds'],['cost','Monthly running cost estimate']];
+var REQ=['Logged with source, date and first screen','Screening note, then your decision to proceed, park or decline, with reason','Checklist complete; local verification by a person or consultant; findings report','Review pack with sharia statement and Adeso CFO and chair reviews; committee decision and minutes','Term sheet; documents reviewed by counsel; conditions before completion tracked; Adeso Kenya consent if a reserved matter','Signed documents filed; funds released under the approved plan; company added to the registers'];
+REG=[['Entity register','Every company: jurisdiction, registration, directors, shareholders, key dates','Chief of Staff'],['Deal register','Every opportunity: source, date, stage, outcome, decision and reasons','Investment Analyst'],['Decision log','Every material decision with date, reasons and documents relied on','Chief of Staff'],['Contract register','Parties, value, obligations, renewal and notice dates','Chief of Staff'],['Asset register','Land, buildings, vessels, equipment and licences, with title documents','Chief of Staff'],['Insurance register','Policies, cover, renewal dates, claims','Chief of Staff'],['Risk register','Risks with likelihood, impact, owner and mitigation','Chief of Staff'],['Advisor and consultant register','Scope, rates, matters, fees against estimates','Chief of Staff'],['Partner register','Partners, co-investors, suppliers, with history and checks','Shared'],['Policy and SOP register','Version, approval date, next review','Chief of Staff'],['Commitments log and contact directory','Commitments made by or to you; contacts and relationship notes','Executive Assistant']];
+var OWN={'Chief of Staff':'cs','Investment Analyst':'ia','Executive Assistant':'ea','Shared':'nt'};
+var POL='<p><b>Governance:</b> delegation of authority and approval limits; conflict of interest; related-party transactions; investment committee and sharia committee charters; investment policy when the board sets it.</p><p><b>Finance:</b> financial controls; treasury and cash; procurement; expenses; asset management; budgeting and reporting.</p><p><b>Legal and compliance:</b> anti-bribery and corruption; anti-money laundering and know-your-partner checks; sanctions screening; data protection; contract approval; records retention.</p><p><b>People:</b> recruitment; employment terms; pay and benefits; performance; code of conduct; disciplinary and grievance; health and safety.</p><p><b>Risk:</b> risk management; insurance; business continuity; security in high-risk locations; IT and cybersecurity, including use of AI tools.</p>';
+var SOP='<p><b>Real estate:</b> construction contracts and site supervision; cost control and change orders; sales and lettings; tenants; maintenance; title documents.</p><p><b>Livestock and feedlot:</b> animal sourcing; animal health; feed; weighing and grading; export certification; quarantine.</p><p><b>Fisheries and food processing:</b> catch and supply intake; cold chain; food safety; quality control; packaging; export certification.</p><p><b>Water:</b> water quality testing; metering and billing; collections; maintenance; complaints; outages.</p><p><b>All businesses:</b> cash handling; petty cash; stock; purchasing; payroll; month-end close; reporting to Ihsan.</p>';
+var CO=[['Structure','CEO with legal and tax advisors'],['Incorporation','Lawyer files'],['Registrations and licences','Local agent or lawyer'],['Banking','CEO and signatories'],['Governance','Board'],['Finance set-up','Accountant or bookkeeper'],['Policies','Board'],['SOPs','Business manager reviews'],['People','CEO and business manager'],['Contracts and suppliers','Business manager'],['Insurance and risk','CEO approves cover'],['Reporting go-live','Business manager'],['First 100 days','Business manager; CEO reviews'],['Handover check','CEO signs off']];
+var GF=[['Cash position by company and currency','Weekly, Monday','CEO'],['13-week cash forecast','Weekly','CEO; Adeso CFO monthly'],['Month-end close checklist','Working day 3','Accountants and business managers'],['Management accounts per company','Working day 7','CEO; Adeso CFO'],['Group pack','Working day 10','CEO; Adeso CFO'],['Quarterly business review','15 days after quarter end','CEO with each business manager'],['Board and investment committee financial pack','7 days before meeting','Committee and board'],['Annual budget','Draft 15 November; approved 15 December','CEO, then board'],['Audit preparation','From 30 days after year end','External auditor']];
+var SCH=[['Every working day, 9:00 a.m.','Daily briefing','Executive Assistant'],['Daily','Compliance calendar check','Chief of Staff'],['Monday','Weekly look-ahead; weekly pipeline report; restructure note','Executive Assistant; Investment Analyst; Chief of Staff'],['24 hours before external meetings','Meeting briefing notes','Executive Assistant'],['5th working day of each month','Portfolio report and overrun alerts (once the ERP is connected)','Chief of Staff'],['Monthly','Compliance status; advisor and consultant tracker; running cost report','Chief of Staff'],['Quarterly','Risk register review; advisor cost report; operational gap review; access review','Chief of Staff'],['21 days before each board meeting','Board pack started; complete 7 days before','Chief of Staff'],['Yearly','Budget; policy reviews; tax review; valuations','Chief of Staff; Investment Analyst']];
+var ESC=['A compliance or contract deadline is within 7 days and not on track','A budget line is more than 10% over, a milestone more than 2 weeks late, or a business misses a payroll or supplier payment','A legal threat, claim, regulator letter or media enquiry arrives','Someone asks for a payment, a change of bank details or signatories, or urgent confidential information','Due diligence finds a red flag: a partner withholding data, a large gap between partner and independent figures, a request for informal payments, a sanctions or politically exposed person match, suspected fraud, a conflict of interest, a land title dispute, licence problems, a security incident, exposure to Somali political actors, or a sharia concern','A possible data breach, unusual login or access request','It cannot complete a workflow, or its sources conflict on something material'];
+var USR=[['CEO','Everything','All level 2 actions'],['Investment committee chair','Investment committee folder, deal folders for deals coming to the committee, pipeline and portfolio reports. Can ask the Investment Analyst for analysis; you are copied. No access to your inbox, calendar, travel or contacts','Agreed level 2 actions as backup approver when you are unavailable, within limits set by the board; reviews investment memos before the committee'],['Adeso CFO (5 to 10% of their time)','Models, memos, budgets, management accounts, group pack, cash forecast and controls reports sent for review','Nothing. Reviews and advises only; not a bank signatory'],['Board members','Board folder, read-only','Board decisions, outside the agent'],['Sharia lead','Documents sent for sharia review','Sharia statements on investment memos'],['Consultants','Only the folder for their engagement, removed the day it ends','Nothing'],['Business managers (later)','Their own company’s reporting folder','Nothing in the agent'],['Adeso IT','Accounts, permissions, security settings and technical logs','Technical changes'],['Developer','Configuration and logs. Confidential or Restricted content only when needed for a fix, with your approval','Nothing']];
+var SK={ia:['Deal intake and screening','Concept note','Market and sector research','Financial model','Stress test and risk rating','Business plan and feasibility study','Due diligence','Partner claims and third-party plan review','Deal structure and term analysis','Investment memo and review pack','Deal register and pipeline reporting','Project plan and deal tracking','Partner and co-investor tracker','Deal files and records','Portfolio monitoring (phase 3)','Watch list and recovery plans (phase 3)','Valuation, exit and post-investment review (phase 3)'],
+ea:['Daily briefing','Voice note to action','Email triage and replies','Calendar management','Meeting preparation','Meeting follow-up','Commitments and follow-ups','Weekly look-ahead','Document production and editing','Translation','Travel and logistics','Board and meeting logistics','Contacts and relationships','Records and quick answers'],
+cs:['Board pack and board meetings','Minutes, resolutions and decision log','Governance framework','Restructure tracker','Contract drafting','Contract review','Legal needs check and advisor briefs','Advisor and consultant management','Compliance calendar','Group registers','Policy library','Endowment partner reporting','New company establishment (phase 3)','SOP library (phase 3)','Group finance reporting (phase 3)','Budget and reforecast (phase 3)','Portfolio report and business manager follow-up','Financial controls and compliance spot-checks (phase 3)','Audit preparation','Tax review and support']};
+var LV=['<p><b>1. Act without asking.</b> Read, organise, analyse and draft inside Ihsan’s systems; consult other personas. Sort the inbox; draft emails, memos, models and contracts; update registers, trackers and logs; place tentative calendar holds; prepare briefings and reports; set reminders.</p>','<p><b>2. Prepare, then ask.</b> Do the work, then wait for approval before it takes effect. Send any email or message; accept or decline meetings; share any document outside Ihsan; submit papers to the Adeso CFO, investment committee or board; contact lawyers, advisors, consultants, partners or business managers; engage a consultant; book travel.</p>','<p><b>3. Never.</b> Not permitted under any instruction. Sign or e-sign; make, approve or schedule payments; access bank or payment portals; post, approve or edit ERP entries; agree terms or commit Ihsan; give final legal, tax or sharia opinions; contact regulators or government offices; change user access, signatories, approval limits or security settings; delete records, email or logs; share Restricted data outside Ihsan; speak for the CEO in calls or meetings; post on social media or speak to the media.</p>','<p class="mu">You can move an action from level 2 to level 1 after one month of reliable use. Level 3 cannot be moved.</p>'];
+var CLS='<p><b>Public:</b> can be shared freely. <b>Internal:</b> Ihsan users and approved advisors only. <b>Confidential:</b> named people per matter; outside Ihsan only with approval. <b>Restricted:</b> restricted folder only; never pasted into emails or chat; never shared outside Ihsan.</p><p class="mu">Every document the agent creates is labelled. Anything unlabelled is treated as Confidential.</p>';
+function tb(h,rows){return '<div style="overflow-x:auto"><table><tr>'+h.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr>'+rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</table></div>'}
+
+function dateKey(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function shiftDay(d,n){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x}
+var calToday=new Date(),calSelected=dateKey(calToday),calMonth=new Date(calToday.getFullYear(),calToday.getMonth(),1);
+var calendarEvents=[
+ {day:dateKey(calToday),title:'Investment pipeline review',start:'09:00',end:'10:00',place:'Boardroom · Nairobi'},
+ {day:dateKey(calToday),title:'Cold-storage diligence discussion',start:'11:30',end:'12:15',place:'Teams meeting'},
+ {day:dateKey(shiftDay(calToday,1)),title:'Programme coordination',start:'10:00',end:'10:45',place:'Meeting room 2'},
+ {day:dateKey(shiftDay(calToday,3)),title:'Board pack preparation',start:'14:00',end:'15:00',place:'Teams meeting'},
+ {day:dateKey(shiftDay(calToday,6)),title:'Weekly pipeline briefing',start:'09:00',end:'09:30',place:'Boardroom · Nairobi'}
+];
+try{var savedEvents=JSON.parse(store('ihsan.calendar.events')||'null');if(Array.isArray(savedEvents))calendarEvents=savedEvents}catch(e){}
+var eventFormOpen=false;
+var remindersDefault=[
+ {id:1,title:'Review cold-storage cost documents',day:dateKey(calToday),time:'15:00',done:false},
+ {id:2,title:'Confirm board paper contributors',day:dateKey(shiftDay(calToday,1)),time:'10:00',done:false},
+ {id:3,title:'Follow up on water licence filing',day:dateKey(shiftDay(calToday,3)),time:'12:00',done:false}
+];
+var reminders=remindersDefault;try{var savedRem=JSON.parse(store('ihsan.calendar.reminders')||'null');if(Array.isArray(savedRem))reminders=savedRem}catch(e){}
+function saveReminders(){store('ihsan.calendar.reminders',JSON.stringify(reminders))}
+function dayLabel(key){var p=key.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}
+function timeLabel(t){if(!t)return '';var p=t.split(':').map(Number);return (p[0]%12||12)+':'+('0'+p[1]).slice(-2)+(p[0]<12?' a.m.':' p.m.')}
+function dueReminders(){return reminders.filter(function(r){return !r.done&&r.day<=dateKey(calToday)})}
+function upcomingEvents(){var now=new Date(),minute=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);return calendarEvents.filter(function(e){return (e.day>dateKey(now)||(e.day===dateKey(now)&&e.end>minute))&&e.day<=dateKey(shiftDay(now,6))}).sort(function(a,b){return (a.day+a.start).localeCompare(b.day+b.start)})}
+function scheduleTiles(inCalendar){
+ var ev=upcomingEvents(),due=dueReminders();
+ var items=[['Upcoming events',ev.length,'Next 7 days','cal-events'],['Reminders due',due.length,'Today or earlier','cal-reminders']];
+ return '<div class="tiles schedule-tiles">'+items.map(function(x){
+  var inner='<span class="lbl">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small>';
+  return inCalendar?'<button class="tile'+(x[3]==='cal-reminders'&&due.length?' w':'')+'" data-show-widget="'+x[3]+'">'+inner+'</button>':
+   '<a class="tile'+(x[3]==='cal-reminders'&&due.length?' w':'')+'" href="#calendar">'+inner+'</a>';
+ }).join('')+'</div>';
+}
+function calendarView(){
+ var year=calMonth.getFullYear(),month=calMonth.getMonth(),first=new Date(year,month,1).getDay(),days=new Date(year,month+1,0).getDate();
+ var grid=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(d){return '<span class="cal-week">'+d+'</span>'}).join('');
+ for(var i=0;i<first;i++)grid+='<span></span>';
+ for(var n=1;n<=days;n++){
+  var key=dateKey(new Date(year,month,n)),has=calendarEvents.some(function(e){return e.day===key});
+  grid+='<button class="cal-day'+(key===calSelected?' selected':'')+(key===dateKey(calToday)?' today':'')+'" data-cal-day="'+key+'" aria-pressed="'+(key===calSelected)+'" aria-label="'+E(dayLabel(key)+(has?', events scheduled':''))+'">'+n+(has?'<i class="cal-dot"></i>':'')+'</button>';
+ }
+ var events=calendarEvents.filter(function(e){return e.day===calSelected}).sort(function(a,b){return a.start.localeCompare(b.start)});
+ var agenda=events.length?events.map(function(e){return '<div class="event-row"><b>'+E(e.title)+'</b><small>'+timeLabel(e.start)+' – '+timeLabel(e.end)+'</small><small>'+E(e.place)+'</small></div>'}).join(''):'<p class="mu">No meetings or events on this day.</p>';
+ var sorted=reminders.slice().sort(function(a,b){return Number(a.done)-Number(b.done)||(a.day+a.time).localeCompare(b.day+b.time)});
+ var rem=sorted.length?sorted.map(function(r){return '<div class="rem-row"><label><input type="checkbox" data-rem-done="'+r.id+'" '+(r.done?'checked':'')+'> <span>'+E(r.title)+'</span></label><small>'+E(dayLabel(r.day))+' · '+timeLabel(r.time)+(r.done?' · Completed':'')+'</small>'+(!r.done?'<div class="acts"><button class="btn" data-rem-snooze="'+r.id+'">Snooze 1 hour</button></div>':'')+'</div>'}).join(''):'<p class="mu">No reminders yet.</p>';
+ var calendarBody='<div class="cal-layout"><section class="cal-card"><div class="cal-controls"><button class="btn" data-cal-move="-1" aria-label="Previous month">‹</button><b>'+calMonth.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</b><button class="btn" data-cal-move="1" aria-label="Next month">›</button></div><div class="cal-grid">'+grid+'</div><button class="btn" data-cal-today="1" style="margin-top:12px">Back to today</button></section>'+
+ '<section class="cal-card"><div class="cal-controls"><h2 style="margin:0">'+E(dayLabel(calSelected))+'</h2><button class="btn" data-event-add="1">Add event</button></div>'+
+ (eventFormOpen?'<form class="rem-form" id="event-form"><label for="event-title">Event title</label><input class="in" id="event-title" required><label for="event-day">Date</label><input class="in" id="event-day" type="date" value="'+calSelected+'" required><label for="event-start">Start time</label><input class="in" id="event-start" type="time" required><label for="event-end">End time</label><input class="in" id="event-end" type="time" required><label for="event-place">Location</label><input class="in" id="event-place" required placeholder="Room or meeting link"><div class="acts"><button class="btn p" type="submit">Save event</button><button class="btn" type="button" data-event-cancel="1">Cancel</button></div></form>':'')+
+ '<p class="mu">'+events.length+' event'+(events.length===1?'':'s')+'</p>'+agenda+'</section></div>';
+ var reminderBody='<div class="cal-controls"><span class="mu">Check off, add or snooze reminders.</span><button class="btn p" data-cal-add="1">Add reminder</button></div>'+
+ (remFormOpen?'<form class="rem-form" id="rem-form"><label for="rem-title">Reminder</label><input class="in" id="rem-title" required placeholder="What would you like to remember?"><label for="rem-date">Date</label><input class="in" id="rem-date" type="date" required value="'+calSelected+'"><label for="rem-time">Time</label><input class="in" id="rem-time" type="time" required value="09:00"><div class="acts"><button class="btn p" type="submit">Save reminder</button><button class="btn" type="button" data-cal-cancel="1">Cancel</button></div></form>':'')+rem;
+ return head('Calendar & reminders',0)+'<p class="intro">Choose a date to see its meetings and events. A dot shows a day with events.</p>'+
+ scheduleTiles(true)+'<div class="grid">'+card('cal-events','Calendar & meetings',calendarBody,{w:'c12'})+
+ card('cal-reminders','Reminders',reminderBody,{w:'c12',r:'<span class="tag am">'+dueReminders().length+' due</span>'})+
+ '</div><p class="mu">Sample calendar for this preview. Events and reminders are saved in this browser.</p>';
+}
+var remFormOpen=false;
+function dailyBrief(due,deadlines,stalled){
+ var todayEvents=calendarEvents.filter(function(e){return e.day===dateKey(new Date())}).sort(function(a,b){return a.start.localeCompare(b.start)});
+ function entry(title,detail,link,href,attrs){
+  return '<div class="brief-entry"><b>'+E(title)+'</b><p>'+E(detail)+'</p><a href="'+href+'" '+(attrs||'')+'>'+E(link)+' →</a></div>';
+ }
+ var attention=entry('Approvals',P.length?P.length+' drafts await your review. First: '+P[0].t:'No drafts await review.','Review approvals','#approvals','data-open-approvals="1"')+
+ entry('Compliance deadlines',deadlines.length?deadlines[0][1]+' · '+deadlines[0][0]+' days remaining':'No deadlines in the next 7 days.','View deadlines','#compliance')+
+ entry('Reminders',due.length?due[0].title+(due.length>1?' · '+due.length+' due in total':''):'No reminders due today or earlier.','Open reminders','#calendar','data-schedule-target="cal-reminders"');
+ var schedule=entry('Today’s meetings',todayEvents.length?todayEvents.length+' scheduled. First: '+todayEvents[0].title+' at '+timeLabel(todayEvents[0].start)+' · '+todayEvents[0].place:'No meetings scheduled today.','View calendar','#calendar','data-brief-today="1"')+
+ entry('Investment pipeline',DEALS.length+' deals. '+(stalled.length?stalled[0][1]+' is awaiting progress.':'No stalled deals flagged.'),'View deals','#deals')+
+ entry('Alerts',A.length?A.length+' open alerts. First: '+A[0].t:'No open alerts.','View Today alerts','#today','data-brief-alerts="1"');
+ return '<div class="brief-summary"><span><b>Daily briefing</b> · '+E(new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'}))+'</span><span class="mu">Briefing time · '+E(S.brief)+'</span></div>'+
+ '<div class="brief-columns"><section class="brief-group"><h3>Needs your attention</h3>'+attention+'</section><section class="brief-group"><h3>Schedule and work</h3>'+schedule+'</section></div>'+
+ '<p class="mu">This briefing uses the sample information in the demo workspace.</p>';
+}
+var scheduleDefaults=[
+ {repeat:'Working days',time:'09:00'},
+ {repeat:'Daily',time:''},
+ {repeat:'Weekly',day:'Monday',time:''},
+ {repeat:'Custom',custom:'24 hours before external meetings'},
+ {repeat:'Custom',custom:'5th working day of each month'},
+ {repeat:'Monthly',time:''},
+ {repeat:'Quarterly',time:''},
+ {repeat:'Custom',custom:'21 days before each board meeting'},
+ {repeat:'Yearly',time:''}
+];
+var schedules=scheduleDefaults.map(function(x){return Object.assign({enabled:true},x)}),scheduleEdit=-1,scheduleDraft=null;
+try{var savedSchedules=JSON.parse(store('ihsan.schedules')||'null');if(Array.isArray(savedSchedules)&&savedSchedules.length===schedules.length)schedules=savedSchedules}catch(e){}
+function syncBriefTime(){var b=schedules[0];S.brief=!b.enabled?'Paused':b.time?timeLabel(b.time):'On demand'}
+syncBriefTime();
+function scheduleWhen(x){
+ var w=x.repeat==='Custom'?x.custom:x.repeat==='Weekly'?'Every '+(x.day||'Monday'):x.repeat;
+ return w+(x.time?' at '+timeLabel(x.time):'');
+}
+function scheduleView(){
+ return '<p class="mu">Edit when each recurring task is planned. Changes apply to this preview.</p>'+SCH.map(function(row,i){
+  var x=schedules[i],editing=scheduleEdit===i,d=scheduleDraft||x;
+  var editor=editing?'<div class="schedule-editor"><div class="settings-fields"><div class="settings-field"><label for="schedule-repeat">Repeat</label><select id="schedule-repeat" data-schedule-field="repeat">'+['Working days','Daily','Weekly','Monthly','Quarterly','Yearly','Custom'].map(function(v){return '<option '+(d.repeat===v?'selected':'')+'>'+v+'</option>'}).join('')+'</select></div>'+
+  (d.repeat==='Weekly'?'<div class="settings-field"><label for="schedule-day">Day</label><select id="schedule-day" data-schedule-field="day">'+['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(v){return '<option '+((d.day||'Monday')===v?'selected':'')+'>'+v+'</option>'}).join('')+'</select></div>':'')+
+  (d.repeat==='Custom'?'<div class="settings-field"><label for="schedule-custom">When</label><input class="in" id="schedule-custom" data-schedule-field="custom" value="'+E(d.custom||'')+'" placeholder="e.g. 24 hours before a meeting"></div>':
+  '<div class="settings-field"><label for="schedule-time">Time (optional)</label><input class="in" type="time" id="schedule-time" data-schedule-field="time" value="'+E(d.time||'')+'"></div>')+
+  '</div><p><label><input type="checkbox" data-schedule-field="enabled" '+(d.enabled?'checked':'')+'> Enabled</label></p><div class="settings-actions"><button class="btn p" data-schedule-save="'+i+'">Save schedule</button><button class="btn" data-schedule-cancel="1">Cancel</button><button class="btn" data-schedule-default="'+i+'">Use default</button></div></div>':'';
+  return '<article class="schedule-row"><div class="schedule-main"><div><h3>'+E(row[1])+'</h3><p>'+E(scheduleWhen(x))+' · '+E(row[2])+'</p><span class="tag '+(x.enabled?'ok':'nt')+'">'+(x.enabled?'Enabled':'Paused')+'</span></div>'+
+  (!editing?'<button class="btn" data-schedule-edit="'+i+'">Edit</button>':'')+'</div>'+editor+'</article>';
+ }).join('');
+}
+var prefDefaults={first:'3',second:'5',stallDays:'14',alert1:'60',alert2:'30',alert3:'7',overrun:'10',late:'2',backup:'Investment committee chair, within limits set by the board',cfoMin:'5',cfoMax:'10',ret:'',currency:'USD',cost:''};
+var prefGroups=[
+ ['Follow-ups and deals','Set when a follow-up advances and a deal is flagged as stalled.',[
+  ['first','First follow-up after','Working days',1,365,1],['second','Second follow-up after','Working days from the original request',1,365,1],['stallDays','Stalled deal after','Days without movement',1,365,1]]],
+ ['Compliance reminders','Choose how many days before a deadline to flag it.',[
+  ['alert1','Early reminder','Days before deadline',1,365,1],['alert2','Second reminder','Days before deadline',1,365,1],['alert3','Final reminder','Days before deadline',1,365,1]]],
+ ['Budget and milestones','Set thresholds for reporting a potential overrun or delay.',[
+  ['overrun','Budget overrun','Percent above budget',0,1000,0.1],['late','Milestone delay','Weeks late',1,52,1]]],
+ ['Approvals and review','Record the agreed backup and the expected finance review time.',[
+  ['backup','Backup approver','Must remain within the board’s agreed limits','text'],['cfoMin','CFO time from','Percent of time',0,100,0.1],['cfoMax','CFO time to','Percent of time',0,100,0.1]]],
+ ['Investment and costs','Record the board’s return threshold when available and the monthly cost estimate.',[
+  ['ret','Board return threshold','Percent, leave blank until set',-100,1000,0.1],['currency','Cost currency','', 'currency'],['cost','Monthly running cost','Leave blank until estimated',0,1000000000,0.01]]]
+];
+function initialPreferences(){
+ var v=Object.assign({},prefDefaults);
+ function nums(t){return String(t||'').match(/\d+(?:\.\d+)?/g)||[]}
+ var f=nums(S.fu),c=nums(S.cfo),a=nums(S.alerts),b=nums(S.budget),st=nums(S.stall),r=nums(S.ret),cost=nums(S.cost);
+ if(f.length>=2){v.first=f[1]||f[0];v.second=f[3]||f[2]||String(Number(v.first)+2)}
+ if(c.length){v.cfoMin=c[0];v.cfoMax=c[1]||c[0]}
+ if(a.length>=3){v.alert1=a[0];v.alert2=a[1];v.alert3=a[2]}
+ if(b.length>=2){v.overrun=b[0];v.late=b[1]}
+ if(st.length)v.stallDays=st[0];if(r.length)v.ret=r[0];if(cost.length)v.cost=cost[0];
+ if(S.backup)v.backup=S.backup;
+ try{var saved=JSON.parse(store('ihsan.preference.fields')||'null');if(saved)Object.keys(v).forEach(function(k){if(typeof saved[k]==='string')v[k]=saved[k]})}catch(e){}
+ return v;
+}
+function dealStalled(d){return typeof d[5]==='number'&&d[5]>=Number(initialPreferences().stallDays)}
+function compliancePriority(days){var p=initialPreferences();return days<=Number(p.alert3)?'rd':days<=Number(p.alert2)?'am':'ok'}
+function preferenceForm(){
+ if(!settingsDraft)settingsDraft=initialPreferences();
+ return '<form id="preferences-form">'+prefGroups.map(function(g){
+  return '<section class="pref-group"><h3>'+E(g[0])+'</h3><p>'+E(g[1])+'</p><div class="settings-fields">'+g[2].map(function(f){
+   var key=f[0],v=settingsDraft[key]||'',control;
+   if(f[3]==='currency')control='<select id="pr-'+key+'" data-setting="'+key+'">'+['USD','KES','SOS','EUR','GBP'].map(function(c){return '<option '+(c===v?'selected':'')+'>'+c+'</option>'}).join('')+'</select>';
+   else if(f[3]==='text')control='<input class="in" id="pr-'+key+'" data-setting="'+key+'" value="'+E(v)+'" required>';
+   else control='<input class="in" type="number" id="pr-'+key+'" data-setting="'+key+'" value="'+E(v)+'" min="'+f[3]+'" max="'+f[4]+'" step="'+f[5]+'" '+(key==='ret'||key==='cost'?'':'required')+'>';
+   return '<div class="settings-field"><label for="pr-'+key+'">'+E(f[1])+'</label>'+control+'<small>'+E(f[2])+'</small></div>';
+  }).join('')+'</div></section>';
+ }).join('')+'<div id="pref-error" class="pref-error" role="alert" hidden></div><div class="settings-actions"><button class="btn p" type="submit">Save changes</button><button class="btn" type="button" data-settings-discard="1">Discard edits</button><span class="mu" id="settings-state">Saved in this browser.</span></div></form>';
+}
+function savePreferences(){
+ var d=settingsDraft,err='';
+ if(Number(d.second)<=Number(d.first))err='The second follow-up must be after the first.';
+ else if(!(Number(d.alert1)>Number(d.alert2)&&Number(d.alert2)>Number(d.alert3)))err='Reminder days must decrease from early to final.';
+ else if(Number(d.cfoMin)>Number(d.cfoMax))err='The CFO time range must start below or at the end value.';
+ var box=$('#pref-error');if(err){box.textContent=err;box.hidden=false;return}
+ S.fu=d.first+' working days, then '+d.second+' working days, then escalate';
+ S.stall=d.stallDays+' days without movement';S.alerts=d.alert1+', '+d.alert2+' and '+d.alert3;
+ S.budget=d.overrun+'% over budget; '+d.late+' weeks late';S.backup=d.backup.trim();
+ S.cfo=d.cfoMin+' to '+d.cfoMax+'%';S.ret=d.ret===''?'':d.ret+'%';S.cost=d.currency+(d.cost===''?' —':' '+d.cost);
+ store('ihsan.preference.fields',JSON.stringify(d));store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));
+ settingsDraft=null;toast('Preferences saved');render(true);
+}
+var settingsExpanded={};
+var settingsTab='preferences',settingsDraft=null;
+try{var savedPrefs=JSON.parse(store('ihsan.preferences')||'{}');PRM.forEach(function(p){if(typeof savedPrefs[p[0]]==='string')S[p[0]]=savedPrefs[p[0]]})}catch(e){}
+var PAGES={
+calendar:calendarView,
+today:function(){
+ var al='';if(A.length){al='<div class="banner"><button class="bn" data-act="alerts" aria-expanded="'+alertsOpen+'"><span class="tag rd">'+A.length+' alert'+(A.length===1?'':'s')+'</span><span class="grow"><b>Attention needed</b> · '+E(A[0].t)+'</span><span class="mu">'+(alertsOpen?'Hide':'Review')+'</span><i class="chev"></i></button>'+
+ (alertsOpen?'<div class="bnb">'+A.map(function(a){return '<div class="alert" style="padding:10px 14px"><b>'+E(a.t)+'</b><p>'+E(a.s)+'</p><p>'+E(a.d)+'</p><button class="btn" data-act="ack" data-id="'+a.id+'">Mark reviewed</button></div>'}).join('')+'</div>':'')+'</div>'}
+ var events=upcomingEvents(),due=dueReminders(),deadlines=C.filter(function(c){return c[0]<=7}),stalled=DEALS.filter(dealStalled);
+ var stats=[['Approvals',P.length,P.length?'Waiting for you':'All clear','#approvals',!!P.length],
+ ['Deadlines',deadlines.length,'Due in 7 days','#compliance',!!deadlines.length],
+ ['Deals',DEALS.length,stalled.length+' awaiting progress','#deals',false],
+ ['Events',events.length,'Next 7 days','#calendar',false],
+ ['Reminders',due.length,'Due today or earlier','#calendar',!!due.length]];
+ var tiles='<div class="today-stats">'+stats.map(function(t){return '<a class="tile'+(t[4]?' w':'')+'" href="'+t[3]+'"'+(t[0]==='Approvals'?' data-open-approvals="1"':'')+(t[0]==='Events'?' data-schedule-target="cal-events"':t[0]==='Reminders'?' data-schedule-target="cal-reminders"':'')+'><span class="lbl">'+t[0]+'</span><b>'+t[1]+'</b><small>'+t[2]+'</small></a>'}).join('')+'</div>';
+ var next=events[0],nextText=next?E(next.title)+' · '+timeLabel(next.start)+' · '+E(next.place):'No upcoming events in the next 7 days.';
+ var focus='<div class="today-focus"><section class="focus-box"><h2>Next meeting or event</h2><p>'+nextText+'</p>'+(next?'<p>'+E(dayLabel(next.day))+'</p>':'')+'<a href="#calendar" data-schedule-target="cal-events">Open calendar →</a></section>'+
+ '<section class="focus-box"><h2>Reminders needing attention</h2><p>'+(due.length?E(due[0].title)+(due.length>1?' and '+(due.length-1)+' more':''):'No reminders due today or earlier.')+'</p><a href="#calendar" data-schedule-target="cal-reminders">Open reminders →</a></section></div>';
+ var brief=dailyBrief(due,deadlines,stalled);
+ return '<div class="today-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Today at Ihsan</h1><p>'+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · Daily overview · Demo</p></header>'+al+tiles+focus+
+ '<div class="grid">'+card('brief','Daily briefing',brief,{w:'c12',r:'<span class="tag ok">'+S.brief+'</span>'})+'</div></div>'},
+approvals:function(){
+ var done=D.length?D.map(function(a){return '<div class="row">'+tag(a.ag)+'<span class="grow">'+E(a.t)+'</span><span class="tag ok">Approved</span></div>'}).join(''):'<p class="mu">Approved items will appear here.</p>';
+ var help='<p>Review the prepared draft and approve it when you are satisfied. When you are away, the investment committee chair can approve agreed actions within the board’s limits.</p><p>The preview records your choice locally. It does not send anything. See Settings for the full list of approval rules.</p>';
+ return '<div class="approval-page">'+head('Approvals',0)+'<p class="intro">Review the drafts waiting for your decision. Open any request to read and edit the draft before approving.</p>'+
+ '<div class="grid">'+card('approval-queue','Waiting for you','<p class="mu" style="margin:0 0 16px">Requests from your three agents</p><div class="approval-list">'+pend(1)+'</div>',{w:'c12',r:'<span class="tag am">'+P.length+'</span>'})+'</div>'+
+ '<section class="approval-extra">'+fold('Approved today · '+D.length,done)+fold('How approvals work',help)+'</section></div>'},
+
+deals:function(){
+ return '<div class="deals-page"><header class="today-heading"><div class="eye"><i></i> Ihsan Fund workspace</div><h1>Investment deals</h1><p>See where each opportunity stands and what needs to happen next.</p></header>'+
+ '<div class="grid">'+card('d-board','Pipeline',stageBoard()+'<p class="pipeline-note">You decide stage changes. The Investment Analyst reports stalled deals each week.</p>',{w:'c12'})+
+ card('d-list','Deal register',dealRegister(),{w:'c12'})+'</div></div>'},
+governance:function(){
+ var G=[['compliance','Compliance','Dates and filings'],['board','Board','Papers and decisions'],['advisors','Advisors','Engagements and fees'],['registers','Registers','Company records'],['companies','New companies','Setup progress'],['finance','Group finance','Future reporting']];
+ var nav='<nav class="gov-nav" aria-label="Governance sections">'+G.map(function(g){return '<button data-gv="'+g[0]+'" class="'+(gv===g[0]?'on':'')+'" aria-pressed="'+(gv===g[0])+'"><b>'+g[1]+'</b><small>'+g[2]+'</small></button>'}).join('')+'</nav>';
+ var title='',desc='',body='';
+ if(gv==='compliance'){
+  title='Compliance calendar';desc='See upcoming filings and the next action for each one.';
+  var filters=[[0,'All dates'],[7,'7 days'],[30,'30 days'],[60,'60 days']];
+  body='<div class="chips" role="group" aria-label="Deadline window">'+filters.map(function(x){return '<button data-win="'+x[0]+'" class="'+(cflt===x[0]?'on':'')+'" aria-pressed="'+(cflt===x[0])+'">'+x[1]+'</button>'}).join('')+'</div>'+
+  C.filter(function(c){return !cflt||c[0]<=cflt}).map(function(c){return '<article class="gov-record"><span class="tag '+compliancePriority(c[0])+'">'+c[0]+' days left</span><h3>'+E(c[1])+'</h3><p>'+E(c[2])+' · Chief of Staff</p>'+
+  fold('Next steps','<p>'+E(c[3])+'</p><p>The responsible lawyer or agent files the documents.</p><button class="btn" data-act="chase" data-ag="cs" data-t="Reminder about '+E(c[1])+'">Prepare reminder</button>')+'</article>'}).join('')+
+  '<p class="pipeline-note">Checked daily. Reminder offsets in days before the deadline · '+E(S.alerts)+'.</p>';
+ }else if(gv==='board'){
+  title='Board preparation';desc='Track papers and reviews ahead of the next board meeting.';
+  var papers=PAPERS.slice(1),received=papers.filter(function(p){return p[1]}).length;
+  body='<div class="gov-summary"><div class="gov-stat"><span class="mu">Next meeting</span><b>Not set</b></div><div class="gov-stat"><span class="mu">Papers received</span><b>'+received+' of '+papers.length+'</b></div><div class="gov-stat"><span class="mu">Papers waiting</span><b>'+(papers.length-received)+'</b></div></div>'+
+  '<div class="bar"><i style="width:'+(papers.length?received/papers.length*100:0)+'%"></i></div><p class="mu">Start the pack 21 days before the meeting. Complete it 7 days before.</p>'+
+  papers.map(function(p){return '<div class="kv"><span>'+E(p[0])+'</span><span class="tag '+(p[1]?'ok':'am')+'">'+(p[1]?'Received':'Waiting')+'</span></div>'}).join('')+
+  fold('Reserved matters','<p>Record Adeso Kenya’s consent for matters that require shareholder approval.</p>')+
+  fold('Approval process','<p>The Chief of Staff prepares the pack. You approve it before it goes to the board.</p>')+
+  '<button class="btn p" data-act="chase" data-ag="cs" data-t="Reminder for outstanding board papers">Prepare reminder</button>';
+ }else if(gv==='advisors'){
+  title='Advisors and consultants';desc='Review engagement progress, scope and outstanding updates.';
+  body=ADV.map(function(a){return '<article class="gov-record"><h3>'+E(a[0])+'</h3><p>'+E(a[1])+'</p><div class="bar"><i style="width:'+a[2]+'%"></i></div><p>'+E(a[3])+'</p><button class="btn" data-act="chase" data-ag="cs" data-t="Status request to '+E(a[0])+'">Request update</button></article>'}).join('')+
+  fold('Engagement rules','<p>You approve terms of reference and engagements. The Chief of Staff tracks fees and deadlines.</p>');
+ }else if(gv==='registers'){
+  title='Company registers';desc='Open a register to see what it covers and who maintains it.';
+  body=REG.map(function(r){return '<article class="gov-record">'+fold(E(r[0]),'<p>'+E(r[1])+'</p>',0,'<span class="tag '+OWN[r[2]]+'">'+E(r[2])+'</span>')+'</article>'}).join('')+
+  '<article class="gov-record">'+fold('Policy library',POL)+'</article><article class="gov-record">'+fold('Operating procedures by business type',SOP)+'</article>';
+ }else if(gv==='companies'){
+  title='New company setup';desc='Follow the steps for setting up a company and its responsible reviewers.';
+  body='<div class="gov-stat"><span class="mu">Example company</span><b>Stage 3 of '+CO.length+'</b></div><div class="bar"><i style="width:'+(3/CO.length*100)+'%"></i></div>'+
+  CO.map(function(c,i){return '<div class="kv"><span>'+(i+1)+'. '+E(c[0])+'</span><span class="mu">'+E(c[1])+'</span></div>'}).join('')+
+  '<p class="mu">For an acquired company, begin with a gap assessment and alignment plan.</p>';
+ }else{
+  title='Group finance';desc='Reporting becomes available when the ERP is connected.';
+  body='<p><span class="tag nt">Phase 3</span> Planned reporting</p>'+tb(['Report','Due','Reviewed by'],GF)+'<p class="mu">The agent can read reports after connection. Financial entries remain with authorised staff.</p>';
+ }
+ return '<div class="gov-page">'+head('Governance',0)+'<p class="intro">Track deadlines, board papers, advisors and company records.</p>'+nav+
+ '<section class="gov-panel"><h2>'+title+'</h2><p class="gov-description">'+desc+'</p>'+body+'</section></div>';
+},
+log:function(){
+ var approved=L.filter(function(x){return /Approved/.test(x.by)}).length,automatic=L.filter(function(x){return /No approval/.test(x.by)}).length;
+ var stats='<div class="activity-stats">'+[['All activity',L.length],['Approved',approved],['No approval needed',automatic]].map(function(x){return '<div class="activity-stat"><span class="mu">'+x[0]+'</span><b>'+x[1]+'</b></div>'}).join('')+'</div>';
+ var filters='<div class="chips" role="group" aria-label="Approval status">'+[['all','All'],['no','No approval needed'],['ap','Approved']].map(function(x){return '<button data-lf="'+x[0]+'" aria-pressed="'+(logf===x[0])+'" class="'+(logf===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>';
+ return '<div class="activity-page">'+head('Activity log',0)+'<p class="intro">Review what the agents did, who requested it and whether approval was needed.</p>'+stats+
+ '<section class="activity-panel"><div class="activity-toolbar"><h2>Activity history</h2><button class="btn" data-act="export">Export shown entries</button></div>'+filters+
+ '<div class="activity-filters" style="margin-top:12px"><input class="in" id="activity-search" type="search" placeholder="Search actions or people" aria-label="Search activity" value="'+E(logQuery)+'"><select id="activity-agent" aria-label="Filter by agent">'+[['all','All agents'],['ia','Investment Analyst'],['ea','Executive Assistant'],['cs','Chief of Staff']].map(function(x){return '<option value="'+x[0]+'" '+(logAgent===x[0]?'selected':'')+'>'+x[1]+'</option>'}).join('')+'</select></div>'+
+ '<p class="mu" id="activity-count">'+filteredLog().length+' entries</p><div id="activity-list">'+activityRows()+'</div>'+
+ '<p class="mu">This preview shows the current session’s activity. Export a copy if you need to keep it.</p></section></div>'
+},
+settings:function(){
+ var tabs=[['preferences','Preferences'],['schedules','Schedules'],['approvals','Approval rules'],['people','People and labels'],['skills','Agent skills']];
+ var nav='<nav class="settings-nav" aria-label="Settings sections">'+tabs.map(function(t){return '<button data-settings-tab="'+t[0]+'" class="'+(settingsTab===t[0]?'on':'')+'" aria-pressed="'+(settingsTab===t[0])+'">'+t[1]+'</button>'}).join('')+'</nav>';
+ var title='',desc='',body='';
+ if(settingsTab==='preferences'){
+  title='Preferences and thresholds';desc='Set the working limits used in this dashboard preview.';
+  body=preferenceForm();
+ }else if(settingsTab==='schedules'){
+  title='Schedules';desc='Set the timing and availability of recurring work.';body=scheduleView();
+ }else if(settingsTab==='approvals'){
+  title='Approval rules';desc='Review what agents can prepare and which actions require your decision.';
+  body=fold('Authority levels',LV.join(''),1)+fold('Immediate alerts','<ul>'+ESC.map(function(e){return '<li>'+E(e)+'</li>'}).join('')+'</ul>');
+ }else if(settingsTab==='people'){
+  title='People and document labels';desc='See the responsibilities and labels used in the workspace.';
+  body=fold('People and approval responsibilities',tb(['User','Access','Can approve'],USR),1)+fold('Document labels',CLS);
+ }else{
+  title='Agent skills';desc='Explore the work each agent supports.';
+  body=[['Investment Analyst',SK.ia],['Executive Assistant',SK.ea],['Chief of Staff',SK.cs]].map(function(x){return fold(E(x[0])+' · '+x[1].length+' skills','<ul>'+x[1].map(function(v){return '<li>'+E(v)+'</li>'}).join('')+'</ul>')}).join('');
+ }
+ return '<div class="settings-page">'+head('Settings',0)+'<p class="intro">Manage workspace preferences and review how the agents work.</p>'+nav+
+ '<details class="settings-panel settings-details" data-settings-detail="'+settingsTab+'" '+(settingsExpanded[settingsTab]===false?'':'open')+'><summary><span><b>'+title+'</b><small>'+desc+'</small></span><i class="chev"></i></summary><div class="settings-content">'+body+'</div></details></div>';
+}};
+
+function render(keep){updateNotices();var y=window.scrollY;$('#main').innerHTML=PAGES[page]();
+ $('#side').innerHTML=PG.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'"'+(p[0]===page?' aria-current="page"':'')+'><span>'+p[1]+'</span>'+(p[0]==='approvals'&&P.length?'<span class="badge">'+P.length+'</span>':'')+'</a>'}).join('');
+ var T=[['today','Today'],['calendar','Calendar'],['approvals','Approvals'+(P.length?' ['+P.length+']':'')],['deals','Deals']];
+ $('#tabs').innerHTML=T.map(function(p){return '<a href="#'+p[0]+'" class="'+(p[0]===page?'on':'')+'">'+p[1]+'</a>'}).join('')+'<a href="#more" id="more" class="'+(T.every(function(p){return p[0]!==page})?'on':'')+'">More</a>';
+ var fa=document.querySelector('[data-act="foldall"]');if(fa)fa.textContent=document.querySelector('#main .card:not(.shut)')?'Fold all':'Unfold all';document.title=PG.filter(function(p){return p[0]===page})[0][1]+' · Ihsan Fund agent';window.scrollTo(0,keep?y:0)}
+function route(){flt='all';var h=location.hash.slice(1);if(h==='more'){try{history.replaceState(null,'','#'+page)}catch(e){}openSheet();return}
+ if(['compliance','board','advisors','registers','companies','finance'].indexOf(h)>-1){gv=h;page='governance'}else page=PG.some(function(p){return p[0]===h})?h:'today';render(false)}
+function openSheet(){$('#sheetbody').innerHTML='<p class="mu">More sections</p>'+PG.filter(function(p){return['today','calendar','approvals','deals'].indexOf(p[0])<0}).map(function(p){return '<a href="#'+p[0]+'">'+p[1]+'</a>'}).join('');$('#sheet').hidden=false}
+function addApproval(ag,t){P.push({id:++seq,ag:ag,t:t,s:'Drafted just now. Waiting for you.',d:'Drafted by the '+AG[ag]+' at your request.',src:'This dashboard',draft:'Follow-up requested: '+t})}
+
+document.addEventListener('click',function(e){var el=e.target;
+ if(el.closest('[data-open-approvals]')){shut.delete('approval-queue');store('ihsan.approval.queue','open');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
+ var scheduleLink=el.closest('[data-schedule-target]');
+ if(scheduleLink){var targetId=scheduleLink.dataset.scheduleTarget;shut.delete(targetId);store('ihsan.shut3',JSON.stringify(Array.from(shut)));if(targetId==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var dateParts=calSelected.split('-').map(Number);calMonth=new Date(dateParts[0],dateParts[1]-1,1)}if(page==='calendar'){e.preventDefault();render(true);var dest=document.querySelector('[data-id="'+targetId+'"]');if(dest)dest.scrollIntoView({block:'start'})}return}
+ if(el.closest('[data-brief-today]')){calSelected=dateKey(new Date());var nowDate=new Date();calMonth=new Date(nowDate.getFullYear(),nowDate.getMonth(),1);shut.delete('cal-events');store('ihsan.shut3',JSON.stringify(Array.from(shut)))}
+ if(el.closest('[data-brief-alerts]')){alertsOpen=true;if(page==='today'){e.preventDefault();render(true);var banner=document.querySelector('.today-page .banner');if(banner)banner.scrollIntoView({block:'start',behavior:'smooth'});return}}
+ var scheduleEditButton=el.closest('[data-schedule-edit]'),scheduleSave=el.closest('[data-schedule-save]'),scheduleCancel=el.closest('[data-schedule-cancel]'),scheduleDefault=el.closest('[data-schedule-default]');
+ if(scheduleEditButton){scheduleEdit=Number(scheduleEditButton.dataset.scheduleEdit);scheduleDraft=Object.assign({},schedules[scheduleEdit]);render(true);return}
+ if(scheduleCancel){scheduleEdit=-1;scheduleDraft=null;render(true);return}
+ if(scheduleDefault){scheduleDraft=Object.assign({enabled:true},scheduleDefaults[Number(scheduleDefault.dataset.scheduleDefault)]);render(true);return}
+ if(scheduleSave){
+  if(!scheduleDraft||scheduleEdit<0)return;
+  if(scheduleDraft.repeat==='Custom'&&!String(scheduleDraft.custom||'').trim()){toast('Enter when this work should run');return}
+  schedules[scheduleEdit]=Object.assign({},scheduleDraft);store('ihsan.schedules',JSON.stringify(schedules));syncBriefTime();
+  scheduleEdit=-1;scheduleDraft=null;render(true);toast('Schedule saved');return
+ }
+ var settingsNav=el.closest('[data-settings-tab]');
+ if(settingsNav){settingsTab=settingsNav.dataset.settingsTab;render(true);return}
+ if(el.closest('[data-settings-discard]')){settingsDraft=null;render(true);toast('Unsaved edits discarded');return}
+ var stage=el.closest('[data-deal-stage]');
+ if(stage){dealStage=Number(stage.dataset.dealStage);shut.delete('d-list');store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var list=document.querySelector('[data-id="d-list"]');if(list)list.scrollIntoView({block:'start',behavior:'smooth'});return}
+ var widget=el.closest('[data-show-widget]');
+ if(widget){var id=widget.dataset.showWidget;if(id==='cal-events'&&upcomingEvents().length){calSelected=upcomingEvents()[0].day;var parts=calSelected.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1)}shut.delete(id);store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true);var target=document.querySelector('[data-id="'+id+'"]');if(target){target.scrollIntoView({block:'start',behavior:'smooth'});target.querySelector('.hd').focus({preventScroll:true})}return}
+ var day=el.closest('[data-cal-day]'),move=el.closest('[data-cal-move]'),today=el.closest('[data-cal-today]'),add=el.closest('[data-cal-add]'),cancel=el.closest('[data-cal-cancel]'),snooze=el.closest('[data-rem-snooze]');
+ var eventAdd=el.closest('[data-event-add]'),eventCancel=el.closest('[data-event-cancel]');
+ if(eventAdd||eventCancel){eventFormOpen=!!eventAdd;render(true);if(eventAdd)$('#event-title').focus();return}
+ if(day){calSelected=day.dataset.calDay;eventFormOpen=false;render(true);return}
+ if(move){calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+Number(move.dataset.calMove),1);render(true);return}
+ if(today){calSelected=dateKey(calToday);calMonth=new Date(calToday.getFullYear(),calToday.getMonth(),1);render(true);return}
+ if(add||cancel){remFormOpen=!!add;render(true);if(add)$('#rem-title').focus();return}
+ if(snooze){var r=reminders.find(function(x){return x.id===Number(snooze.dataset.remSnooze)});if(r){var dt=new Date(r.day+'T'+r.time);dt.setHours(dt.getHours()+1);r.day=dateKey(dt);r.time=('0'+dt.getHours()).slice(-2)+':'+('0'+dt.getMinutes()).slice(-2);saveReminders();render(true);toast('Reminder moved one hour later')}return}
+
+ var hd=el.closest('.hd');if(hd&&!el.closest('[data-act]')){var c=hd.parentNode,id=c.dataset.id,s=c.classList.toggle('shut');s?shut.add(id):shut['delete'](id);if(id==='approval-queue')store('ihsan.approval.queue',s?'closed':'open');hd.setAttribute('aria-expanded',!s);store('ihsan.shut3',JSON.stringify(Array.from(shut)));return}
+ var fh=el.closest('.fh');if(fh){var f=fh.parentNode,o=f.classList.toggle('open');fh.setAttribute('aria-expanded',o);return}
+ var gvb=el.closest('[data-gv]');if(gvb){gv=gvb.dataset.gv;render(true);return}
+ var fl=el.closest('[data-flt]');if(fl){flt=fl.dataset.flt;render(true);return}
+ var w=el.closest('[data-win]');if(w){cflt=+w.dataset.win;render(true);return}
+ var lf=el.closest('[data-lf]');if(lf){logf=lf.dataset.lf;render(true);return}
+ if(el.closest('#sheet')){$('#sheet').hidden=true;return}
+ var b=el.closest('[data-act]');if(!b)return;var id=+b.dataset.id,a=P.filter(function(x){return x.id===id})[0],act=b.dataset.act;
+ if(act==='approve'){P.splice(P.indexOf(a),1);D.unshift(a);L.unshift({time:now(),ag:a.ag,t:a.t,by:'Approved by CEO'});toast('Approved: '+a.t);render(true)}
+ else if(act==='edit'){a.edit=true;render(true)}
+ else if(act==='cancel'){a.edit=false;render(true)}
+ else if(act==='save'){a.draft=document.querySelector('[data-ta="'+id+'"]').value;a.edit=false;P.splice(P.indexOf(a),1);D.unshift(a);L.unshift({time:now(),ag:a.ag,t:a.t+' (edited)',by:'Approved by CEO'});toast('Approved in this preview: '+a.t);render(true)}
+ else if(act==='ack'){A=A.filter(function(x){return x.id!==b.dataset.id});L.unshift({time:now(),ag:'cs',t:'Alert marked reviewed',by:'No approval needed'});toast('Alert marked reviewed');render(true)}
+ else if(act==='brief'){brief=!brief;render(true)}
+ else if(act==='alerts'){alertsOpen=!alertsOpen;render(true)}
+ else if(act==='foldall'){var cs=document.querySelectorAll('#main .card'),open=document.querySelector('#main .card:not(.shut)');cs.forEach(function(c){open?shut.add(c.dataset.id):shut['delete'](c.dataset.id)});store('ihsan.shut3',JSON.stringify(Array.from(shut)));render(true)}
+ else if(act==='chase'){addApproval(b.dataset.ag,b.dataset.t);toast('Drafted. It is waiting in Approvals.');render(true)}
+ else if(act==='export'){var csv='Time,Agent,Action,Requested by,Approval\n'+filteredLog().map(function(x){return [x.time,AG[x.ag],x.t,x.req||'CEO',x.by].map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(',')}).join('\n');
+  var u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='ihsan-activity-log.csv';l.click();setTimeout(function(){URL.revokeObjectURL(u)},500);toast('Log exported')}
+ else if(act==='save-set'){PRM.forEach(function(q){if(settingsDraft)S[q[0]]=String(settingsDraft[q[0]]||'').trim()});store('ihsan.preferences',JSON.stringify(Object.fromEntries(PRM.map(function(q){return [q[0],S[q[0]]]}))));settingsDraft=null;toast('Settings saved');render(true)}});
+document.addEventListener('toggle',function(e){var d=e.target;if(d.isConnected&&d.matches('[data-settings-detail]'))settingsExpanded[d.dataset.settingsDetail]=d.open},true);
+document.addEventListener('input',function(e){var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;return}if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;var state=$('#settings-state');if(state)state.textContent='Unsaved changes'}});
+document.addEventListener('input',function(e){if(e.target.id==='activity-search'){logQuery=e.target.value;refreshActivityList()}});
+document.addEventListener('change',function(e){if(e.target.dataset.setting&&settingsDraft){settingsDraft[e.target.dataset.setting]=e.target.value;return}var field=e.target.dataset.scheduleField;if(field&&scheduleDraft){scheduleDraft[field]=e.target.type==='checkbox'?e.target.checked:e.target.value;if(field==='repeat')render(true);return}if(e.target.id==='activity-agent'){logAgent=e.target.value;refreshActivityList();return}var id=e.target.dataset.remDone;if(!id)return;var r=reminders.find(function(x){return x.id===Number(id)});if(r){r.done=e.target.checked;saveReminders();render(true)}});
+document.addEventListener('input',function(e){if(e.target.id==='event-end'||e.target.id==='event-start'){var end=$('#event-end');if(end)end.setCustomValidity('')}});
+document.addEventListener('submit',function(e){
+ if(e.target.id==='preferences-form'){e.preventDefault();savePreferences();return}
+ if(e.target.id==='event-form'){
+  e.preventDefault();var start=$('#event-start').value,end=$('#event-end').value;
+  if(end<=start){$('#event-end').setCustomValidity('End time must be after start time.');$('#event-end').reportValidity();return}
+  var title=$('#event-title').value.trim(),place=$('#event-place').value.trim(),day=$('#event-day').value;if(!title||!place)return;
+  calendarEvents.push({day:day,title:title,start:start,end:end,place:place});store('ihsan.calendar.events',JSON.stringify(calendarEvents));
+  calSelected=day;var parts=day.split('-').map(Number);calMonth=new Date(parts[0],parts[1]-1,1);eventFormOpen=false;render(true);toast('Event saved');return
+ }
+ if(e.target.id!=='rem-form')return;e.preventDefault();var title=$('#rem-title').value.trim();if(!title)return;
+ reminders.push({id:Math.max(0,...reminders.map(function(r){return r.id}))+1,title:title,day:$('#rem-date').value,time:$('#rem-time').value,done:false});saveReminders();remFormOpen=false;render(true);toast('Reminder saved');
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){$('#res').hidden=true;$('#sheet').hidden=true}
+ if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-act="export"]')){e.preventDefault();e.target.click()}});
+
+var readIds=[];try{readIds=JSON.parse(store('ihsan.notice.read')||'[]')}catch(e){}if(!Array.isArray(readIds))readIds=[];
+var noticeRead=new Set(readIds);
+function notices(){
+ return A.map(function(a){return {id:'alert-'+a.id,title:a.t,detail:a.s,href:'#today'}})
+ .concat(P.map(function(a){return {id:'approval-'+a.id,title:a.t,detail:'Waiting for your review',href:'#approvals'}}));
+}
+function saveNoticeRead(){store('ihsan.notice.read',JSON.stringify(Array.from(noticeRead)))}
+function updateNotices(){
+ var list=notices(),count=list.filter(function(n){return !noticeRead.has(n.id)}).length;
+ $('#notice-count').textContent=count>99?'99+':count;$('#notice-count').hidden=count===0;
+ $('#bell').setAttribute('aria-label','Notifications, '+count+' unread');
+ $('#read-all').disabled=count===0;
+ $('#notice-list').innerHTML=list.length?list.map(function(n){
+  return '<button class="notice-item'+(noticeRead.has(n.id)?'':' unread')+'" data-notice="'+n.id+'" data-href="'+n.href+'"><b>'+E(n.title)+'</b><small>'+E(n.detail)+' · '+(noticeRead.has(n.id)?'Read':'Unread')+'</small></button>';
+ }).join(''):'<div class="notice-empty">No notifications yet.</div>';
+}
+function closeNotices(){$('#notice-panel').hidden=true;$('#bell').setAttribute('aria-expanded','false')}
+$('#bell').addEventListener('click',function(){var panel=$('#notice-panel');panel.hidden=!panel.hidden;this.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)updateNotices()});
+$('#read-all').addEventListener('click',function(){notices().forEach(function(n){noticeRead.add(n.id)});saveNoticeRead();updateNotices()});
+$('#notice-list').addEventListener('click',function(e){var item=e.target.closest('[data-notice]');if(!item)return;noticeRead.add(item.dataset.notice);saveNoticeRead();closeNotices();updateNotices();location.hash=item.dataset.href});
+document.addEventListener('click',function(e){if(!e.target.closest('.notifications'))closeNotices()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#notice-panel').hidden){closeNotices();$('#bell').focus()}});
+var nd=$('#note-dialog');
+$('#vn').addEventListener('click',function(){nd.showModal();$('#note-text').focus()});
+$('#note-cancel').addEventListener('click',function(){nd.close()});
+$('#note-form').addEventListener('submit',function(e){
+ e.preventDefault();var note=$('#note-text').value.trim();if(!note)return;
+ addApproval('ea','Follow-up from your note');var a=P[P.length-1];a.draft=note;a.d='Your note, ready for review.';a.src='Your note';
+ $('#note-text').value='';nd.close();location.hash='approvals';route();toast('Note added to Approvals for review.');
+});
+$('#search-toggle').addEventListener('click',function(){var top=$('.top'),open=top.classList.toggle('search-open');this.setAttribute('aria-expanded',open);if(open)$('#q').focus();else $('#res').hidden=true});
+$('#q').addEventListener('input',function(e){var q=e.target.value.toLowerCase().trim(),r=$('#res');if(!q){r.hidden=true;return}
+ var idx=PG.map(function(p){return[p[1],'Page',p[0]]}).concat(P.map(function(a){return[a.t,'Approval','approvals']}),DEALS.map(function(d){return[d[1]+' · '+STG[d[0]],'Deal','deals']}),C.map(function(c){return[c[1],'Compliance','compliance']}),ADV.map(function(a){return[a[0],'Advisor','advisors']}));
+ var m=idx.filter(function(x){return x[0].toLowerCase().indexOf(q)>-1}).slice(0,6);
+ r.innerHTML=m.length?m.map(function(x){return '<a href="#'+x[2]+'"><span>'+x[0]+'</span><small>'+x[1]+'</small></a>'}).join(''):'<a href="#today"><span>No matches</span></a>';r.hidden=false});
+$('#res').addEventListener('click',function(){$('#res').hidden=true;$('#q').value='';$('.top').classList.remove('search-open');$('#search-toggle').setAttribute('aria-expanded','false')});
+window.addEventListener('hashchange',route);route();
+})();
+</script>
+</body>
+</html>

@@ -35,7 +35,7 @@ async def _async_noop(*_args, **_kwargs) -> None:
 
 
 def test_restart_waits_for_the_turn_to_finish(freeda_home, monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     # Busy on the first check, idle afterwards.
     calls: list[int] = []
@@ -52,7 +52,7 @@ def test_restart_waits_for_the_turn_to_finish(freeda_home, monkeypatch):
 
 
 def test_restart_forces_after_the_cap_for_a_stuck_turn(freeda_home, monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     execed, logs = _run_restart(
         monkeypatch, mb, active=lambda: True, max_wait=0.3)
@@ -62,7 +62,7 @@ def test_restart_forces_after_the_cap_for_a_stuck_turn(freeda_home, monkeypatch)
 
 def test_restart_stops_the_active_turn_at_the_cap(freeda_home, monkeypatch):
     """Closing the journal is not stopping the work: the turn is aborted too."""
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     aborted: list[str] = []
 
@@ -81,7 +81,7 @@ def test_restart_stops_the_active_turn_at_the_cap(freeda_home, monkeypatch):
 
 
 def test_restart_waits_indefinitely_when_the_cap_is_zero(freeda_home, monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     calls: list[int] = []
 
@@ -103,8 +103,8 @@ def test_restart_closes_in_flight_turns_with_a_neutral_note(freeda_home, monkeyp
     window. The bridge closes its own turn first, with a neutral note, exactly
     as the desktop does (incident 005).
     """
-    import mobile_bridge as mb
-    import live_turn
+    from freeda_app.bridges import mobile_bridge as mb
+    from freeda_app.runtime import live_turn
 
     calls: list[tuple[str, str, str]] = []
     real = live_turn.finish_all_local
@@ -131,8 +131,8 @@ def test_restart_closes_in_flight_turns_with_a_neutral_note(freeda_home, monkeyp
 
 def test_restart_closes_the_turn_even_after_the_cap_aborts_it(freeda_home, monkeypatch):
     """A turn cut at the safety cap is still closed neutrally, not as an error."""
-    import mobile_bridge as mb
-    import live_turn
+    from freeda_app.bridges import mobile_bridge as mb
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setattr(mb, "client", None)
     monkeypatch.setattr(mb, "_PRINCIPAL_CLIENTS", {})
@@ -151,7 +151,7 @@ def test_restart_closes_the_turn_even_after_the_cap_aborts_it(freeda_home, monke
 
 
 def test_request_restart_needs_a_running_loop(freeda_home, monkeypatch):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     monkeypatch.setattr(mb, "BRIDGE_LOOP", None)
     monkeypatch.setattr(mb, "RESTARTING", False)

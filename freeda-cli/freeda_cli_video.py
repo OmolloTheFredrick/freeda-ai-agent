@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import MOVIE_STATE_PATH, VIDEO_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, player_processes, request_restart
+from freeda_cli_utils import find_bin, package_file, pid_alive, player_processes, request_restart
 
 # The two players are the same script with a flag, but they are independent
 # windows with their own run-state, so opening a film never closes the video
@@ -80,6 +80,7 @@ def _find_script() -> Path | None:
         candidates.append(Path(app_path).resolve().parent / "video_player.py")
     here = Path(__file__).resolve().parent
     candidates += [
+        package_file("video_player.py", "surfaces"),
         Path.cwd() / "video_player.py",
         here.parent / "video_player.py",
         here / "video_player.py",

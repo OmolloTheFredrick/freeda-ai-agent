@@ -11,22 +11,8 @@ import json
 
 import pytest
 
-import gmail_inbox
-import outlook_inbox
-
-
-# ---------------------------------------------------------------------------
-# Flag
-# ---------------------------------------------------------------------------
-def test_flag_off_by_default(monkeypatch):
-    monkeypatch.delenv(gmail_inbox.ENV_FLAG, raising=False)
-    assert gmail_inbox.enabled() is False
-
-
-@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
-def test_flag_accepts_true_words(monkeypatch, value):
-    monkeypatch.setenv(gmail_inbox.ENV_FLAG, value)
-    assert gmail_inbox.enabled() is True
+from freeda_app.integrations import gmail_inbox
+from freeda_app.integrations import outlook_inbox
 
 
 # ---------------------------------------------------------------------------
@@ -80,63 +66,6 @@ def _service(rows):
     return _Service(listing, rows)
 
 
-def test_items_returns_newest_unread_rows():
-    svc = _service({
-        "m1": _msg("alice@example.com", "Invoice", snippet="Please review"),
-        "m2": _msg("bob@example.com", "Standup"),
-    })
-    rows = gmail_inbox.items(limit=5, service=svc)
-    assert [r["id"] for r in rows] == ["m1", "m2"]
-    assert rows[0]["sender"] == "alice@example.com"
-    assert rows[0]["subject"] == "Invoice"
-    assert rows[0]["snippet"] == "Please review"
-    assert rows[0]["ts"] > 0
-
-
-class _Boom:
-    def users(self):
-        raise RuntimeError("no network")
-
-
-def test_fetch_never_raises_and_reports_a_reason():
-    rows, error = gmail_inbox.fetch(service=_Boom())
-    assert rows == []
-    assert "no network" in error
-    # ``items`` swallows the reason and returns just the (empty) rows.
-    assert gmail_inbox.items(service=_Boom()) == []
-
-
-def test_available_and_hint_never_raise(monkeypatch):
-    import gmail_client
-
-    def boom():
-        raise RuntimeError("nope")
-
-    monkeypatch.setattr(gmail_client, "is_configured", boom)
-    monkeypatch.setattr(gmail_client, "setup_hint", boom)
-    assert gmail_inbox.available() is False
-    assert "RuntimeError" in gmail_inbox.setup_hint()
-
-
-def test_the_email_source_uses_the_read_layer(monkeypatch):
-    import recent_updates as ru
-
-    captured = {}
-
-    def fake_fetch(limit=5, query="", *, service=None):
-        captured["query"] = query
-        return ([{"id": "m1", "sender": "alice@example.com", "subject": "Invoice",
-                  "snippet": "", "when": "Wed, 26 Nov 2026 10:00:00 +0300", "ts": 1.0}], "")
-
-    monkeypatch.setattr(gmail_inbox, "fetch", fake_fetch)
-    res = ru.EmailSource(service=object()).fetch(ru.QuerySpec(limit=5))
-    assert res.items[0]["title"] == "Invoice"
-    assert res.items[0]["detail"] == "alice@example.com"
-    assert res.items[0]["id"] == "m1"
-    # The source keeps its own needs-action query.
-    assert captured["query"] == ru.EMAIL_NEEDS_ACTION_QUERY
-
-
 # ---------------------------------------------------------------------------
 # The widget render
 # ---------------------------------------------------------------------------
@@ -147,8 +76,8 @@ def inbox_cache(monkeypatch):
     ``.env`` turns ``FREEDA_OFFICE_365`` on, so clear it here — a test that wants
     the merged Outlook view calls ``_on_outlook``.
     """
-    import workspace
-    import m365_session
+    from freeda_app.surfaces import workspace
+    from freeda_app.integrations import m365_session
 
     monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
 
@@ -281,7 +210,7 @@ def test_outlook_fetch_never_raises():
 
 
 def test_outlook_needs_both_flags(monkeypatch):
-    import m365_session
+    from freeda_app.integrations import m365_session
 
     monkeypatch.setenv(gmail_inbox.ENV_FLAG, "1")
     monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
@@ -317,7 +246,7 @@ def test_outlook_rows_merge_when_both_flags_are_on(inbox_cache, monkeypatch):
 
 
 def test_outlook_off_keeps_the_gmail_only_view(inbox_cache, monkeypatch):
-    import m365_session
+    from freeda_app.integrations import m365_session
 
     monkeypatch.delenv(m365_session.ENV_FLAG, raising=False)
     _on(monkeypatch, [{"id": "m1", "sender": "g@x.com", "subject": "Only gmail",
@@ -445,7 +374,7 @@ def _outlook_rows(n, *, start_ts=1000.0):
 
 
 def test_merge_interleaves_the_two_sources():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     merged = workspace._merge_inbox_sources(
         [_gmail_rows(2, start_ts=5000.0), _outlook_rows(2, start_ts=1000.0)], 15)
@@ -453,14 +382,14 @@ def test_merge_interleaves_the_two_sources():
 
 
 def test_merge_keeps_a_single_source_in_its_own_order():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     merged = workspace._merge_inbox_sources([_gmail_rows(3, start_ts=5000.0)], 15)
     assert [r["id"] for r in merged] == ["g0", "g1", "g2"]
 
 
 def test_merge_orders_unread_before_read_within_a_source():
-    import workspace
+    from freeda_app.surfaces import workspace
 
     rows = [{"id": "read-newer", "ts": 9000.0, "read": True},
             {"id": "unread", "ts": 1000.0, "read": False}]
@@ -499,7 +428,7 @@ def test_error_note_passes_the_reconnect_hint_through():
 
 
 def test_fetch_maps_a_rejected_token_to_the_hint(monkeypatch):
-    import gmail_client
+    from freeda_app.integrations import gmail_client
 
     def boom():
         raise gmail_client.ReauthRequired(gmail_client.REAUTH_HINT)
@@ -578,7 +507,7 @@ def test_fetch_retries_once_after_a_transient_timeout():
 def test_fetch_rebuilds_the_client_after_a_transport_error(monkeypatch):
     import ssl
 
-    import gmail_client
+    from freeda_app.integrations import gmail_client
 
     good = _service({"m1": _msg("a@b.c", "Hi")})
     state = {"builds": 0, "resets": 0}
@@ -719,7 +648,7 @@ def test_a_failed_read_keeps_the_last_good_rows(inbox_cache, monkeypatch):
 
 
 def test_reset_service_closes_and_clears_the_cached_client(monkeypatch):
-    import gmail_client
+    from freeda_app.integrations import gmail_client
 
     class _Http:
         def __init__(self):

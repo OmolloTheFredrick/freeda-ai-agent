@@ -1,39 +1,50 @@
 # Project Atlas: Freeda AI
 
-> **Updated:** 2026-12-14
-> **Repository:** `freeda-ai`
-> **Scan point:** `main` at `a50cb5d` (*docs: record the music-player HLS audio fix*), **569 commits** after the last committed atlas (`8ee2400`, 2026-11-20)
-> **Method:** structure re-derived from a fresh `jcode` index (snapshot `3c20503fd5e4edb4`: 410 files, 15,316 nodes, 301,738 edges) plus `git` and direct file reads.
-> **Confidence:** High for tracked source structure and the working tree; provider credentials, local models, and runtime behavior depend on the user's machine.
-> **Purpose:** Codebase map and onboarding reference. This describes the repository as found; it is not a change plan.
+> **Updated:** 2026-12-21
+> **Branch / scan point:** `feat/ihsan-persona-controlbook` at `ff7dfe0`
+> **Base:** `main` at `b66c3ff` (168 commits behind this branch at scan time; the branch is 12 commits ahead of its remote tracking branch)
+> **Method:** direct working-tree inspection, `git` and package metadata (`pyproject.toml`, `uv.lock`, `.github/workflows/ci.yml`). Not a runtime or credential audit.
+> **Confidence:** High for tracked source structure; provider credentials, local models and live UI behavior remain machine-dependent.
+> **Purpose:** codebase and onboarding map. This is not a status document or change plan; status belongs in `docs/IMPLEMENTATION_PLAN.md`.
 
-## 1. Executive Summary
+## 1. Executive summary
 
-Freeda is a Python AI assistant with several macOS surfaces: a large orb, a mini orb with an app fan, a **workspace window with a display-only Home view**, standalone music/video/radio/movie players, and a Terminal mode. It also ships a terminal agent, an **Expo phone app** over a WebSocket bridge, a **Telegram bridge**, a **TV app**, a **hosted-core server**, and a CLI control panel for backends, brains and code-mode accounts.
+Freeda is a Python AI assistant with several macOS surfaces: an orb launcher, a mini launcher orb, a workspace window with a display-only Home view, and standalone media/terminal surfaces. It also includes an Expo phone app, a Telegram bridge, a TV app, a hosted-server variant and a `freeda` control-panel CLI.
 
-Since the 2026-11-20 atlas the tree gained a **shared `freeda_core/` package** (principals/access, policy, sessions store, memory tiers, tasks, calendar, reminders, notifications, coding agents and the career track), a **pytest suite (135 files) and a GitHub Actions CI workflow**, a **unified modes/models config** (`freeda.modes.json`), a **Home view** rebuilt as native widgets (`workspace_home.html`), **two-way email** (Gmail read via `gmail_inbox`/`gmail_tool`, Microsoft 365 read/write via `office-connect`), the **career agent** (CA1–CA8), **local M-PESA ingestion** including iOS-backup extraction, `app_control`/`apps`, the **hosted core** (`freeda_server.py`), a **Telegram bridge**, and a **Git/GitHub panel** (`gitkit.py`).
+The repository is now a **uv workspace** with three installable members:
 
-## 2. Quick Reference
+```text
+core/        freeda-core   kernel: memory, sessions, policy, coding agents, planner
+app/         freeda-app    surfaces, bridges, runtime, tools, integrations, workers
+freeda-cli/  freeda-cli    the `freeda` control-panel CLI
+```
 
-| Item | Current state |
+Tracked application Python lives inside those packages. The root is a virtual workspace aggregator (`pyproject.toml`, `package = false`); a few legacy/prototype files remain untracked in the working tree and are not part of the package layout.
+
+At this branch point, the repository also contains the **Ihsan three-persona demo** under `core/freeda_core/ihsan_demo/` and its offline persona runtime under `core/freeda_core/ihsan_personas/`. The demo has synthetic project packs, a bounded source reader, a deterministic persona journey and a standalone dashboard. It is engagement demo material, not production Ihsan runtime configuration.
+
+## 2. Quick reference
+
+| Item | Current structure |
 |---|---|
-| Primary languages | Python; TypeScript/TSX for the phone, TV and small mac apps; HTML/CSS/JavaScript embedded in Python desktop modules. |
-| Desktop entry | `python freeda.py`; CLI alternative `freeda wake [mini\|full\|dashboard\|workspace\|terminal\|agent]`. |
-| Terminal agent | `python agent.py`; CLI alternative `freeda agent`. |
-| CLI | Install from `freeda-cli/` (25 modules). Commands: `power`, `status`, `config`, `detect`, `wake`, `agent`, `code-brain`, `brain`, `codex`, `copilot`, `exit`, `refresh`, `radio`, `music`, `video`, `tv`, `movie`. |
-| Standalone media | `freeda music`, `freeda video`, `freeda radio`, `freeda movie`, `freeda tv status\|connect\|install\|stop\|radio\|music\|video\|play`. They need no inference backend. |
-| Mobile app | `cd freeda-mobile/expo-freda-mobile && npm install && npx expo start`; Expo SDK ~58, React Native 0.88, TypeScript ~6. |
-| Mobile bridge | `python mobile_bridge.py`; WebSocket on port 18789 (`FREEDA_MOBILE_PORT`). |
-| Telegram bridge | `telegram_bridge.py`: runs **inside** the mobile-bridge process; aiohttp long-polling (no webhook) to `@FreedaAI_bot` using `TELEGRAM_BOT_TOKEN` + allow-listed `TELEGRAM_ALLOWED_USER_ID`, and the shared turn driver. Phase 1 = text chat + approve/deny cards. |
-| Hosted core | `freeda_server.py`: the bridge's turn loop headless behind `FREEDA_HOSTED_CORE` (loopback default, fail closed without a token). |
-| TV app | `freeda-tv/`: Expo ~57 on `react-native-tvos@0.86`. `android/`/`ios/` are generated by `expo prebuild` (CNG), git-ignored, and guarded by CI. Launcher/transparent activity come from `withLauncherActivity.js` / `withTransparentActivity.js`. |
-| Python sources | **150 top-level modules, ~83,780 lines** (excluding the 9 root `test_*.py` checks), plus `freeda_core/` (35 modules, ~11,640 lines), the 25-module CLI, the phone app and the TV app. Largest: `workspace.py` 10,210; `workspace-improved.py` 4,291; `local_qwen_client.py` 3,546; `freeda.py` 2,970; `mobile_bridge.py` 2,697; `media_player.py` 2,641; `mini_orb.py` 2,427; `brains.py` 2,403. |
-| Core package | `freeda_core/`: principals/access (`access.py`), policy (`policy.py`), model tiers (`models.py`), memory tiers (M0–M7), `sessions_store.py` (W5), `tasks.py`, `calendar.py`, `reminders.py`, `notifications.py`, `coding_agents/`, `career/`, `codetools.py`, `compaction.py`, `sysinfo.py`, `recall.py`, `working.py`, `redact.py`, and more. |
-| CLI packaging | `freeda-cli/pyproject.toml`; Python `>=3.10`, no declared runtime dependencies; 25 modules. |
-| Python dependencies | `requirements.txt` is a **447-line, fully pinned** environment snapshot with editable Git references; `constraints.txt` limits MCP (`<2`). Environment-specific rather than a portable manifest. |
-| Tests / CI | **`tests/` (135 files)** run under pytest (`pytest.ini`: `testpaths = tests`); the whole suite is green except a handful of long-standing failures. **GitHub Actions** (`.github/workflows/ci.yml`) runs ruff + `compileall`, `tsc`/`expo lint` for the phone and TV, and repo guards (no tracked secrets, no committed native projects). |
-| Main configuration | `.env` and `freeda.secrets.json*` (ignored; `freeda.secrets.example.json`, `.env.example` are templates). **`freeda.modes.json`** (committed) owns modes and models; `freeda.config.json` holds local-server settings; `freeda_tools.json` is the editable tool registry; `~/.freeda/config.json` holds per-machine runtime settings. |
-| External systems | PyClaw providers, local OpenAI-compatible servers (MLX/LM Studio/llama.cpp/Ollama), TokenHarbor + provider key pools, OpenCode/Copilot/Codex CLI backends, **Brevo** (email send), **Gmail API** (read), **Microsoft 365 via `office-connect`** (mail + calendar), **Telegram**, Jira Cloud, RSS, Open-Meteo, YouTube/`yt-dlp`, Expo device APIs, Exa search, Genius lyrics, M-PESA SMS. |
+| Workspace layout | Root virtual workspace; members `core/`, `app/`, `freeda-cli/`; `uv.lock` present. |
+| Python | Python 3.12, project `.venv`; core is platform-independent, app is macOS-targeted. |
+| Desktop entry | `freeda wake`, `freeda wake mini\|full\|dashboard\|workspace\|agent`; app scripts include `freeda-orb` (`freeda_app.surfaces.freeda:main`) and `freeda-server` (`freeda_app.bridges.freeda_server:main`). |
+| Terminal agent | `freeda agent`; implementation under `app/freeda_app/cli/` and `app/freeda_app/surfaces/terminal.py`. |
+| CLI | `freeda-cli/`; entry point `freeda = freeda_cli:main`, plus `pyclaw-use`. |
+| Phone app | `freeda-mobile/expo-freda-mobile/`; Expo Router app, bridge over WebSocket. |
+| Mobile bridge | `app/freeda_app/bridges/mobile_bridge*.py`; split into port, requests, chats, history, modes, paging, loops and transcription helpers. |
+| Telegram bridge | `app/freeda_app/bridges/telegram_bridge.py`; runs inside the mobile-bridge process. |
+| Hosted core | `app/freeda_app/bridges/freeda_server.py`; headless bridge turn loop, gated by `FREEDA_HOSTED_CORE`. |
+| TV app | `freeda-tv/`; Expo/react-native-tvos launcher and media surface. |
+| App package | `app/freeda_app/`: `surfaces/`, `bridges/`, `runtime/`, `tools/`, `integrations/`, `workers/`, `shared/`, `cli/`, `data/`, `assets/`. |
+| Core package | `core/freeda_core/`: memory/session/policy modules plus `career/`, `coding_agents/`, `ihsan_demo/`, `ihsan_personas/`. |
+| Ihsan demo | `core/freeda_core/ihsan_demo/`: fixture tenant, authority gate, workflows, persona journey, project packs, dashboard, optional writer/scan loop. |
+| Ihsan personas | `core/freeda_core/ihsan_personas/`: controlbook, personas, skills, authority, registers, audit, workbook, workflows, deterministic model adapters. |
+| Tests | `tests/`: 158 `test_*.py` files. Full suite at scan: **1,863 passed / 1 known unrelated calendar failure**. |
+| CI | `.github/workflows/ci.yml`: ruff + file-length ratchet + `compileall`; macOS pytest; phone/TV typecheck and Expo lint; repository guards. |
+| Configuration | `app/freeda_app/data/freeda.modes.json`, `freeda_tools.json`, `freeda.prompts.json`; local runtime/secret files remain outside tracked source. |
+| Decisions | `docs/decisions/`: 244 numbered records; highest at scan is `0250`. |
 
 ## 3. Architecture
 
@@ -41,227 +52,159 @@ Since the 2026-11-20 atlas the tree gained a **shared `freeda_core/` package** (
 
 ```mermaid
 flowchart TD
-    User --> Desktop[freeda.py desktop windows]
-    User --> Workspace[workspace.py + Home view]
-    User --> TUI[agent.py / freeda_tui.py / terminal.py]
-    Phone[Expo phone app] <-->|WebSocket 18789| Bridge[mobile_bridge.py]
-    Telegram[Telegram] <-->|long poll| TB[telegram_bridge.py]
-    TV[Freeda TV app] <-->|media gateway| Media[media_store.py + players]
-    Hosted[freeda_server.py] --> Bridge
-    Desktop --> Assistant[assistant.py turn driver]
-    Workspace --> Assistant
+    User --> Desktop[freeda_app.surfaces: orb / mini / workspace / media / terminal]
+    User --> Phone[Expo phone app]
+    User --> Telegram[Telegram]
+    User --> TV[Freeda TV app]
+    Phone <-->|WebSocket| Bridge[freeda_app.bridges.mobile_bridge]
+    Telegram <--> Bridge
+    Hosted[freeda_app.bridges.freeda_server] --> Bridge
+    Desktop --> Assistant[freeda_app.runtime.assistant]
     Bridge --> Assistant
-    TB --> Assistant
-    Assistant --> Surface[surface.py per-device mode]
-    Assistant --> Brains[brains.py base/think code chains]
-    Brains --> Core[freeda_core: access, policy, memory tiers, sessions]
-    Brains --> Client[local_qwen_client.py]
-    Client --> PyClaw[PyClaw tools + providers]
-    Client --> Code[code_backend.py]
-    Code --> Core2[freeda_core/coding_agents]
-    Code --> OC[OpenCode]
-    Code --> CP[Copilot]
-    Code --> CX[Codex]
-    Desktop --> Media
-    Bridge --> Media
+    Assistant --> Surface[freeda_app.shared.surface]
+    Assistant --> Brains[freeda_app.runtime.brains]
+    Brains --> Core[freeda_core: access, policy, memory, sessions]
+    Brains --> Client[freeda_app.runtime.local_qwen_client]
+    Client --> PyClaw[PyClaw tools/providers]
+    Client --> Code[freeda_app.runtime.code_backend]
+    Code --> Coding[freeda_core.coding_agents]
+    Code --> OpenCode[OpenCode]
+    Code --> Codex[Codex]
+    Code --> Copilot[Copilot]
+    Desktop --> Media[freeda_app.surfaces media + media_store]
+    Phone --> Media
     TV --> Media
-    CLI[freeda-cli] --> Backend[MLX / llama.cpp / Ollama / LM Studio]
+    CLI[freeda-cli] --> Backends[local server / brains / code accounts]
     CLI --> Desktop
-    CLI --> Code
 ```
 
-### 3.2 Core Python modules
+### 3.2 Application package (`app/freeda_app/`)
 
-| File/group | Responsibility |
+| Area | Responsibility |
 |---|---|
-| `freeda.py` | Desktop composition root: frameless `pywebview` windows, orb and mini orb, clock/weather, system, Jira, news, recent-work and media windows, polling, desktop loop. |
-| `assistant.py` | Shared turn lifecycle, activity/reasoning log, formatting, speech, orb and mobile callbacks, stop/abort; a sink per surface. |
-| `context.py` | Mode names/labels, tool allowlists and the modes+brain mapping; loads/validates `freeda.modes.json` and the editable `freeda_tools.json`; reads/writes `~/.pyclaw/pyclaw.json`. |
-| `surface.py`, `mode_tool.py` | Which face a prompt came from (Mac orb/mini/workspace, phone, TV, terminal, Telegram, hosted) and what a mode means there; `switch_mode` moves only the asking device's mode. |
-| `brains.py` | Three brains (`base`, `think`, `code`) with ordered provider/model/key candidate chains, cooldowns, promotion and write-back; key pools picked by live free allowance; a non-answering key is retired. Config in `~/.freeda/config.json` (fallback `freeda.config.json`). |
-| `local_qwen_client.py` | Provider/model resolution, sync/async and streaming paths, PyClaw integration, response normalisation, thinking filters, per-turn context (window usage, TPS), cost and route gates. |
-| `context_utils.py`, `router.py`, `cost.py` | `(provider, model) -> window` map and usage math; cheap/strong tier choice; per-turn cost estimate and budget gate. |
-| `workspace.py` | Workspace window: chat stream, tool palette, mode switch, approvals card, project/session browser over OpenCode's HTTP API (full `/api/session` paging), usage panel, and the **Home view** (`_home_page`/`home_html`) which renders the widgets in `workspace_home.html`; `WorkspaceApi` bridge. |
-| `workspace-improved.py` | The richer preview workspace (per-session modes, project browser, session log from the bridge, recovery cards); `workspace_improvements.html`. |
-| `freeda_sessions.py`, `live_turn.py`, `approval_relay.py`, `approvals.py` | Session index over `~/.pyclaw/sessions/*.jsonl`; cross-process live-turn snapshot and journal; approval relay; the blocking approval broker (UI sink per process, deny-by-default with no UI). |
-| `terminal.py`, `terminals.py` | Freeda Terminal: its own agent loop, shell + file tools, per-terminal process handling and page/JS bridge. |
-| `code_backend.py`, `code_task_tools.py`, `freeda_core/coding_agents/*`, `freeda_core/codetools.py`, `compaction_tools.py` | Code mode: backend choice (`opencode`/`copilot`/`codex`), one lock per project, one shared conversation with per-backend native sessions, canonical logs, handoff when switching agents, in-project code tools, and self-compaction. |
-| `codex_agent.py`, `copilot_agent.py`, `codex_accounts.py`, `opencode_permissions.py`, `opencode_model.py` | Code-mode agents and account/permission handling (Codex JSON-RPC `app-server`; Copilot SDK; OpenCode runner + permission proxy). |
-| `media_core.py`, `media_store.py`, `media_tools.py`, `media_control_tool.py`, `media_player.py`, `music_player.py`, `video_player.py`, `radio_player.py`, `movie_providers.py`, `provider_urls.py`, `tv_radio.py`, `song_info.py`, `lyric_search.py` | Shared media model and the single store (`~/.pyclaw/freeda_media.json`, locked atomic writes); desktop media windows and their APIs; movie/show search and provider resolution (HLS-segment relay so proxied streams keep their referer); AI song notes and lyrics. Music/video audio resolves an HLS rendition (see decision 0191). |
-| `mpesa_gateway.py`, `mpesa_parser.py`, `mpesa_store.py`, `mpesa_tool.py`, `mpesa_balances.py`, `mpesa_ios_backup.py`, `mpesa_messages.py` | Authenticated local endpoint for phone-forwarded M-PESA SMS, parsing, storage, the ledger tool, balance parsing, and iPhone-backup/SMS-db extraction. |
-| `usage_metrics.py`, `attachments.py`, `reasoning_store.py`, `prompt_store.py`, `response_feedback.py` | Per-turn token/context/cost rows; prompt attachments; stored reasoning; prompt persistence; response feedback. |
-| `identity_tools.py`, `freeda_memory.py`, `memory_file_tools.py`, `memory_tier_tools.py`, `working_tools.py`, `status_tools.py`, `skill_tools.py`, `skill_connection_tools.py`, `session_tools.py`, `recall_tools.py`, `reflection_tools.py`, `meta_tools.py`, `session_summary_prompt.py`, `freeda_core/mem.py` | Identity/contacts/working memory, long-term recall, memory tiers (remember/forget/snapshot), procedural skills, cross-session tools, reflection, and self-inspection. |
-| `notifications_tools.py`, `reminders_tools.py`, `calendar_tools.py`, `task_planner_tools.py`, `freeda_core/{notifications,reminders,calendar,tasks}.py` | Owner-only stores and their tools for notifications, reminders, calendar (local + Outlook) and goals/tasks; the Home widgets render the same stores. |
-| `email_tool.py`, `email_providers.py`, `email_recipients.py`, `email_signature.py`, `brevo_client.py`, `gmail_client.py`, `gmail_inbox.py`, `gmail_tool.py`, `m365_mail.py`, `m365_calendar.py`, `m365_session.py`, `mcp_stdio.py` | Email: Brevo send, Gmail read/draft/reply, and Microsoft 365 mail+calendar through one `office-connect` MCP session (writes card-gated). |
-| `exa_tool.py`, `simple_web_search_tool.py`, `reach_tools.py`, `rss.py`, `recent_updates.py`, `recent_updates_tool.py`, `recent_notices.py`, `jira_client.py`, `jira_tools.py`, `system_tools.py`, `app_tools.py`, `apps.py` | External tools and surfaces: search/fetch/agent, RSS, the "what's new" digest and notices, Jira, system diagnostics, and desktop app control. |
-| `freeda_core/` (package) | The shared core the plan calls for: principals/access, policy and grants, model tiers, memory tiers, the sessions store, coding agents, the career track, code tools, compaction, sysinfo, recall, working memory, redaction, extraction (taint), snapshots, audit, paths. |
-| `freeda_core/career/` | Career agent (CA1–CA8): `store.py`, `search.py`, `score.py`, `briefing.py`, `daily.py`, `tailor.py`, `answers.py`, `inbox.py`, `link.py`, `insights.py`, `profile.py`. |
-| `freeda_server.py`, `relay_config.py`, `relay_tunnel.py` | Hosted core (H0) and the relay/tunnel config for reaching the bridge from outside the LAN. |
-| `telegram_bridge.py` | Telegram bot bridge: dispatches messages/commands into the shared turn driver, renders cards, persists state. |
-| `mini_orb.py`, `orb_widget.py`, `orb_widget_gemini.py`, `icon_kit.py`, `macos_app.py`, `polish_dock_icons.py`, `inplace_restart.py` | Orb, mini launcher, shared icon rendering, macOS app/Dock helpers, and in-place window restart. |
-| `audio_client.py`, `dictate.py`, `display_time.py`, `recent_work.py`, `tv_client.py`, `cache.py`, `preferences.py`, `prompts.py`, `notify_helper.py`, `turn_recovery.py`, `turn_recovery_component.py`, `preview_turn_recovery.py` | Small runtime helpers: dictation/TTS, time display, recent-work widget, TV client, JSON cache, user preferences, prompt templates, native notify helper, and turn-recovery UI. |
-| `gitkit.py` | In-app Git/GitHub panel: repository status/branches/diff/commit/PR helpers plus an AI commit-message helper. |
+| `surfaces/freeda*.py`, `mini_orb*.py`, `orb_widget.py` | Desktop composition, frameless windows, big/mini orb and widgets. |
+| `surfaces/workspace*.py`, `wsapi_*.py`, `workspace_homefeed*.py` | Workspace window, Home view, project/session browsing, approvals, Home widgets and Ihsan demo surface. |
+| `surfaces/media_*.py`, `music_player.py`, `video_player.py`, `radio_player.py`, `movie_providers*.py`, `tv_radio.py` | Media hub, players, resolution and TV radio. |
+| `surfaces/terminal.py`, `surfaces/main.py`, `cli/agent*.py`, `cli/freeda_tui.py` | Freeda Terminal, terminal UI and agent loop. |
+| `bridges/mobile_bridge*.py`, `telegram_bridge.py`, `freeda_server.py` | Phone WebSocket bridge, Telegram, hosted core. |
+| `runtime/assistant.py`, `context.py`, `surface.py`, `router.py`, `cost.py` | Turn lifecycle, modes, per-device surfaces, routing and usage. |
+| `runtime/brains*.py`, `local_qwen_client.py`, `lqc_*.py` | Brain chains, key pools, providers, streaming and context. |
+| `runtime/code_backend*.py`, `codex_agent.py`, `copilot_agent.py`, `opencode_*.py`, `codex_accounts.py` | Code-mode backends, handoff, locks, permissions and native accounts. |
+| `runtime/live_turn*.py`, `turn_recovery*.py`, `approvals.py`, `approval_relay.py` | Cross-process live turns, recovery, approval broker and relay. |
+| `runtime/freeda_sessions*.py`, `reasoning_store.py`, `prompt_store.py`, `usage_metrics.py`, `attachments.py` | Session/transcript stores and turn data. |
+| `tools/` | Tool implementations: memory, recall, working, skills, sessions, calendar, reminders, notifications, tasks, brief, reflection, system, app control, code tasks, mode, meta. |
+| `integrations/` | Gmail/Outlook/M365, Brevo, Exa/web, Jira, calendar, M-PESA, career browser, media and song metadata, TV/mobile clients. |
+| `workers/` | Dictation, mobile transcription, lyric search and native notifications. |
+| `shared/` | App control, terminals, recent updates/notices, git helpers, icons, macOS and window helpers. |
+| `data/`, `assets/` | Committed modes/tools/prompts JSON and HTML/CSS/JS assets used by the surfaces. |
 
-### 3.3 CLI package (`freeda-cli/`)
+### 3.3 Core package (`core/freeda_core/`)
 
-Entry point `freeda = freeda_cli:main`. `freeda_cli.py` owns the parser; focused modules cover config/state, backend detection and power, status, wake, agent launch, OpenCode lifecycle (`freeda_cli_opencode.py`), the code brain, Brains, Codex accounts, Copilot accounts and limits, workspace/terminal launch, per-run log capture (`freeda_cli_logs.py`), usage, and the standalone radio/music/video/TV/movie commands. `wake` starts the backend if needed, launches Freeda in the background and writes one log section per process to `~/.freeda/logs/wake-<timestamp>.log`.
+| Area | Responsibility |
+|---|---|
+| Principals/policy | `access.py`, `policy.py`, `agents.py`, `bridge_token.py` — principal resolution, grants, narrowing, bridge auth. |
+| Memory and sessions | `mem*.py`, `memory_files.py`, `archive*.py`, `recall.py`, `retrieve.py`, `consolidate.py`, `segment.py`, `extract.py`, `inject.py`, `snapshot.py`, `working.py`, `redact.py`, `session_model.py`, `sessions_store.py`, `reflection.py`, `status.py`, `audit.py`. |
+| Planner/stores | `tasks.py`, `calendar.py`, `reminders.py`, `notifications.py`, `brief.py`, `ak5.py`. |
+| Model registry | `models.py` — model roles/capabilities used by routing. |
+| Coding | `coding_agents/` (`base.py`, `opencode.py`, `codex.py`, `copilot.py`), `codetools.py`, `compaction.py`, `compaction_summary.py`, `opencode_abort.py`, `skill_match.py`. |
+| Career | `career/`: profile, search, score, tailor, briefing, daily, inbox, insights, link, answers, store. |
+| Ihsan demo | `ihsan_demo/`: fixtures, mock M365 tenant, classification/DLP, authority gate, workflows, audit, dashboard, Home wiring, optional live/scan/writer, `persona_journey.py`, `project_packs.py`. |
+| Ihsan personas | `ihsan_personas/`: controlbook, personas, skills, authority, registers, audit, safety, mock integrations, workbook, workflow handlers, deterministic model interface. |
+| Paths/system | `paths.py`, `sysinfo.py`, `keep_awake.py`. |
 
-### 3.4 Mobile application (`freeda-mobile/expo-freda-mobile/`)
+### 3.4 CLI, phone, TV and supporting packages
 
-Expo Router project (SDK ~58, RN 0.88, TypeScript ~6). Routes live in `src/app/`; components in `src/components/` (orb, chat, media players, `SongInfo`, `SessionDrawer`, `ModeSettings`, `MpesaGatewaySettings`, etc.); protocol helpers in `src/lib/` (`gateway.ts`, `config.ts`). The bridge expects `connect`, `chat.send` and `audio.transcribe` envelopes and emits state/activity events plus media events. Default port 18789; `FREEDA_MOBILE_TOKEN` gates auth (a development fallback token exists). `app.json` enables background playback, so lock-screen controls and screen-off audio work — but only after a native build; Expo Go does not honour it.
+- **`freeda-cli/`** — parser (`freeda_cli.py`), config/state, backend detection/power, status, wake/agent/workspace lifecycle, logs, OpenCode lifecycle, code brain, brains, Codex, Copilot, usage and standalone media.
+- **`freeda-mobile/expo-freda-mobile/`** — Expo Router routes in `src/app/`, components in `src/components/`, protocol helpers in `src/lib/`, hooks in `src/hooks/`.
+- **`freeda-tv/`** — Expo TV app with launcher under `src/launcher/` and media surface in `src/*.tsx`; native `android/`/`ios/` folders are generated by `expo prebuild`.
+- **`scripts/`** — evals (`eval_memory.py`, `eval_recall.py`), file-length ratchet, probes and utilities.
+- **`docs/`** — spec, plans, status (`IMPLEMENTATION_PLAN.md`), decisions, changelog, incidents, Ihsan engagement documents and this atlas.
+- **`tests/`** — pytest suite and `tests/harness/`.
 
-### 3.5 TV application (`freeda-tv/`)
+## 4. Modes, brains and code backends
 
-A separate Expo project for TV (`react-native-tvos`). Launcher under `src/launcher/` (`Launcher.tsx`, `apps.ts`, `theme.ts`, `components/`, `orb/`), plus the media surface (`App.tsx`, `MediaLibrary.tsx`, `MediaOverlay.tsx`, `MediaPanels.tsx`, `RadioBrowser.tsx`, `RadioWidget.tsx`, `PlayGlyph.tsx`, `mediaCache.ts`, `mediaGateway.ts`). The TV keeps playing when the bridge is down, drives the shared queue/playlists/search, and has separate movie and video queues. `android/`/`ios/` are generated by `expo prebuild` (CNG) and git-ignored; CI forbids committing them. `freeda tv install|connect|status|radio|music|video|play` drives it from the CLI; `radio.py` and `radio_local.py` provide the Python station side.
+Modes are declared in `app/freeda_app/runtime/context.py` and owned per device by `app/freeda_app/shared/surface.py`. The Mac surfaces share one mode; phone, TV, terminal and Telegram are their own devices. `freeda.modes.json` owns mode labels/visibility, per-mode tier, tool allowlists and model names; `freeda_tools.json` holds tool metadata.
 
-## 4. Modes, Brains and Code Backends
+| Mode | Model path | Structure |
+|---|---|---|
+| `chat` | `base` brain | Memory/recall, web, media, email, M-PESA, meta. |
+| `plan` | `think` brain | Read-oriented filesystem, working memory, recall. |
+| `work` | `think` brain | Full configured tool set. |
+| `code` | `code` brain via selected backend | Freeda tools are not passed; the coding backend owns file/shell tools. |
+| `terminal` | Terminal agent loop | Shell/file tools in Freeda Terminal. |
+| `research`, `review` | read-only tiers | No write tools. |
+| `guest`, `ambient` | cheap/plain | Guest is chat-only; ambient is hidden/tool-less. |
+| `voice` | fast tier | Chat tools tuned for speech. |
 
-Modes are declared in `context.py` and owned per device by `surface.py`. The Mac's windows (orb, mini, workspace) share one mode; the terminal, phone, TV and Telegram are their own devices; `switch_mode` moves only the asking device's mode. `freeda.modes.json` (decision 0184) is the committed source of mode labels, visibility, per-mode tier, tool allowlists and model names; `freeda_tools.json` keeps tool metadata.
+Brains (`base`, `think`, `code`) hold ordered provider/model/key candidate chains in `~/.freeda/config.json`; failures cool candidates and promote the next. Code backends (`opencode`, `copilot`, `codex`) share one Freeda conversation but keep native sessions; `code_backend.py` owns selection, per-folder locks and handoff.
 
-| Mode | Label | Model path | Tools / behavior |
-|---|---|---|---|
-| `chat` | Chat Mode | `base` brain | Identity/contact, long-term recall, Exa/web search, media, M-PESA ledger, email, meta self-inspection. |
-| `plan` | Brain Mode | `think` brain | Read-oriented filesystem tools, working memory, recall, meta tools. |
-| `work` | Work Mode | `think` brain | Full tool set remaining after the configured discovery filters. |
-| `code` | Code Mode | `code` brain via the selected code backend | Freeda's PyClaw tools are not passed; the backend owns file and shell tools, and the turn note tells the model so. |
-| `terminal` | Terminal Mode | Terminal's own agent loop | Full shell and file tools in Freeda Terminal. |
-| `research`, `review` | Research / Review | `main` / deep tier | Read-only (exclusive) modes: no write tools even if a config adds one. |
-| `guest`, `ambient` | Guest / Ambient | plain chat / cheapest tier | Guest is chat-only, no tools or memory; ambient is hidden and tool-less. |
-| `voice` | Voice Mode | fast tier | Chat's tools, tuned for speech. |
-
-**Brains.** `base` (chat, widgets, titles), `think` (plan/work tool loop) and `code` (the model the code backend runs) each hold a candidate chain in `~/.freeda/config.json`. Failures cool a candidate and promote the next; the winner is written back. Key pools are chosen by live free allowance, and a key that never answers is retired instead of retried.
-
-**Code backends.** `~/.freeda/code_backend.json` selects `opencode`, `copilot` or `codex` and the project folder; `FREEDA_CODE_BACKEND` supplies a default. All share one Freeda conversation and transcript, but each keeps its own native session; switching agents replays the missed turns. A per-folder lock stops two agents editing the same project at once. OpenCode runs against the server Freeda starts (`freeda power up` → `opencode serve`), with URL/password in `FREEDA_OPENCODE_SERVER_URL` / `FREEDA_OPENCODE_PASSWORD`.
-
-## 5. Configuration and Data
-
-### 5.1 Configuration sources
+## 5. Configuration and runtime state
 
 | Source | Purpose |
 |---|---|
-| `.env`, `freeda.secrets.json*` | Local environment (ignored). Provider key pools/backups for the brains; `freeda.secrets.example.json` and `.env.example` are the templates. |
-| `freeda.modes.json` | Committed modes + models config (labels, visibility, per-mode tier/tools/note, model names). |
-| `freeda_tools.json` | Editable tool registry: per-tool metadata and per-mode tool allowlists (`FREEDA_TOOLS_CONFIG`). |
-| `freeda.config.json` | Local backend/server configuration (`freeda.config.example.json` is the template). |
-| `~/.freeda/config.json` | Per-machine brains, codex account chain and other runtime settings. |
-| `~/.freeda/code_backend.json`, `~/.freeda/code_sessions.json`, `~/.freeda/conversations/` | Code-mode backend/folder, conversation-to-session map, canonical transcripts. |
-| `~/.freeda/opencode.json` | CLI-managed `opencode serve` state: host, port, pid, password (`0600`). |
-| `~/.freeda/codex-homes/`, `~/.codex-accounts/` | Per-alias Codex homes and account snapshots for rotation. |
-| `~/.freeda/run.json`, `~/.freeda/logs/` | CLI process state and per-run wake/terminal/media logs (newest 20 runs kept). |
-| `~/.freeda/sessions.json`, `~/.pyclaw/sessions/*.jsonl` | Workspace session index and transcripts. |
-| `~/.freeda/mobile_mode.json`, `~/.freeda/telegram_mode.json`, `~/.freeda/workspace_session_modes.json` | Per-device mode state (phone; Telegram; improved-workspace per-session). |
-| `~/.pyclaw/pyclaw.json`, `~/.pyclaw/freeda_modes.json` | Provider/model defaults and legacy mode settings. |
-| `~/.pyclaw/freeda_media.json`, `~/.pyclaw/song_info.json` | Shared media store and song-note cache. |
-| `~/.pyclaw/freeda_identity.md`, `freeda_contacts.md`, `freeda_working.md` | Identity, contacts and session working memory. |
-| `~/.pyclaw/freeda_skills.md`, `<project>/.freeda/skills.md` | Procedural memory catalog (global and project-scoped). |
-| `~/.config/office-connect/token.json` | Microsoft 365 Graph token (outside `$FREEDA_HOME`, `0600`). |
-| `~/.freeda/gmail_token.json`, `~/.freeda/gmail_client_secret.json` (or `<repo>/.secrets/`) | Google OAuth token (`0600`) and client secret for the Gmail tool. |
-| `./recall/aimemory.db` | Long-term recall database (`AIMEMORY_DB`). |
-| M-PESA store and local databases | Local app state; ignored/untracked. |
+| `.env`, `freeda.secrets.json*` | Ignored local environment and provider/key material; examples are tracked. |
+| `app/freeda_app/data/freeda.modes.json` | Committed modes/models configuration. |
+| `app/freeda_app/data/freeda_tools.json` | Editable tool registry and per-mode tool allowlists. |
+| `app/freeda_app/data/freeda.prompts.json` | Prompt templates/configuration. |
+| `freeda.config.example.json`, `freeda-cli/freeda.config.json` | Local backend/server configuration templates and CLI config. |
+| `~/.freeda/` | Runtime state: brains, sessions indexes, live turns, approvals relay, logs, code backend settings, principal roots. |
+| `~/.freeda/principals/<pid>/` | Per-principal archive, working memory, memory files, reflections, briefs and owner stores. |
+| `~/.pyclaw/` | PyClaw config, modes/skills catalogs and session journals. |
+| `~/.config/office-connect/token.json` | Microsoft 365 Graph token (outside `$FREEDA_HOME`). |
+| `recall/aimemory.db` | Long-term recall database. |
+| `freeda.secrets.json` | Canonical ignored key store; never commit or print. |
 
-### 5.2 Key environment variables
+## 6. Build, run and verification
 
-Core: `FREEDA_BACKEND`, `FREEDA_HOST`, `FREEDA_PORT`, `FREEDA_MODEL`; `FREEDA_LOCAL_BASE_URL`, `FREEDA_LOCAL_MODEL`, `FREEDA_LOCAL_API_KEY`; `FREEDA_AGENT_PATH`, `FREEDA_PROJECT_DIR`, `FREEDA_ROOT`, `FREEDA_PYTHON`; `FREEDA_MAX_TOKENS`, `FREEDA_MAX_TURNS`, `FREEDA_THINK_MODE`, `FREEDA_ENABLE_THINKING`, `FREEDA_FRESH_SESSION`, `FREEDA_DEBUG`; `FREEDA_BRAINS`, `FREEDA_SECRETS`, `FREEDA_TOOLS_CONFIG`, `FREEDA_MODES_CONFIG`.
+- Install workspace: `uv sync --all-packages` (CI uses `uv sync --frozen --all-packages`).
+- Tests: `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`.
+- Evals: `.venv/bin/python scripts/eval_memory.py` and `.venv/bin/python scripts/eval_recall.py`.
+- Desktop: `freeda wake`, `freeda wake mini|full|dashboard|workspace|agent`; CLI entry point `freeda`.
+- Phone: install/start in `freeda-mobile/expo-freda-mobile/`, then run the mobile bridge; set a private token.
+- TV: install/typecheck in `freeda-tv/`, then `freeda tv install|connect|status`.
+- CI jobs: Python static checks (ruff, file-length ratchet, `compileall`), macOS pytest, phone/TV typecheck + Expo lint, repository guards.
+- Ihsan demo on this branch:
+  - `PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo`
+  - `PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --personas`
+  - `PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_demo --dashboard`
+  - `PYTHONPATH=core:app:freeda-cli .venv/bin/python -m freeda_core.ihsan_personas --acceptance`
 
-Code backends: `FREEDA_CODE_BACKEND`, `FREEDA_CODE_BACKEND_SETTINGS`, `FREEDA_CODE_SESSIONS`, `FREEDA_CONVERSATIONS_DIR`; `FREEDA_OPENCODE_*` (server URL/password/timeout/continue/retries/model/auto/permissions/stream-limit/session-turns/upstream/idle-timeout); `FREEDA_CODEX_*` (`PATH`, `TIMEOUT`, `HOME`, `SANDBOX`, `PERMISSIONS`, `APPROVAL`, `SWITCH_HOME`), `FREEDA_COPILOT_*` (`TIMEOUT`, `PERMISSIONS`, `SESSIONS`); `FREEDA_TIMEOUT_RETRIES`, `FREEDA_CODE_TIMEOUT_RETRIES`; `TOKENHARBOR_API_KEY`, `TOKENHARBOR_BASE_URL`, `TOKENHARBOR_MODEL`.
+At scan time the full suite reported **1,863 passed / 1 known unrelated time-of-day calendar failure**; evals were **41/41** and **11/11**. Treat these as dated observations, not guarantees.
 
-Devices, media and features: `FREEDA_TTS`, `FREEDA_TTS_ENGINE`, `FREEDA_VOICE_INDEX`, `FREEDA_KOKORO_*`; `FREEDA_MOBILE_TOKEN`, `FREEDA_MOBILE_PORT`, `FREEDA_MOBILE_MODE_FILE`, `FREEDA_ASR_PYTHON`, `FREEDA_ASR_MODEL`; `FREEDA_TELEGRAM_*`; `FREEDA_TV_ADDRESS`, `FREEDA_TV_APK`, `FREEDA_RELAY_IP`, `FREEDA_RELAY_PORT`; `FREEDA_SONGINFO_CACHE`, `FREEDA_SONGINFO_MODELS`, `FREEDA_SONGINFO_WARM`; `FREEDA_MEDIA_STATE`, `FREEDA_YT_CLIENTS`, `RECENT_ROOT`; `FREEDA_MPESA_DB`, `FREEDA_MPESA_TOKEN`; feature flags such as `FREEDA_CAREER*`, `FREEDA_HOME_INBOX`, `FREEDA_OFFICE_365`, `FREEDA_SESSIONS_V2`, `FREEDA_HOSTED_CORE`, `FREEDA_TURN_RECOVERY_UI`.
+## 7. Current repository shape and risks
 
-Tools and integrations: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`; `EXA_API_KEY`; `GENIUS_ACCESS_TOKEN`, `GENIUS_LYRIC_SEARCH_TOKEN`; `FISH_AUDIO_TOKEN`; `AIMEMORY_DB`; `JIRA_SITE`, `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_TOKEN`, `JIRA_BOARD_ID`, `JIRA_JQL`.
+- **Package layout:** tracked application code is under `core/freeda_core/` and `app/freeda_app/`; the root is virtual. Do not revive old root-module import paths.
+- **Branch context:** this atlas was refreshed on `feat/ihsan-persona-controlbook`, 168 commits ahead of local `main` (`b66c3ff`) and 12 ahead of its remote. Check `git status`/`git log main..HEAD` before treating branch content as merged.
+- **Worktrees:** several feature branches are checked out in separate worktrees; do not assume a branch is free to move or delete.
+- **Ihsan docs lag:** the implementation plan and dashboard now use three synthetic projects, while `IHSAN_PERSONA_DEMO_SCENARIO.md` still describes the earlier single Mogadishu dossier. The code is the structural source of truth.
+- **Untracked material:** confidential Ihsan `.docx` sources and several local prototype/bundle artifacts remain untracked; they are not part of the tracked layout and must not be committed without approval.
+- **Runtime limits:** provider credentials, local models, live UI and network integrations were not exercised for this structural refresh.
+- **CI vs local:** CI runs the pytest suite on macOS and static checks on Linux; Windows and non-macOS desktop behavior are not covered by the app package's target assumptions.
 
-## 6. Other Applications and Supporting Files
+## 8. File index
 
-- **Standalone widgets and older generations:** `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py`, `recent_work_widget.py`, `recent_work.py`. They are separate from the panels embedded in `freeda.py`.
-- **Home view pages:** `workspace_home.html` (the Home view), `workspace_improvements.html` (the improved preview), `inbox_dashboard.html` and `ihsan-demo-dashboard.html` (design references), `freeda_ai_assistant_mobile_ui.html`.
-- **Isolated player assets:** `music-player-isolated/` holds a standalone HTML/CSS/JS music player.
-- **Earlier bridge:** `mobile_client.py` remains beside the current `mobile_bridge.py`.
-- **Prototypes:** `github.py`, `ide.py`, `jira.py`, `notes.py` are mock-interaction UIs, distinct from the connected modules.
-- **Utilities/experiments:** `g4vtest.py`, `hello_iskg.py`, `load-mlx-whisper.py`, `ytsearch.py`, `test_jira.py`, `apply_freeda_patch.py`, `apply_mini_orb_patch.py`, `backfill_attachments.py`, and the root `test_*.py` manual checks (e.g. `test_brain_rotation.py`, `test_telegram_bridge.py`, `test_media_history.py`).
-- **Assets:** `freeda_face_ascii*.txt`, `freeda_orb_ascii.txt`, `freeda-face.png`, `freeda-rings.png`, `freeda-avatar.jpg`, `music-icon.png`, `media-icon.png`, generated app icons.
-- **`pyclaw/`:** local PyClaw checkout with its own `.git`, excluded from the parent repo; treat as an external dependency.
+### Application package (`app/freeda_app/`)
+- `surfaces/` — desktop orb/mini/workspace/media/terminal surfaces and `wsapi_*` bridges.
+- `bridges/` — mobile, Telegram, hosted server.
+- `runtime/` — assistant turns, modes, brains/client, code backends, recovery, approvals, sessions and usage.
+- `tools/` — agent tools (memory, recall, skills, planner, calendar, notifications, system, code tasks, etc.).
+- `integrations/` — email, calendar, M365, M-PESA, career, media, search, Jira and TV/mobile clients.
+- `workers/`, `shared/` — transcription/dictation, notifications, git/app/system helpers.
+- `data/`, `assets/` — committed JSON configuration and web assets.
 
-## 7. Build, Run, and Verification
-
-- Desktop: `python freeda.py`; or `freeda wake`, `freeda wake workspace`, `freeda wake terminal`, `freeda refresh`, `freeda exit`.
-- Terminal agent: `python agent.py` or `freeda agent` (needs an interactive terminal).
-- CLI install: `python -m pip install --no-build-isolation -e ./freeda-cli`.
-- Backends: `freeda detect`, `freeda config`, `freeda status`, `freeda power up|down`.
-- **Tests:** `PYTHONPATH=. .venv/bin/python -m pytest tests/ -q` (Python 3.12 venv). On `main` this is ~**1,529 passed / 5 failed**, the failures long-standing.
-- Phone: `npm install` then `npx expo start` (or `npm run ios|android|web`); start `python mobile_bridge.py` separately and set a private token. Typecheck `npx tsc --noEmit`, lint `npx expo lint`.
-- TV: install dependencies in `freeda-tv/`, typecheck `npx tsc --noEmit`, then `expo prebuild` and `freeda tv install|connect|status`.
-- **CI:** `.github/workflows/ci.yml` runs ruff + `compileall`, `tsc`/`expo lint` for both apps, and repo guards.
-
-## 8. Current Repository Shape and Risks
-
-- **Scale:** 150 top-level Python modules (~83,780 lines) plus `freeda_core/` (35 modules), 25 CLI modules, the phone app and the TV app. `workspace.py` alone is 10,210 lines and mixes UI, bridge API and an HTTP client.
-- **CI is on `main`:** `.github/workflows/ci.yml` (ruff static pass, `compileall`, `tsc`/`expo lint` for both apps, and repo guards). It does not run the pytest suite; that is local-only.
-- **Unmeasured runtime:** the atlas describes structure; provider credentials, local models and live UI behavior are machine-dependent and were not exercised here.
-- **OpenCode version skew:** Freeda's own server can be an older CLI while the OpenCode desktop app runs a newer service against the same `~/.local/share/opencode/opencode.db`; records written by the newer version can fail to decode in the older one.
-- **Unpushed work:** `main` is **68 commits ahead of `origin/main`**; several feature branches are local-only. Check `git status`/`git log origin/main..main` before assuming a remote branch is current.
-- **Email is two-way per account, not uniform:** Brevo `send_email` for outbound; Gmail is readable (`gmail_inbox`/`gmail_tool`); Microsoft 365 mail+calendar go through `office-connect`. Which mailbox is reachable depends on the configured tokens and feature flags.
-- **Dependencies:** `requirements.txt` is a pinned environment snapshot with editable Git references, not a portable manifest; desktop, phone, TV and MLX needs are not split into extras, so it cannot install on a Linux CI runner.
-- **Generated/ignored byproducts:** `freeda_core/ihsan_demo/` and `docs/ihsan/` from the unmerged `feat/ihsan-demo` branch can remain as **git-ignored** files in a working tree after checking out `main` — they are not part of `main`.
-- **Bridge security:** development fallback token and a bridge bound to all interfaces; set a private token and keep it on a trusted network.
-- **Docs:** `README.md` covers MLX/Qwen setup; this atlas is the structural map; `docs/CHANGELOG.md` is the change ledger; `docs/decisions/` (191 records) is the resolved-question log.
-
-## 9. Git Context
-
-At scan time `main` is `a50cb5d` (*docs: record the music-player HLS audio fix*), **569 commits** after the last committed atlas (`8ee2400`, 2026-11-20). `origin/main` is `889b54d`, so the local branch is **68 commits ahead and not pushed**.
-
-Unmerged into `main`: `backup/model-tiers-pre-rebase`, `backup/pre-cli-split`, `docs/ihsan-engagement`, `feat/ihsan-demo`, `feat/office-365-tool`.
-
-Several branches are checked out in worktrees (`git worktree list` shows 4), so they can be merged but not deleted until those worktrees are removed.
-
-The dominant themes since the previous atlas: the `freeda_core/` extraction (principals, policy, memory tiers, sessions store, coding agents), the career agent (CA1–CA8), unified modes/models config, the Home view rebuilt as native widgets, two-way email (Gmail + Microsoft 365), calendar/reminders/notifications/tasks tools, the Telegram bridge and hosted core, the pytest suite and CI, and a media-audio fix that resolves HLS instead of DASH in the music player.
-
-## 10. File Index
-
-### Main desktop and agent
-- `freeda.py` — desktop composition and embedded dashboards.
-- `assistant.py`, `context.py`, `surface.py`, `mode_tool.py`, `local_qwen_client.py`, `brains.py`, `context_utils.py`, `router.py`, `cost.py` — turns, mode policy, surfaces, providers, brains, routing, usage/cost.
-- `agent.py`, `freeda_tui.py`, `terminal.py`, `terminals.py` — PyClaw REPL, terminal UI and Freeda Terminal.
-- `workspace.py`, `workspace-improved.py`, `freeda_sessions.py`, `live_turn.py`, `approval_relay.py`, `approvals.py` — workspace + Home view, session index, live-turn recovery, approval routing.
-- `code_backend.py`, `codex_agent.py`, `copilot_agent.py`, `codex_accounts.py`, `code_task_tools.py`, `opencode_permissions.py`, `opencode_model.py`, `compaction_tools.py`, `freeda_core/coding_agents/`, `freeda_core/codetools.py` — code backends, agents, tools and compaction.
-- `media_core.py`, `media_store.py`, `media_tools.py`, `media_control_tool.py`, `media_player.py`, `music_player.py`, `video_player.py`, `radio_player.py`, `movie_providers.py`, `provider_urls.py`, `tv_radio.py`, `song_info.py`, `lyric_search.py` — media stack.
-- `email_tool.py`, `email_providers.py`, `email_recipients.py`, `email_signature.py`, `brevo_client.py`, `gmail_client.py`, `gmail_inbox.py`, `gmail_tool.py`, `m365_mail.py`, `m365_calendar.py`, `m365_session.py`, `mcp_stdio.py` — email and Microsoft 365.
-- `calendar_tools.py`, `reminders_tools.py`, `notifications_tools.py`, `task_planner_tools.py` — owner stores' tools (backed by `freeda_core/`).
-- `mpesa_gateway.py`, `mpesa_parser.py`, `mpesa_store.py`, `mpesa_tool.py`, `mpesa_balances.py`, `mpesa_ios_backup.py`, `mpesa_messages.py` — M-PESA SMS ingestion and ledger.
-- `identity_tools.py`, `freeda_memory.py`, `memory_file_tools.py`, `memory_tier_tools.py`, `working_tools.py`, `status_tools.py`, `skill_tools.py`, `skill_connection_tools.py`, `session_tools.py`, `recall_tools.py`, `reflection_tools.py`, `meta_tools.py`, `session_summary_prompt.py` — memory, skills and session tools.
-- `exa_tool.py`, `simple_web_search_tool.py`, `reach_tools.py`, `rss.py`, `recent_updates.py`, `recent_updates_tool.py`, `recent_notices.py`, `jira_client.py`, `jira_tools.py`, `system_tools.py`, `app_tools.py`, `apps.py` — external tools and app/system surfaces.
-- `gitkit.py`, `github.py`, `ide.py` — Git/GitHub panel and IDE-like prototypes.
-- `usage_metrics.py`, `attachments.py`, `reasoning_store.py`, `prompt_store.py`, `response_feedback.py`, `backfill_attachments.py` — metrics and transcript data.
-- `mini_orb.py`, `orb_widget.py`, `orb_widget_gemini.py`, `icon_kit.py`, `macos_app.py`, `polish_dock_icons.py`, `inplace_restart.py` — orb, mini launcher and macOS helpers.
-- `audio_client.py`, `cache.py`, `dictate.py`, `display_time.py`, `recent_work.py`, `tv_client.py`, `preferences.py`, `prompts.py`, `notify_helper.py`, `turn_recovery.py`, `turn_recovery_component.py` — small runtime helpers.
-
-### Core package (`freeda_core/`)
-- `access.py`, `policy.py`, `agents.py`, `bridge_token.py`, `models.py` — principals, grants/policy, agent tiers, bridge auth, model tiers.
-- `mem.py`, `memory_files.py`, `migrate_memory.py`, `recall.py`, `retrieve.py`, `consolidate.py`, `segment.py`, `extract.py`, `inject.py`, `snapshot.py`, `working.py`, `redact.py`, `archive.py`, `session_model.py`, `sessions_store.py`, `reflection.py`, `status.py`, `audit.py` — memory tiers, sessions store and related.
-- `tasks.py`, `calendar.py`, `reminders.py`, `notifications.py` — owner stores behind the tools/widgets.
-- `coding_agents/` (`base.py`, `opencode.py`, `codex.py`, `copilot.py`), `codetools.py`, `compaction.py`, `opencode_abort.py`, `skill_match.py` — code-mode core.
+### Core package (`core/freeda_core/`)
+- Memory/session/policy modules (`access.py`, `policy.py`, `mem*.py`, `archive*.py`, `recall.py`, `retrieve.py`, `sessions_store.py`, `live_turn`-adjacent stores).
+- Planner/stores (`tasks.py`, `calendar.py`, `reminders.py`, `notifications.py`, `brief.py`, `ak5.py`).
+- `coding_agents/` — OpenCode, Codex and Copilot adapters.
 - `career/` — career-agent modules.
-- `paths.py`, `sysinfo.py`, `keep_awake.py` — paths, system info, keep-awake.
+- `ihsan_demo/` — fixture tenant, authority/DLP, workflows, dashboard, persona journey, project packs, optional writer/live/scan.
+- `ihsan_personas/` — controlbook, personas, skills, authority, registers, audit, workbook and deterministic model interface.
+- `paths.py`, `sysinfo.py`, `keep_awake.py` — paths, diagnostics and system helpers.
 
-### Phone, TV and bridges
-- `mobile_bridge.py`, `mobile_media.py`, `transcribe_mobile.py` — phone bridge and media.
-- `mobile_client.py` — earlier bridge implementation.
-- `telegram_bridge.py` — Telegram bridge.
-- `freeda_server.py`, `relay_config.py`, `relay_tunnel.py` — hosted core and relay.
-- `freeda-mobile/expo-freda-mobile/src/app/`, `src/components/`, `src/hooks/`, `src/lib/` — phone routes, UI, queue hook and protocol.
-- `freeda-tv/src/launcher/`, `src/*.tsx`, `src/mediaCache.ts`, `src/mediaGateway.ts`, `withLauncherActivity.js`, `withTransparentActivity.js`, `radio.py`, `radio_local.py` — TV UI, media and radio.
-
-### CLI
-- `freeda-cli/freeda_cli.py` — parser and dispatch.
-- `freeda_cli_config.py`, `freeda_cli_utils.py`, `freeda_cli_backends.py`, `freeda_cli_power.py`, `freeda_cli_status.py` — config, processes, backends.
-- `freeda_cli_wake.py`, `freeda_cli_agent.py`, `freeda_cli_workspace.py`, `freeda_cli_logs.py`, `freeda_cli_exit.py`, `freeda_cli_refresh.py` — launch and lifecycle.
-- `freeda_cli_opencode.py`, `opencode_model.py`, `freeda_cli_code_brain.py`, `freeda_cli_copilot.py`, `freeda_cli_codex.py`, `freeda_cli_brain.py` — code backends, brains and accounts.
-- `freeda_cli_radio.py`, `freeda_cli_music.py`, `freeda_cli_video.py`, `freeda_cli_tv.py`, `freeda_cli_movie.py`, `freeda_cli_usage.py` — standalone media and usage.
-- `freeda-cli/README.md` — CLI guide.
-
-### Standalone apps, prototypes, docs and config
-- Widgets: `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py`, `recent_work_widget.py`, `recent_work.py`.
-- Prototypes: `github.py`, `ide.py`, `jira.py`, `notes.py`.
-- Utilities/experiments: `ytsearch.py`, `test_jira.py`, `g4vtest.py`, `hello_iskg.py`, `load-mlx-whisper.py`, `apply_freeda_patch.py`, `apply_mini_orb_patch.py`.
-- Home/demo pages: `workspace_home.html`, `workspace_improvements.html`, `inbox_dashboard.html`, `ihsan-demo-dashboard.html`, `freeda_ai_assistant_mobile_ui.html`.
-- Project documentation: `README.md`, `docs/PROJECT_ATLAS.md`, `docs/CHANGELOG.md`, `docs/decisions/` (191 records), `docs/IMPLEMENTATION_PLAN.md`, `docs/REPOCLEANUP.md`, `docs/machine-specs.txt`, `freeda-tv/README.md`, `freeda-tv/LAUNCHER.md`, `freeda-tv/MEDIA.md`, `freeda-tv/RADIO.md`.
-- Dependencies/config: `requirements.txt`, `constraints.txt`, `freeda.modes.json`, `freeda_tools.json`, `freeda.config.example.json`, `freeda.secrets.example.json`, `.env.example`, ignored `.env`, `freeda.config.json` and `freeda.secrets.json*`, `mcp.json`.
-- Isolated assets: `music-player-isolated/`.
+### CLI, apps and docs
+- `freeda-cli/` — `freeda` command modules and packaging.
+- `freeda-mobile/expo-freda-mobile/` — phone app.
+- `freeda-tv/` — TV app.
+- `tests/` — pytest suite and harness.
+- `scripts/` — evals and repository checks.
+- `docs/decisions/`, `docs/ihsan/`, `docs/CHANGELOG.md`, `docs/IMPLEMENTATION_PLAN.md`, this atlas.

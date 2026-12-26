@@ -42,7 +42,8 @@ Most of this is **assembly of existing readers**, not new integrations.
 - **A new `_brief_loop()` in `mobile_bridge.py`**, mirroring `_reflection_loop`
   (`mobile_bridge.py:1711`), started with the other daily loops at boot
   (`mobile_bridge.py:2669-2677`). It polls every ~15 min and fires once the local hour
-  passes.
+  passes. With `FREEDA_BRIEF_REFRESH` (DB5) the poll interval is
+  `FREEDA_BRIEF_REFRESH_INTERVAL` (default 900 s) and each tick also refreshes.
 - **Hour / timezone:** `FREEDA_BRIEF_HOUR` (default **8**) in `Africa/Nairobi`, using the
   same local-time helpers as `freeda_core/reflection.py` (`scheduled_hour`, `_tz`).
 - **Career first:** if `career.enabled()` and `career.daily.due()` (`daily.py:60/70`),
@@ -59,6 +60,10 @@ A thin, never-raising module (the loop stays thin):
 - `compose(now)` → a structured dict (the five sections + counts + headline).
 - `render(data)` → Markdown.
 - `maybe_run(now, notify)` → once per local day, write the brief and emit one notice.
+- `refresh(now)` (DB5) → re-compose and rewrite only when a `fingerprint` of the
+  meaningful sections changes; never creates the file.
+- `reminders_for(data)` (DB5) → the actionable rows (currently the approvals
+  backlog), added to the owner's reminders deduped by `source`.
 - Each source is wrapped so a failure degrades to a line like *"Inbox unavailable"*,
   never an exception (the reflection/ak5 pattern).
 - Writes `<principal_root>/briefs/YYYY-MM-DD.md` (0600, `paths.write_private`) with a
@@ -80,6 +85,10 @@ A thin, never-raising module (the loop stays thin):
 | --- | --- | --- |
 | `FREEDA_DAILY_BRIEF` | `0` | Master switch. Off → no loop, no banner, no Home card. |
 | `FREEDA_BRIEF_HOUR` | `8` | Local hour the brief runs (Africa/Nairobi). |
+| `FREEDA_BRIEF_REFRESH` | `0` | DB5: each tick re-composes and rewrites the brief when its content changed. |
+| `FREEDA_BRIEF_REFRESH_INTERVAL` | `900` | DB5: seconds between refresh ticks (floored at 60). |
+| `FREEDA_BRIEF_NOTIFY` | `0` | DB5: raise one Home notification at the first write. |
+| `FREEDA_BRIEF_REMINDERS` | `0` | DB5: add a `source`-deduped reminder for what needs action. |
 
 ## 7. Invariants (root `AGENTS.md` §7)
 
@@ -121,6 +130,20 @@ A thin, never-raising module (the loop stays thin):
 - An owner-only action that returns the day's brief (mirrors `reflection_get`).
 - **Acceptance:** the action returns the saved brief; unknown day → a clear message.
 
+### DB5 — Clocked refresh, notifications and reminders [done — 2026-12-17; see `IMPLEMENTATION_PLAN.md` DB5]
+- `brief.refresh()` re-composes on the loop's tick and rewrites only when the
+  section `fingerprint` changes; `maybe_run` may raise one Home notification and
+  add a `source`-deduped reminder for the approvals backlog.
+- **Flags:** `FREEDA_BRIEF_REFRESH`, `FREEDA_BRIEF_REFRESH_INTERVAL`,
+  `FREEDA_BRIEF_NOTIFY`, `FREEDA_BRIEF_REMINDERS` — all default off.
+- **Tests:** `tests/test_brief_refresh.py` (11 cases): flags, fingerprint,
+  rewrite-on-change, no-op, flag-off, notification, reminder dedup.
+- **Acceptance:** first write once a day; a refresh with unchanged content is a
+  no-op; a changed source rewrites; at most one notification and one reminder per
+  day for a given rule; flag off → byte-identical to DB1–DB4.
+- **Depends on:** the due-reminder banner (`_reminders_loop`, EV2,
+  `docs/REMINDER_EVENTS_PLAN.md`) to fire a reminder when it comes due.
+
 ## 9. Open questions / UNKNOWN
 
 1. **Read-back surface:** resolved — a read-only owner-only `brief` tool
@@ -138,12 +161,14 @@ A thin, never-raising module (the loop stays thin):
 | # | Criterion | How to verify |
 | --- | --- | --- |
 | 1 | Brief exists after 08:00 EAT | `<principal_root>/briefs/<day>.md` (0600) |
-| 2 | Runs once per local day | a second call the same day is a no-op |
-| 3 | One banner notice | a notice with source `brief` is emitted once |
+| 2 | Writes once per local day, then refreshes on change | first call writes; a later same-day call rewrites only with `FREEDA_BRIEF_REFRESH` and a changed fingerprint; unchanged → no-op |
+| 3 | One banner notice | a notice with source `brief` is emitted once (at the first write) |
 | 4 | Home card shows the brief | the card renders the five lines |
 | 5 | Career runs first | when `career.daily.due()`, today's briefing exists before compose |
 | 6 | Deterministic | no model/provider call in the path |
 | 7 | Flag-off changes nothing | `FREEDA_DAILY_BRIEF=0` → no loop, no banner, no card |
+| 8 | Refresh is change-gated | an unchanged fingerprint is a no-op; a changed section rewrites |
+| 9 | Notification/reminder are opt-in | `FREEDA_BRIEF_NOTIFY`/`_REMINDERS` off → neither is written |
 
 ## 11. Implementation order
 
@@ -154,5 +179,6 @@ A thin, never-raising module (the loop stays thin):
 | **DB2** | `_brief_loop()` + career-first + tests | 2 h |
 | **DB3** | Home card (live homepage) | 2 h |
 | **DB4** | Read-back action + tests | 1 h |
+| **DB5** | Clocked refresh, Home notification, reminders + tests | 2 h |
 
-**Total:** ~8 h across four phases.
+**Total:** ~10 h across five phases.

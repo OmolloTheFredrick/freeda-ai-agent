@@ -7,7 +7,7 @@ import types
 
 import pytest
 
-import notifications_tools
+from freeda_app.tools import notifications_tools
 from freeda_core import access, notifications as store
 
 OWNER = access.OWNER_LOCAL
@@ -85,3 +85,18 @@ def test_tool_round_trip(notif_path):
         "delete", {"action": "delete", "id": rows[0]["id"]})
     assert deleted.is_error is False
     assert store.items() == []
+
+
+def test_target_round_trips_and_is_optional(notif_path):
+    plain = store.add(OWNER, "No target")
+    assert plain["target"] == ""
+
+    item = store.add(OWNER, "Scan", "body", source="ihsan",
+                     target={"widget": "ihsan-scans", "mail_id": "gmail:1"})
+    assert item["target"] == {"widget": "ihsan-scans", "mail_id": "gmail:1"}
+    got = next(row for row in store.items() if row["id"] == item["id"])
+    assert got["target"]["widget"] == "ihsan-scans"
+
+    store.edit(OWNER, item["id"], target={"widget": "ihsan-risk"})
+    got = next(row for row in store.items() if row["id"] == item["id"])
+    assert got["target"] == {"widget": "ihsan-risk"}

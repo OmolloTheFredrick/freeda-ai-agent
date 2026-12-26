@@ -11,13 +11,13 @@ def _text(result) -> str:
 
 
 def _list():
-    from memory_tier_tools import MemoryInboxListTool
+    from freeda_app.tools.memory_tier_tools import MemoryInboxListTool
 
     return _text(asyncio.run(MemoryInboxListTool().execute("c", {})))
 
 
 def _resolve(mem_id, *, accept, text=None):
-    from memory_tier_tools import MemoryInboxResolveTool
+    from freeda_app.tools.memory_tier_tools import MemoryInboxResolveTool
 
     args = {"id": mem_id, "accept": accept}
     if text is not None:
