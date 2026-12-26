@@ -17,7 +17,7 @@ import asyncio
 
 from freeda_core import archive, audit, compaction, mem, recall, retrieve
 
-import freeda_sessions
+from freeda_app.runtime import freeda_sessions
 
 
 def _text(result) -> str:
@@ -25,13 +25,13 @@ def _text(result) -> str:
 
 
 def _inspect(args: dict) -> str:
-    from memory_tier_tools import MemoryInspectTool
+    from freeda_app.tools.memory_tier_tools import MemoryInspectTool
 
     return _text(asyncio.run(MemoryInspectTool().execute("c", args)))
 
 
 def _recall(args: dict) -> str:
-    from memory_tier_tools import RecallTool
+    from freeda_app.tools.memory_tier_tools import RecallTool
 
     return _text(asyncio.run(RecallTool().execute("c", args)))
 
@@ -149,7 +149,7 @@ def test_inbox_accept_and_reject_are_audited(freeda_home):
 # --------------------------------------------------------------------------- X6
 
 def test_x6_down_the_whole_chain(freeda_home, isolated_transcripts):
-    import skill_tools
+    from freeda_app.tools import skill_tools
 
     session = "chat1"
     query = "remind me how we handled the segment format and what to avoid"

@@ -97,7 +97,7 @@ def test_block_names_the_status_and_is_scoped(freeda_home):
 
 
 def test_tools_set_read_and_refuse_a_non_owner(freeda_home):
-    from status_tools import StatusGetTool, StatusSetTool
+    from freeda_app.tools.status_tools import StatusGetTool, StatusSetTool
 
     with access.use(OWNER):
         out = _text(asyncio.run(StatusSetTool().execute("c", {"text": "going to bed"})))
@@ -113,7 +113,7 @@ def test_tools_set_read_and_refuse_a_non_owner(freeda_home):
 
 
 def test_tool_clear_empties_it(freeda_home):
-    from status_tools import StatusSetTool
+    from freeda_app.tools.status_tools import StatusSetTool
 
     with access.use(OWNER):
         asyncio.run(StatusSetTool().execute("c", {"text": "going to bed"}))

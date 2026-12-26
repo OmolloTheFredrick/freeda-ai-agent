@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-import approvals
-import career_browser
-import career_tools
+from freeda_app.runtime import approvals
+from freeda_app.integrations import career_browser
+from freeda_app.integrations import career_tools
 from freeda_core import access, career
 from freeda_core.career import profile as prof, store, tailor
 
@@ -321,7 +321,7 @@ def test_a_non_owner_is_refused(job, ui):
 
 
 def test_the_flag_gates_registration(monkeypatch):
-    import agent
+    from freeda_app.cli import agent
 
     def names(mode: str) -> set[str]:
         found, modules, _skipped = agent.discover_tools()

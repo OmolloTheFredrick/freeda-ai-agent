@@ -15,12 +15,12 @@ import types
 
 import pytest
 
-import approvals
-import code_backend
-import code_task_tools
-import context
-import local_qwen_client as lqc
-import memory_file_tools
+from freeda_app.runtime import approvals
+from freeda_app.runtime import code_backend
+from freeda_app.tools import code_task_tools
+from freeda_app.runtime import context
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, coding_agents
 from freeda_core import codetools
 from freeda_core import opencode_abort
@@ -495,7 +495,7 @@ def test_native_code_turn_gets_turn_blocks(monkeypatch, freeda_home):
     client = lqc.LocalLMClient()
     client._active_modes = {"code"}
     monkeypatch.setattr(client, "active_session_path", lambda: "/tmp/sess")
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
     import freeda_core.compaction as compaction
     import freeda_core.working as working
     monkeypatch.setattr(freeda_sessions, "describe", lambda path: {"id": "s1"})

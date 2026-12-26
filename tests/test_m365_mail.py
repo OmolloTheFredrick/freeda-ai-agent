@@ -11,8 +11,8 @@ import pytest
 
 from pyclaw.agents.types import ToolResult
 
-import m365_mail
-import m365_session
+from freeda_app.integrations import m365_mail
+from freeda_app.integrations import m365_session
 
 
 @pytest.fixture()
@@ -220,13 +220,13 @@ def test_profile_uses_check_connection(m365_on, monkeypatch):
 # Wiring into the email tool
 # ---------------------------------------------------------------------------
 def test_providers_lists_outlook(m365_on):
-    import email_providers
+    from freeda_app.integrations import email_providers
 
     assert "outlook" in email_providers.availability()
 
 
 def test_account_outlook_routes_to_the_outlook_backend(m365_on, monkeypatch):
-    import email_tool
+    from freeda_app.integrations import email_tool
 
     tool = email_tool.EmailTool()
     seen = {}
@@ -243,7 +243,7 @@ def test_account_outlook_routes_to_the_outlook_backend(m365_on, monkeypatch):
 
 
 def test_default_account_is_gmail(monkeypatch):
-    import email_tool
+    from freeda_app.integrations import email_tool
 
     tool = email_tool.EmailTool()
     calls = []
@@ -259,7 +259,7 @@ def test_default_account_is_gmail(monkeypatch):
 
 
 def test_recipient_stays_on_gmail(monkeypatch):
-    import email_tool
+    from freeda_app.integrations import email_tool
 
     tool = email_tool.EmailTool()
     calls = []
@@ -281,7 +281,7 @@ def test_recipient_stays_on_gmail(monkeypatch):
 
 
 def test_send_with_account_outlook_routes_to_outlook(m365_on, monkeypatch):
-    import email_tool
+    from freeda_app.integrations import email_tool
 
     tool = email_tool.EmailTool()
     seen = {}
@@ -298,7 +298,7 @@ def test_send_with_account_outlook_routes_to_outlook(m365_on, monkeypatch):
 
 
 def test_send_bulk_outlook_is_refused(m365_on):
-    import email_tool
+    from freeda_app.integrations import email_tool
 
     tool = email_tool.EmailTool()
     out = _run(tool.execute("c", {"action": "send_bulk", "account": "outlook",

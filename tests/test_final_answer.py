@@ -8,8 +8,8 @@ and its metadata from the canonical log row.
 """
 from __future__ import annotations
 
-import mobile_bridge
-from local_qwen_client import _final_answer
+from freeda_app.bridges import mobile_bridge
+from freeda_app.runtime.local_qwen_client import _final_answer
 
 
 def test_answer_is_the_last_text_block_not_the_narration():

@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-import mobile_bridge as mb
+from freeda_app.bridges import mobile_bridge as mb
 
 
 class FakeWebSocket:

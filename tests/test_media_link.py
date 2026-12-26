@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import time
 
-import media_control_tool as mct
-import media_store
-import mobile_media
+from freeda_app.integrations import media_control_tool as mct
+from freeda_app.integrations import media_store
+from freeda_app.integrations import mobile_media
 
 
 def _hit(title="Bohemian Rhapsody", subtitle="Queen", target="https://youtu.be/fJ9rUzIMcZQ"):
@@ -158,7 +158,7 @@ def test_link_movie_hands_out_a_watch_page(monkeypatch):
 
 def test_play_keeps_the_relayed_master(monkeypatch, freeda_home):
     """``play`` must pass ``hlsMaster`` through — dropping it silently lost audio."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     freeda_home.mkdir(parents=True, exist_ok=True)
     # ``play`` calls RELAY.expose(); keep it off the shared global relay.
@@ -184,7 +184,7 @@ def test_play_keeps_the_relayed_master(monkeypatch, freeda_home):
 
 def test_relay_rebase_repoints_a_cached_host(freeda_home):
     """A relay URL minted under an old tunnel host moves to the current base."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     freeda_home.mkdir(parents=True, exist_ok=True)
     relay = movie_providers.PlaylistRelay()
@@ -200,7 +200,7 @@ def test_watch_page_is_served_as_html(monkeypatch, freeda_home):
     """The watch route returns a player page that points at the /p/ stream."""
     import urllib.request
 
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     freeda_home.mkdir(parents=True, exist_ok=True)
     url = movie_providers.RELAY.url_for("https://cdn.example/index.m3u8",
@@ -215,7 +215,7 @@ def test_watch_page_is_served_as_html(monkeypatch, freeda_home):
 
 
 def test_master_rewrite_drops_the_tiles_preview():
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     master = "\n".join([
         "#EXTM3U",
@@ -233,7 +233,7 @@ def test_master_rewrite_drops_the_tiles_preview():
 
 def test_relay_advertises_the_public_base_off_lan():
     """A full external base is used verbatim; a bare LAN host still gets the port."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     relay = movie_providers.PlaylistRelay()
     relay._public = "https://freeda.example.ts.net"
@@ -256,7 +256,7 @@ def test_relay_base_prefers_the_configured_public_url(monkeypatch, freeda_home):
 
 def test_relay_config_reads_the_files_a_tunnel_writes(monkeypatch, freeda_home):
     """Env wins; the supervisor's files are the fallback for a changing URL."""
-    import relay_config
+    from freeda_app.runtime import relay_config
 
     monkeypatch.delenv("FREEDA_RELAY_BASE_URL", raising=False)
     monkeypatch.delenv("FREEDA_RELAY_PORT", raising=False)
@@ -273,7 +273,7 @@ def test_relay_config_reads_the_files_a_tunnel_writes(monkeypatch, freeda_home):
 
 def test_relay_pins_the_port_from_env(monkeypatch, freeda_home):
     """FREEDA_RELAY_PORT makes handed-out links survive a restart."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     monkeypatch.setenv("FREEDA_RELAY_PORT", "58235")
     assert movie_providers.PlaylistRelay()._fixed() == 58235
@@ -283,7 +283,7 @@ def test_relay_pins_the_port_from_env(monkeypatch, freeda_home):
 
 def test_relay_config_keeps_a_stable_secret(freeda_home):
     """The HMAC key is created once and reused, so tokens outlive a process."""
-    import relay_config
+    from freeda_app.runtime import relay_config
 
     first = relay_config.token_secret()
     assert len(first) >= 16 and relay_config.token_secret() == first
@@ -291,7 +291,7 @@ def test_relay_config_keeps_a_stable_secret(freeda_home):
 
 def test_relay_tokens_survive_a_restart(freeda_home):
     """A pinned port is useless if the signing key changes, so it is persisted."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     freeda_home.mkdir(parents=True, exist_ok=True)
     before = movie_providers.PlaylistRelay()
@@ -302,7 +302,7 @@ def test_relay_tokens_survive_a_restart(freeda_home):
 
 def test_warm_movie_relay_starts_only_with_a_public_base(monkeypatch, freeda_home):
     """At boot the relay binds early so an old link opens without a new request."""
-    import movie_providers
+    from freeda_app.surfaces import movie_providers
 
     freeda_home.mkdir(parents=True, exist_ok=True)
     fresh = movie_providers.PlaylistRelay()

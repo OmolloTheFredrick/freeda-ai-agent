@@ -72,8 +72,8 @@ def main() -> int:
     code = tmp / "code"
     (code / "conversations").mkdir(parents=True)
 
-    import code_backend
-    import freeda_sessions
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import freeda_sessions
     from freeda_core import archive, compaction, recall, segment, session_model
 
     freeda_sessions.session_dir = lambda: sessions          # type: ignore[assignment]

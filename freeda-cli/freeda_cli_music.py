@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 from freeda_cli_config import MUSIC_STATE_PATH
-from freeda_cli_utils import find_bin, pid_alive, player_processes, request_restart
+from freeda_cli_utils import find_bin, package_file, pid_alive, player_processes, request_restart
 
 # Where the player writes its diagnostics. Truncated on every start, so it
 # always describes the most recent run.
@@ -66,6 +66,7 @@ def _find_script() -> Path | None:
         candidates.append(Path(app_path).resolve().parent / "music_player.py")
     here = Path(__file__).resolve().parent
     candidates += [
+        package_file("music_player.py", "surfaces"),
         Path.cwd() / "music_player.py",
         here.parent / "music_player.py",
         here / "music_player.py",

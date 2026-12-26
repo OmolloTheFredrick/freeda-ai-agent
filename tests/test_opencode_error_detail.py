@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-import agent
+from freeda_app.cli import agent
 
 VERSION_WARNING = ("Warning: Server at http://127.0.0.1:50279 has version 2.3.0; "
                    "this client is 2.3.2. Continuing anyway.")

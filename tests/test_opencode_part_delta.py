@@ -13,7 +13,7 @@ import os
 import types
 from pathlib import Path
 
-import agent
+from freeda_app.cli import agent
 
 
 def _write_fake(tmp_path: Path, stdout: str) -> Path:

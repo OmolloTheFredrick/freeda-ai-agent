@@ -10,8 +10,8 @@ it fails if ``on_top=True`` ever returns to a player window.
 """
 from __future__ import annotations
 
-import media_player
-import radio_player
+from freeda_app.surfaces import media_player
+from freeda_app.surfaces import radio_player
 
 
 # ---------------------------------------------------------------------------

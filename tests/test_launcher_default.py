@@ -5,7 +5,7 @@ flag stays in place after the default flip, so the old path is one env var away.
 """
 from __future__ import annotations
 
-import freeda
+from freeda_app.surfaces import freeda
 
 
 def test_the_default_is_the_multi_window_launcher(monkeypatch):

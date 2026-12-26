@@ -1,7 +1,7 @@
 """The wire shape of a phone turn's events: tool detail kept, but bounded."""
 from __future__ import annotations
 
-import mobile_bridge
+from freeda_app.bridges import mobile_bridge
 
 
 def test_tool_start_keeps_its_arguments():

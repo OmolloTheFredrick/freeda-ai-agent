@@ -1,0 +1,4 @@
+{
+ "_comment": "File-length ratchet pins (2026-12-20). Grandfathered files may only shrink; regenerate downward with scripts/check_file_length.py --shrink. Never raise a pin.",
+ "pins": {}
+}
