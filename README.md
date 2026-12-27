@@ -6,10 +6,13 @@ Freeda's desktop interface is built from several `pywebview` windows: the assist
 
 ## Start Freeda
 
-Launch Freeda from this directory:
+Launch Freeda through its CLI (or directly as a package script):
 
 ```bash
-python freeda.py
+freeda wake            # the big orb
+freeda wake dashboard  # the full desktop set
+# or directly:
+python app/freeda_app/surfaces/freeda.py
 ```
 
 Freeda loads local settings from `.env` when present. Its weather, system, Jira, news, and recent-file panels start their background refresh workers as the windows finish loading.
@@ -24,18 +27,24 @@ To use local Qwen for news summaries, start the backend configured in `freeda.co
 
 ## Setup
 
-Use the Python environment configured for this project. The checked-in `requirements.txt` currently pins only `iskg==0.4.12`; it is not a complete dependency lock for the composite app. Freeda also imports `pywebview`, `requests`, `psutil`, `python-dotenv`, and `pyttsx3`; media features use `yt-dlp`. PyClaw is needed for the agent-backed routes and Jira tools.
-
-For example, create and activate a virtual environment, then install the listed requirement and the app's runtime dependencies:
+The repository is a **uv workspace** with three member packages: `core/` (freeda-core —
+the kernel), `app/` (freeda-app — surfaces, bridges, workers, tools, integrations) and
+`freeda-cli/` (the control-panel CLI). Python 3.12, macOS-targeted (Apple silicon for
+the local MLX models). One command builds the whole environment, locked by `uv.lock`:
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install pywebview requests psutil python-dotenv pyttsx3 yt-dlp
+uv sync --all-packages --all-extras
 ```
 
-Install or activate PyClaw in the same environment using the setup appropriate to your PyClaw installation. The repository does not currently declare or pin its distribution/version. On macOS, `pywebview` may also require its platform GUI dependencies.
+That creates `.venv` with everything: `pywebview`, `requests`, `psutil`, `python-dotenv`,
+`pyttsx3`, `yt-dlp`, the media and model stack, and PyClaw (`openclaw-py`) for the
+agent-backed routes and Jira tools. Activate it with `source .venv/bin/activate` or
+prefix commands with `.venv/bin/`.
+
+pip users instead install the compiled layers in `requirements/` — see
+`requirements/README.md` — or install the members individually in dependency order
+(`core`, then `app`, then `freeda-cli`). On macOS, `pywebview` may also require its
+platform GUI dependencies.
 
 ## Freeda CLI: local model server
 
@@ -45,15 +54,15 @@ The `freeda` command in `freeda-cli/` starts and detects an inference backend. O
 
 Qwen3.5 support requires a recent `mlx-lm`. Use Python 3.12 for this environment; current `mlx-openai-server` releases require Python 3.11 or 3.12. From the project root, create a virtual environment if you do not already have one, activate it, then install the CLI and server:
 
+`uv sync --all-packages --all-extras` (see Setup) already installs the CLI and the
+MLX server into the same `.venv` — nothing further is needed. With pip instead:
+
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install --no-build-isolation -e ./freeda-cli
 python -m pip install mlx-openai-server
 ```
 
-If `.venv` already exists, do not recreate it; activate it and run the install commands. `--no-build-isolation` uses the setuptools already installed in the environment. Check that it has the expected versions and architecture:
+`--no-build-isolation` uses the setuptools already installed in the environment. Check that it has the expected versions and architecture:
 
 ```bash
 python --version
@@ -227,18 +236,17 @@ Env overrides: `FREEDA_BASE_PROVIDER` / `FREEDA_BASE_MODEL` / `FREEDA_BASE_API_K
 
 | Command | Description |
 |---|---|
-| `python agent.py` | Start Freeda's PyClaw agent in a terminal REPL. |
-| `python main.py` | Launch the standalone TechCrunch and Qwen news widget. This is separate from Freeda's dashboard. |
-| `python music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music` (`restart` reloads it in place). |
-| `python radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio` (`restart` reloads it in place). |
-| `python video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video` (`restart` reloads it in place), and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too; `restart` reloads it in place). |
-| `python workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda wake workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
-| `python ide.py` | Open Freeda Code, the standalone IDE (also embedded in the workspace as an overlay). It edits `FREEDA_PROJECT` or the current folder, with a file tree, editor, terminal, Freeda chat and a git panel (status, graph, branches, worktrees, stage, commit, switch, fetch, AI commit messages and reviews). |
-| `python github.py` | Open Freeda GitHub: pull requests, issues, Actions runs and the local repository graph, with Freeda reviews and triage. Everything on GitHub goes through your `gh` login; the Local tab works without it. Also available to Freeda through the `app` tool (`app open github`). |
-| `python test_jira.py` | Manually check Jira connectivity; requires valid Jira credentials. |
-| `python mobile_bridge.py` | Serve the Freeda phone app (`freeda-mobile/expo-freda-mobile`) on `ws://0.0.0.0:18789` (token `FREEDA_MOBILE_TOKEN`). See below. |
+| `python app/freeda_app/cli/agent.py` | Start Freeda's PyClaw agent in a terminal REPL. |
+| `python app/freeda_app/surfaces/main.py` | Launch the standalone TechCrunch and Qwen news widget. This is separate from Freeda's dashboard. |
+| `python app/freeda_app/surfaces/music_player.py` | Launch the standalone music player (`mini` for the compact bar). Also available as `freeda music` (`restart` reloads it in place). |
+| `python app/freeda_app/surfaces/radio_player.py` | Launch the standalone radio mini player (`--full` for the saved-station list). Also available as `freeda radio` (`restart` reloads it in place). |
+| `python app/freeda_app/surfaces/video_player.py` | Launch the standalone video player (`mini` for the compact bar; a URL or search opens it there). Full screen is F, and mini mode keeps playing in the thumbnail. Also available as `freeda video` (`restart` reloads it in place), and as a movie player with built-in search via `freeda movie` (run it with no title to browse movies and shows; series play too; `restart` reloads it in place). |
+| `python app/freeda_app/surfaces/workspace.py` | Launch Freeda's full desktop workspace on its own: the chat UI with sessions, modes, the orb dock, and the diagnostics panel. Also available as `freeda wake workspace` (`off` closes it, `restart` reloads it, `status` reports it). The workspace opens without a backend; start one with `freeda power up` for local replies. |
+| `python app/freeda_app/surfaces/ide.py` | Open Freeda Code, the standalone IDE (also embedded in the workspace as an overlay). It edits `FREEDA_PROJECT` or the current folder, with a file tree, editor, terminal, Freeda chat and a git panel (status, graph, branches, worktrees, stage, commit, switch, fetch, AI commit messages and reviews). |
+| `python app/freeda_app/surfaces/github.py` | Open Freeda GitHub: pull requests, issues, Actions runs and the local repository graph, with Freeda reviews and triage. Everything on GitHub goes through your `gh` login; the Local tab works without it. Also available to Freeda through the `app` tool (`app open github`). |
+| `python app/freeda_app/bridges/mobile_bridge.py` | Serve the Freeda phone app (`freeda-mobile/expo-freda-mobile`) on `ws://0.0.0.0:18789` (token `FREEDA_MOBILE_TOKEN`). See below. |
 
-`jira.py` and `notes.py` launch standalone interface prototypes. Their mock controls do not connect to Jira or note storage; the actual Jira integrations are `jira_client.py`, `jira_tools.py`, and the Jira panel embedded in `freeda.py`. `ide.py` and `github.py` are connected: they share `gitkit.py` for real git and `gh` data, and the workspace embeds the IDE page directly.
+`jira.py` and `notes.py` launch standalone interface prototypes. Their mock controls do not connect to Jira or note storage; the actual Jira integrations are `app/freeda_app/integrations/jira_client.py` and `jira_tools.py` there, and the Jira panel embedded in `freeda.py`. `ide.py` and `github.py` are connected: they share the `gitkit` modules for real git and `gh` data, and the workspace embeds the IDE page directly.
 
 ### Freeda on your phone
 
@@ -266,15 +274,23 @@ Files attached on the desktop or the phone reach every mode:
 
 ## Project map
 
-- `freeda.py` — main multi-window dashboard and embedded widgets.
-- `assistant.py`, `local_qwen_client.py`, `agent.py` — assistant orchestration, model routing, PyClaw tools, and REPL.
-- `brains.py` — the base/think/code brain chains and their candidate resolution (`freeda brain`).
-- `jira_client.py`, `jira_tools.py` — Jira REST client and assistant search/read/create tools.
-- `mini_orb.py`, `orb_widget.py` — launcher and main orb interfaces.
-- `media_player.py`, `media_core.py`, `music_player.py`, `radio_player.py`, `video_player.py` — media widgets: the video/dock hub, the shared page shell, and the standalone music, radio, and video players.
-- `recent_work.py` — recent-file panel and scanner.
-- `main.py`, `news_widget.py`, `weather_widget.py`, `system_widget.py`, `metrics_widget.py`, `jira_widget.py` — standalone or overlapping widget implementations.
-- `docs/PROJECT_ATLAS.md` — detailed architecture, configuration, storage, and code reference.
+The repository is a uv workspace; the root holds no loose Python modules:
+
+- `core/freeda_core/` — the kernel: memory, sessions, access, coding agents, tasks, calendar.
+- `app/freeda_app/surfaces/` — the pywebview surfaces: `freeda.py` (orb launcher and embedded widgets), `workspace.py` (desktop workspace), `mini_orb.py`, `orb_widget.py`, the media players (`media_player.py`, `music_player.py`, `radio_player.py`, `video_player.py`), `ide.py`, `github.py`, `terminal.py`, and the standalone widgets.
+- `app/freeda_app/runtime/` — the turn machinery: `assistant.py`, `local_qwen_client.py` (model routing), `brains.py` (the base/think/code brain chains, `freeda brain`), `live_turn.py`, `context.py`, `approvals.py`.
+- `app/freeda_app/cli/` — `agent.py`, the PyClaw terminal agent and TUI.
+- `app/freeda_app/bridges/` — `mobile_bridge.py` (the phone bridge), `telegram_bridge.py`, `freeda_server.py`.
+- `app/freeda_app/tools/` + `app/freeda_app/integrations/` — the agent tool layer; Jira (`jira_client.py`, `jira_tools.py`), gmail/brevo/m365, mpesa, career, media support.
+- `app/freeda_app/workers/` — spawn-target workers (transcription, dictation, lyrics, notifications).
+- `freeda-cli/` — the `freeda` command (backend power, wake, restart, brain, codex).
+- `assets/` — the surfaces' HTML/CSS/JS frontends, extracted from the Python modules.
+- `tests/` — the automated suite; `tests/harness/` — standalone harness scripts.
+- `docs/PROJECT_REFERENCE.md` — structural reference; `docs/PROJECT_ATLAS.md` — detailed architecture (structure only, stale on status).
+
+Files are capped at **700 lines** by project rule — enforced in the test suite and CI
+(`scripts/check_file_length.py`); large modules are split into facade + leaf modules
+that share the original import path.
 
 ## Troubleshooting
 
@@ -283,4 +299,16 @@ Files attached on the desktop or the phone reach every mode:
 - **Media search or playback fails:** check that `yt-dlp` is installed and the network is available.
 - **A standalone demo looks disconnected:** that is expected for the `jira.py` and `notes.py` prototype windows; they are UI-only. `ide.py` and `github.py` are connected (see "Other programs in this folder").
 
-There is no automated test suite or complete dependency lockfile in the repository. `test_jira.py` is a manual connectivity check, not an automated test suite.
+## Tests and CI
+
+The automated suite lives in `tests/` (1,800+ tests, fakes for every backend — no live
+calls). Run it against your own baseline:
+
+```bash
+PYTHONPATH=. .venv/bin/python -m pytest tests/ -q
+```
+
+`uv.lock` is the complete dependency lockfile. CI (`.github/workflows/ci.yml`) lints
+with ruff, compiles every module, enforces the file-length budget, and runs the suite
+on macOS; six pre-existing failures are deselected there with a note — fix them, do not
+extend the list.
