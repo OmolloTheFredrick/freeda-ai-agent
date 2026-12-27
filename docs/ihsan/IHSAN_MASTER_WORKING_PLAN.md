@@ -192,6 +192,15 @@ board pack end-to-end, security validated, measurable CEO time saved vs discover
 - [ ] W1.7 Help and tour: five-step tour (~2 min), per-page help, help routing
   (it@ihsanfund.org for access/usage, ihsan@ihsanfund.org for meetings/papers/travel — agent
   drafts replies for CEO approval). [BL §17a, §12]
+- [ ] W1.7a Core persona instructions: each persona doc ends with an **Annex: Core persona
+  instructions** — the starting draft of the system prompt the developer loads. These are
+  implementation inputs, kept as Ihsan documents in SharePoint (model-independence rule),
+  refined with the CEO during the build. Key invariant already visible in the IA annex:
+  "You prepare; people decide", evidence-first sceptical-analyst posture, never guess, units
+  and currency checks on every input, sharia compliance/no mining/no informal payments,
+  Adeso–Ihsan separation, reserved-matters checks, donor-water surplus restriction. Also
+  the first concrete endowment figure anywhere in the pack: **target USD 50 million by
+  2035**. Extract all three annexes when building the persona runtime.
 - [ ] W1.7b Quality standards on every output [WF §12]: every number links to its source
   (document, quote, dataset or stated assumption); every model has an assumptions sheet
   separating confirmed figures / estimates / partner claims / unverified items; key
