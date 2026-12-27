@@ -9,6 +9,7 @@ from typing import Any
 from .audit import AuditJournal
 from .authority import AuthorityService
 from .controlbook import Controlbook
+from .daily_loop import DailyLoop
 from .integrations import MockIntegrationPlane
 from .personas import PersonaRuntime
 from .registers import RegisterStore
@@ -31,6 +32,7 @@ class PrototypeContext:
     plane: MockIntegrationPlane
     personas: PersonaRuntime
     engine: SkillEngine
+    loop: DailyLoop
 
     @classmethod
     def build(cls, state_root: Path | str | None = None,
@@ -46,7 +48,8 @@ class PrototypeContext:
         engine.state_root = root
         register_investment_handlers(engine)
         register_operations_handlers(engine)
-        return cls(root, controlbook, audit, authority, registers, plane, personas, engine)
+        loop = DailyLoop(root / "loop")
+        return cls(root, controlbook, audit, authority, registers, plane, personas, engine, loop)
 
     def activate(self, persona_id: str, *, mode: str = "work",
                  records: set[str] | None = None):
