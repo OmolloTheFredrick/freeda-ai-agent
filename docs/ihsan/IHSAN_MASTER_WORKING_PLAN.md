@@ -24,6 +24,10 @@ Every task cites its source section so nothing can be silently dropped.
 | `chief-of-staff-design.md` | 564 | CoS persona: role, 28 skills, authority, escalation, consultation, parameters, build reqs, tests, open items |
 | `workflows-and-controls.md` | 263 | Operating principles, users/access, authority levels, approval routes, signatories, schedules, escalation, data classification, security, hosting, quality, logging, reference tables, testing, success measures, CEO parameters, glossary |
 
+Plus derived artifacts: `SKILL_REGISTER.md` — all 67 skills indexed with trigger/output/
+approval/steps-count per skill (mechanical extraction; the full step lists stay in the
+source docs); `designs/` — the OCR layer.
+
 **Confirmed duplicates (identical content, not converted):**
 `Developer_Build_List(1).docx` = `Developer_Build_List.docx`;
 `Executive_Assistant_Design(2).docx` = `(1)`. Verify by checksum if ever in doubt.
@@ -429,7 +433,7 @@ and expense claims, Travel documents, Trip reports); Invitations and events; Com
   weekly look-ahead; document production; translation; travel/expenses; board/committee
   arrangements; contacts; records/quick answers; meeting setup by voice; recording/minutes;
   invitations/events; communications; cover-when-away + gifts incl. gift logging) — read
-  each skill spec when building.
+  each skill spec when building; the completeness index is `client-pack/SKILL_REGISTER.md`.
 - [ ] W7.12 Sensitive-matters rules per EA §7; authority per §8; escalation/security per §9;
   consultation per §10; parameters per §11.
 - [ ] W7.13 Visual-read EA PDFs (main + 27 subpages) against `client-pack/designs/
