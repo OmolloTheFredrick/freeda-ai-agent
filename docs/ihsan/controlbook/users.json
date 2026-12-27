@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "version": "0.1.0",
+  "status": "draft",
+  "source_of_truth": "workflows-and-controls.md \u00a73 + developer-build-list.md \u00a715 (reconciled 2026-12-27; BL wins on conflict)",
+  "access_review_rule": "reviewed every quarter; removed the same day a role or engagement ends, on every device",
+  "signin_model": "Microsoft Entra ID two-step sign-in; guests use their own email addresses; one sign-in per device with Authenticator, stays signed in; no face/fingerprint step; passkey optional. Only the CEO, the agent and it@ihsanfund.org hold ihsanfund.org accounts.",
+  "users": [
+    {
+      "id": "ceo",
+      "role": "CEO",
+      "sees": "everything in the agent workspace; in the portal: what members see, the reading tracker, group discussions, messages to her \u2014 never other members' private messages, members-only discussions or private notes",
+      "can_approve": "all level-2 actions",
+      "portal_groups": [
+        "board",
+        "investment-committee",
+        "audit-and-risk"
+      ],
+      "notes": "attends board without a vote (seat to be confirmed from the articles); never approves her own trips, claims or advances"
+    },
+    {
+      "id": "board-chair",
+      "role": "board chair",
+      "sees": "board portal: board material and a For you list; each item shows only its own documents; no access to the CEO's workspace",
+      "can_approve": "CEO trips (or over-budget trips), expense claims and cash advances; payments while the CEO is away; year planner; draft agenda/papers review with the other chairs; draft minutes first review; signs adopted minutes; letters under the chair's name",
+      "portal_groups": [
+        "board"
+      ],
+      "notes": "every approval reported to the CEO the same day"
+    },
+    {
+      "id": "investment-committee-chair",
+      "role": "investment committee chair",
+      "sees": "board portal (board and committee groups: packs, full deal memos, pipeline and portfolio reports) and a For you list; may ask questions on papers and ask the Investment Analyst for analysis with the CEO copied; no access to the CEO's inbox, calendar, travel or contacts",
+      "can_approve": "investment memo review; calling deal meetings; committee agenda and draft committee minutes; backup approver for agreed level-2 actions within board limits when the CEO is away (not payments \u2014 payments go to the board chair)",
+      "portal_groups": [
+        "board",
+        "investment-committee"
+      ],
+      "notes": "backup-approver action list UNKNOWN until board delegation"
+    },
+    {
+      "id": "treasurer",
+      "role": "treasurer (director; chairs the audit and risk committee)",
+      "sees": "board portal (board and audit-and-risk groups) and a For you list",
+      "can_approve": "the audit and risk committee report and agenda; reviews the draft board agenda and papers with the other two chairs",
+      "portal_groups": [
+        "board",
+        "audit-and-risk"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "adeso-cfo",
+      "role": "Adeso CFO acting as group CFO (10\u201315% of his time)",
+      "sees": "only his own work, in the portal as a guest: audit-and-risk papers to prepare and the committee group; investment memos and models at his review step; group finance report, management accounts, group pack, cash forecast, budgets, controls reports; finance folders in SharePoint. Not the full board pack, not the CEO's workspace, not other people's messages or members' documents",
+      "can_approve": "nothing \u2014 prepares, reviews, comments and presents; attends the audit and risk committee without a vote; not a bank signatory; attends board meetings only when the board chair invites him",
+      "portal_groups": [
+        "audit-and-risk"
+      ],
+      "notes": "once the ERP is in place the agent drafts the bookkeeping and a person posts the entries"
+    },
+    {
+      "id": "company-secretary",
+      "role": "company secretary (Kaplan & Stratton, outside firm, not a director)",
+      "sees": "board portal: packs, minutes and resolutions; members' documents only when a filing needs them; no messages",
+      "can_approve": "nothing \u2014 keeps the statutory registers (Ihsan holds copies), checks draft minutes within 7 days, certifies adopted minutes and resolutions",
+      "portal_groups": [],
+      "notes": ""
+    },
+    {
+      "id": "board-member",
+      "role": "board or committee member",
+      "sees": "board portal: packs, past meetings, governance library, items to sign/vote/comment; Messages (group discussions, private messages, members-only discussions, comments on papers); sees only the groups they belong to",
+      "can_approve": "board decisions, votes, signatures and comments on draft minutes, in the portal",
+      "portal_groups": [
+        "per-membership"
+      ],
+      "notes": "private messages visible only to participants \u2014 not the CEO, not the agent, not Adeso IT"
+    },
+    {
+      "id": "sharia-panel",
+      "role": "sharia panel (Ibrahim Lethome as director and lead; a paid independent scholar)",
+      "sees": "documents sent for sharia review; Ibrahim additionally sees the board portal as a director; the independent scholar has the sharia-review view only",
+      "can_approve": "sharia statements on investment memos and sharia review outcomes",
+      "portal_groups": [],
+      "notes": "if the two disagree, the more cautious view applies or an outside scholar rules"
+    },
+    {
+      "id": "consultant",
+      "role": "consultant",
+      "sees": "only the folder for their engagement, removed the day it ends",
+      "can_approve": "nothing",
+      "portal_groups": [],
+      "notes": ""
+    },
+    {
+      "id": "business-manager",
+      "role": "business manager (later)",
+      "sees": "their own company's reporting folder",
+      "can_approve": "nothing in the agent",
+      "portal_groups": [],
+      "notes": "scope to be agreed with the CEO \u2014 BL \u00a719 still-to-design"
+    },
+    {
+      "id": "adeso-it",
+      "role": "Adeso IT",
+      "sees": "accounts, permissions, security settings and technical logs \u2014 never the content of portal messages, comments or private notes",
+      "can_approve": "technical changes",
+      "portal_groups": [],
+      "notes": "important settings changed only together with the CEO"
+    },
+    {
+      "id": "developer",
+      "role": "developer",
+      "sees": "configuration and logs; Confidential or Restricted content only when needed for a fix, with CEO approval",
+      "can_approve": "nothing",
+      "portal_groups": [],
+      "notes": "pro bono engagement per the Scope of Work"
+    }
+  ],
+  "open_questions": [
+    "The CEO's board seat: attending without a vote for now; to be confirmed from the articles of association.",
+    "What the sharia scholar, consultants and business managers can and cannot see in detail, and where they work \u2014 BL \u00a719 still-to-design.",
+    "Whether guests need extra Microsoft licences \u2014 developer and Adeso IT confirm."
+  ]
+}

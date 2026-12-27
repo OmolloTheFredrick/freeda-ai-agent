@@ -780,7 +780,7 @@ already built much of the agent") — this sequencing is ours, derived from succ
 | `core/freeda_core/ihsan_personas/` | offline persona prototype | reuse assessment per prototype — separate task, see below |
 
 **Reconciliation tasks created by this plan:**
-- [ ] R1: diff controlbook authority matrix vs BL §15 + WF §4–6 line by line; record deltas in `docs/decisions/`.
+- [x] R1: diff controlbook authority matrix vs BL §15 + WF §4–6 line by line; record deltas in `docs/decisions/`. **Done 2026-12-27 — decision 0253; authority.json rev 0.3.0 (32 actions, 12 approval routes, signatories, UX rules) + new `users.json` visibility matrix (12 roles), both schema-valid.**
 - [ ] R2: audit persona delivery plan + phases against converted client docs; annotate superseded content.
 - [ ] R3: assess what `ihsan_personas/` prototype code is reusable for skill implementations.
 - [x] R4: extract every test listed in the three persona design docs' testing sections into a master test register. **Done 2026-12-27 — §10 of this plan, 54 tests.**
