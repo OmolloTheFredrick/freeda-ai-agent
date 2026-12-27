@@ -58,6 +58,9 @@
           "meaning": {
             "type": "string",
             "minLength": 1
+          },
+          "move_rule": {
+            "type": "string"
           }
         }
       }
@@ -162,6 +165,24 @@
         "type": "string",
         "minLength": 1
       }
+    },
+    "source_of_truth": {
+      "type": "string"
+    },
+    "approval_routes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "signatories": {
+      "type": "object"
+    },
+    "approval_ux_rules": {
+      "type": "object"
     }
   }
 }

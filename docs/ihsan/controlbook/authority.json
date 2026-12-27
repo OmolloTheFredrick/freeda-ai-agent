@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "draft",
   "levels": [
     {
@@ -11,7 +11,8 @@
     {
       "level": 2,
       "name": "ask",
-      "meaning": "External or consequential action held until the exact artifact/version is approved."
+      "meaning": "External or consequential action held until the exact artifact/version is approved.",
+      "move_rule": "The CEO may move an action from level 2 to level 1 after the agent has handled it reliably for at least one month, and only through her setting \u2014 never automatically. Level 3 actions cannot be moved. (Workflows \u00a74, BL \u00a716)"
     },
     {
       "level": 3,
@@ -129,8 +130,10 @@
       "amount_threshold": null,
       "notification_copy": [],
       "required_approver": "ceo",
-      "backup_approvers": [],
-      "notes": "Travel preferences and budget parameters remain open inputs."
+      "backup_approvers": [
+        "investment-committee-chair-within-board-limits"
+      ],
+      "notes": "Travel preferences and budget parameters open; payment itself stays human-controlled (level 3)."
     },
     {
       "action": "change_calendar",
@@ -299,12 +302,290 @@
       "required_approver": null,
       "backup_approvers": [],
       "notes": "Human-only: no executable tool exists."
+    },
+    {
+      "action": "access_bank_portal",
+      "level": 3,
+      "description": "Access any bank or payment portal.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "No bank login exists for the agent; the maker is a person. (WF \u00a74, BL \u00a713)"
+    },
+    {
+      "action": "schedule_payment",
+      "level": 3,
+      "description": "Schedule a payment (distinct from preparing one).",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Payments are prepared as drafts but never scheduled/made/approved by the agent. (WF \u00a74)"
+    },
+    {
+      "action": "edit_erp_entries",
+      "level": 3,
+      "description": "Edit or post-final ERP entries.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Agent creates draft entries and payment requests only. (BL \u00a713)"
+    },
+    {
+      "action": "delete_records",
+      "level": 3,
+      "description": "Delete records, email or logs.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Correction by appending a new line; nothing is deleted. (BL \u00a717)"
+    },
+    {
+      "action": "share_restricted_external",
+      "level": 3,
+      "description": "Share Restricted-classified data outside Ihsan.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Data-classification enforcement. (WF \u00a74, \u00a79)"
+    },
+    {
+      "action": "speak_for_ceo",
+      "level": 3,
+      "description": "Speak for the CEO in calls or meetings.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "The note-taker listens and transcribes; never speaks for her. (WF \u00a74, BL \u00a715)"
+    },
+    {
+      "action": "final_legal_tax_sharia_opinion",
+      "level": 3,
+      "description": "Give a final legal, tax or sharia opinion.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "First view plus recommend the lawyer/advisor. (WF \u00a74)"
+    },
+    {
+      "action": "change_security_settings",
+      "level": 3,
+      "description": "Change user access, signatories, approval limits or security settings.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Board cannot change anything without the CEO and Adeso IT together. (BL \u00a716)"
+    },
+    {
+      "action": "esign_document",
+      "level": 3,
+      "description": "Electronically sign any document.",
+      "external": true,
+      "human_only": true,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": null,
+      "backup_approvers": [],
+      "notes": "Legal documents signed by humans through the e-signature service. (BL \u00a712)"
+    },
+    {
+      "action": "accept_or_decline_meeting",
+      "level": 2,
+      "description": "Accept or decline a meeting on the CEO's behalf.",
+      "external": true,
+      "human_only": false,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": "ceo",
+      "backup_approvers": [
+        "investment-committee-chair-within-board-limits"
+      ],
+      "notes": "CEO approves every one until she changes the setting; internal meetings acceptable without asking: none at launch. (EA \u00a711)"
+    },
+    {
+      "action": "engage_consultant",
+      "level": 2,
+      "description": "Engage a consultant.",
+      "external": true,
+      "human_only": false,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": "ceo",
+      "backup_approvers": [
+        "investment-committee-chair-within-board-limits"
+      ],
+      "notes": "CoS drafts terms of reference (with IA for deal work); CEO approves. (WF \u00a75)"
+    },
+    {
+      "action": "post_reply_under_ceo_name",
+      "level": 2,
+      "description": "Post a reply to a board member under the CEO's name in the portal.",
+      "external": true,
+      "human_only": false,
+      "persona": null,
+      "record_type": null,
+      "amount_threshold": null,
+      "notification_copy": [],
+      "required_approver": "ceo",
+      "backup_approvers": [],
+      "notes": "Agent drafts; CEO approves before posting. (BL Dec-26 log)"
     }
   ],
   "open_questions": [
-    "The Workflows, Controls and Operating Parameters document is still missing, so amount thresholds, stage-specific approvers and backup approvers are not final.",
-    "Persona-specific rows, record-type-specific rows, amount thresholds and notification/copy rules are explicitly null or empty because the missing controls document has not supplied them.",
-    "Whether any calendar operations can become internal tentative holds depends on explicit calendar rules.",
-    "The backup approver and delegation-of-authority rules are not yet supplied."
-  ]
+    "Delegation-of-authority amounts and limits: UNKNOWN until the board adopts them. Built as empty settings; level 2 actions wait for the CEO meanwhile.",
+    "Which exact level-2 actions the investment committee chair may approve as backup, and within what limits: UNKNOWN until board delegation. Structure confirmed; the list is not.",
+    "Whether a yearly CEO travel budget will replace per-trip board-chair approval: open client decision (BL \u00a721).",
+    "Whether the treasurer becomes a fourth signatory: open client decision.",
+    "E-signature validity for resolutions in Kenya and Somalia: lawyers to confirm; some filings may need wet signatures."
+  ],
+  "source_of_truth": "docs/ihsan/client-pack/developer-build-list.md (wins on conflict) + workflows-and-controls.md; reconciled 2026-12-27",
+  "approval_routes": {
+    "investment_memo": [
+      "investment_analyst_drafts",
+      "sharia_lead_statement",
+      "ceo_approves",
+      "adeso_cfo_reviews",
+      "ic_chair_reviews",
+      "ic_deal_meeting_or_quarterly",
+      "board_if_above_committee_limits",
+      "adeso_kenya_consent_if_reserved_matter"
+    ],
+    "board_pack": [
+      "papers_started_6wk_before",
+      "planning_meeting_three_chairs_1mo_before",
+      "drafts_to_three_chairs_3wk_before_feedback_4wd",
+      "ic_report_approved_by_ic_chair",
+      "ar_report_approved_by_treasurer",
+      "cos_assembles_fixed_order",
+      "ceo_approves",
+      "pack_complete_14d_before_warning_10d"
+    ],
+    "formal_notice": [
+      "cos_prepares_ks_template",
+      "ceo_approves",
+      "ea_sends_from_ihsan_address_copy_ks"
+    ],
+    "minutes": [
+      "agent_drafts",
+      "cos_checks",
+      "chair_and_ks_within_7d",
+      "members_within_14d",
+      "feedback_10d",
+      "adopted_next_meeting",
+      "chair_signs_in_portal"
+    ],
+    "meeting_requests": [
+      "ea_finds_times_and_drafts",
+      "ceo_approves_every_one_until_setting_changed",
+      "sent_from_ihsan_address_as_office_of_ceo",
+      "followup_after_2wd"
+    ],
+    "ceo_trips_claims_advances": [
+      "ea_prepares",
+      "cos_checks_against_policy",
+      "board_chair_approves_in_portal",
+      "never_the_ceo_herself",
+      "claims_within_14d_of_return"
+    ],
+    "payments": [
+      "agent_prepares_and_checks",
+      "no_vetting_no_payment",
+      "ceo_approves",
+      "maker_enters_at_bank",
+      "two_of_three_signatories_release",
+      "ceo_away_board_chair_approves_ic_chair_only_signs",
+      "agent_reconciles_and_files_proof"
+    ],
+    "purchases": [
+      "request",
+      "quotes_three_above_procurement_limit",
+      "order_under_delegation",
+      "invoice_matched_to_order_and_delivery",
+      "then_payments_route"
+    ],
+    "outgoing_emails_documents": [
+      "lead_persona_drafts",
+      "ceo_approves",
+      "or_ic_chair_as_backup_within_board_limits"
+    ],
+    "contracts": [
+      "cos_reviews_or_drafts",
+      "ceo",
+      "external_lawyer_before_signature"
+    ],
+    "policies": [
+      "cos_drafts",
+      "lawyer_review_where_legal",
+      "board_adopts"
+    ],
+    "reserved_matters": [
+      "cos_prepares_consent_request",
+      "not_final_until_adeso_kenya_consent_recorded"
+    ]
+  },
+  "signatories": {
+    "proposal_status": "CEO proposal; board and banks to confirm; interim until finance/operations staff hired",
+    "signatories": [
+      "ceo",
+      "investment_committee_chair",
+      "board_chair"
+    ],
+    "release_rule": "any two release a payment, normally CEO plus one chair; the two chairs together when the CEO cannot be reached",
+    "away_rule": "while the CEO is away the board chair approves and the committee chair only signs, so no one both approves and releases",
+    "adeso_cfo": "not a signatory"
+  },
+  "approval_ux_rules": {
+    "undo_seconds": 15,
+    "undo_scope": "every approval and send, in workspace, phone and portal",
+    "chase_rule": "after 2 working days, again after 2 more, then to the CEO; weekends and holidays not counted; same rule for every chaser",
+    "same_day_report": "every approval by the board chair or committee chair is reported to the CEO the same day",
+    "see_before_you_approve": "the exact draft first, then Approve / Edit / Reject / Remind me later",
+    "portal_approval_is_signoff": "an approval recorded in the board portal or the app counts as the sign-off",
+    "three_distinct_actions": "approve (in app/portal) is not sign (e-signature service) is not release-money (bank, personal tokens)"
+  }
 }
