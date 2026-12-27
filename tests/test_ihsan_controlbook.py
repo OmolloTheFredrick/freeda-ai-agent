@@ -84,7 +84,8 @@ def test_skill_owner_prefixes_and_persona_skill_lists_are_consistent(personas, s
 
 def test_record_references_resolve(personas, skills, registers):
     register_ids = {row["id"] for row in registers}
-    assert len(register_ids) == len(registers) == 23
+    # 37 since 2026-12-27: the wave-2/4 system-of-record gap closed (decision 0254 follow-up)
+    assert len(register_ids) == len(registers) == 37
     for persona in personas:
         assert set(persona["owned_records"]) <= register_ids
         assert set(persona["readable_records"]) <= register_ids
@@ -117,6 +118,11 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "commitments-log",
             "calendar-meeting-state",
             "style-guide-corrections",
+            # the wave-2 registers added 2026-12-27
+            "meetings",
+            "invitations",
+            "communications",
+            "brand",
         },
         "investment-analyst": {
             "deal-register",
@@ -125,6 +131,9 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "due-diligence-trackers",
             "partner-coinvestor-register",
             "portfolio-watchlist",
+            # the wave-2/3 registers added 2026-12-27
+            "capital-raising",
+            "impact",
         },
         "chief-of-staff": {
             "entity-register",
@@ -140,6 +149,15 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "operational-gap-register",
             "asset-register",
             "insurance-register",
+            # the wave-2/4 registers added 2026-12-27
+            "declarations-of-interest",
+            "payments",
+            "payroll",
+            "people-hr",
+            "procurement",
+            "board-packs",
+            "sharia-reviews",
+            "governance-library",
         },
     }
     actual = {persona: set() for persona in PERSONA_IDS}
@@ -169,7 +187,9 @@ def test_definitions_are_versioned_and_output_templates_are_explicit(personas, s
     # skills and personas moved to 0.3.0 on 2026-12-27 when the register gap closed;
     # registers are unchanged and stay 0.2.0
     assert {row["version"] for row in skills} == {"0.3.0"}
-    assert {row["version"] for row in registers} == {"0.2.0"}
+    # registers are mixed-version since 2026-12-27: the original 23 at 0.2.0,
+    # the 14 added for the wave-2/4 gap at 0.3.0
+    assert {row["version"] for row in registers} == {"0.2.0", "0.3.0"}
     assert {row["version"] for row in personas} == {"0.3.0"}
     by_id = {row["id"]: row for row in skills}
     model_outputs = by_id["ia.financial-model"]["outputs"]

@@ -1949,7 +1949,8 @@
    }
   ],
   "record_updates": [
-   "decision-log"
+   "decision-log",
+   "capital-raising"
   ],
   "escalations": [
    {
@@ -1969,8 +1970,7 @@
    "the internal model"
   ],
   "open_questions": [
-   "Build wave inferred: capital raising is a launch surface in Build List section 9 but the persona doc gives no phase label.",
-   "System-of-record ids not yet controlled for: capital-raising. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
+   "Build wave inferred: capital raising is a launch surface in Build List section 9 but the persona doc gives no phase label."
   ],
   "source_notes": [
    "IA-18: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
@@ -2051,7 +2051,9 @@
    "publish or post externally"
   ],
   "consultations": [],
-  "record_updates": [],
+  "record_updates": [
+   "impact"
+  ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [
@@ -2059,8 +2061,7 @@
    "signed consent forms"
   ],
   "open_questions": [
-   "Build wave inferred: impact figures depend on business monthly reports, which start with the ERP connection.",
-   "System-of-record ids not yet controlled for: impact. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
+   "Build wave inferred: impact figures depend on business monthly reports, which start with the ERP connection."
   ],
   "source_notes": [
    "IA-19: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
@@ -2154,7 +2155,8 @@
    }
   ],
   "record_updates": [
-   "deal-register"
+   "deal-register",
+   "board-packs"
   ],
   "escalations": [],
   "acceptance_tests": [],
@@ -2163,8 +2165,7 @@
    "watch list"
   ],
   "open_questions": [
-   "Build wave inferred: committee reporting assumes committees are operating.",
-   "System-of-record ids not yet controlled for: board-packs. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
+   "Build wave inferred: committee reporting assumes committees are operating."
   ],
   "source_notes": [
    "IA-20: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
@@ -3698,14 +3699,13 @@
    }
   ],
   "record_updates": [
-   "decision-log"
+   "decision-log",
+   "meetings"
   ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: meetings. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "EA-16: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -3789,14 +3789,13 @@
   ],
   "consultations": [],
   "record_updates": [
-   "calendar-meeting-state"
+   "calendar-meeting-state",
+   "invitations"
   ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: invitations. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "EA-17: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -3897,13 +3896,13 @@
     "required": true
    }
   ],
-  "record_updates": [],
+  "record_updates": [
+   "communications"
+  ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: brand, communications. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "EA-18: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -4016,16 +4015,15 @@
    }
   ],
   "record_updates": [
-   "calendar-meeting-state"
+   "calendar-meeting-state",
+   "declarations-of-interest"
   ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [
    "delegation of authority settings"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: declarations-of-interest. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "EA-19: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -6441,7 +6439,8 @@
    }
   ],
   "record_updates": [
-   "compliance-calendar"
+   "compliance-calendar",
+   "sharia-reviews"
   ],
   "escalations": [
    {
@@ -6454,9 +6453,7 @@
   "dependencies": [
    "approved policies"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: board-packs, sharia-reviews. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "CoS-24: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -6585,7 +6582,9 @@
     "required": true
    }
   ],
-  "record_updates": [],
+  "record_updates": [
+   "procurement"
+  ],
   "escalations": [],
   "acceptance_tests": [],
   "dependencies": [
@@ -6593,9 +6592,7 @@
    "delegation of authority",
    "approved supplier list"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: procurement. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "CoS-25: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -6706,7 +6703,9 @@
    "publish or post externally"
   ],
   "consultations": [],
-  "record_updates": [],
+  "record_updates": [
+   "payments"
+  ],
   "escalations": [
    {
     "condition": "bank detail change request",
@@ -6720,9 +6719,7 @@
    "budget",
    "bank details on file"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: payments. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "CoS-26: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -6829,7 +6826,10 @@
     "required": true
    }
   ],
-  "record_updates": [],
+  "record_updates": [
+   "people-hr",
+   "payroll"
+  ],
   "escalations": [
    {
     "condition": "contract ends in 60 days",
@@ -6842,9 +6842,7 @@
    "staff records",
    "contracts"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: payroll, people-hr. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "CoS-27: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
@@ -6948,7 +6946,10 @@
    "publish or post externally"
   ],
   "consultations": [],
-  "record_updates": [],
+  "record_updates": [
+   "board-packs",
+   "governance-library"
+  ],
   "escalations": [
    {
     "condition": "chair item unanswered",
@@ -6966,9 +6967,7 @@
    "member list",
    "two-step sign-in"
   ],
-  "open_questions": [
-   "System-of-record ids not yet controlled for: board-packs, governance-library. The wave-2/4 register architecture (board packs, capital raising, impact, payments, payroll, people, procurement, declarations of interest, sharia reviews) needs a controlled addition to registers.json before these skills ship."
-  ],
+  "open_questions": [],
   "source_notes": [
    "CoS-28: Extracted 2026-12-27 from the persona design document in client-pack to close the register gap (67 skills); structure normalized to schema v1."
   ],
