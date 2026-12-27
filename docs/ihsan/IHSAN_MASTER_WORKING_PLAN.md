@@ -708,6 +708,16 @@ Activity log.
   limits empty-until-delegation; no automatic level moves; lead/consulted per designs;
   users/access; portal message retention/alerts; comments/notes defaults; portal email rule;
   offline reading; help addresses; Somali/Arabic built-off.
+  Additional values from the persona parameter tables not in the BL table: watch list has a
+  **third trigger — KPI red for two months** [IA §12]; turnaround-time proposals (screening
+  note one working day, first model five working days — CEO to confirm) [IA §12]; weekly
+  look-ahead Monday 9:00 with the briefing; meeting preparation notes 24 hours before
+  external meetings; internal meetings the agent may accept without asking: **none at
+  launch** [EA §11]; reforecast trigger 15% off plan; policy review cycle 12 months;
+  advisor fee alert (value NA) [CoS §9]. Empty/NA fields built but unset: largest
+  investment screened without asking, variance threshold for commentary, inflation/FX/tax
+  assumptions, JV/shareholder standard positions, travel preferences, max meetings per
+  day + buffer, agent display name.
 - [ ] W13.4 Visual-read the settings PDF against `client-pack/designs/Ihsan_Agent_Settings_Page.md`
   before sign-off.
 
