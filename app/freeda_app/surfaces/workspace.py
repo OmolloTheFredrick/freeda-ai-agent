@@ -259,6 +259,12 @@ def weave_code_conversations(data: dict[str, Any], folder: str) -> None:
     from freeda_app.runtime import code_backend
 
     conversations = code_backend.conversations_in(folder)
+    # The folder's active conversation wins over "newest": after a pointer
+    # switch the sidebar's one project row must be the conversation in use.
+    target = code_backend._real(os.path.expanduser(folder or ""))
+    active = (str(code_backend.conversation() or "")
+              if target and target == code_backend._real(code_backend.folder()) else "")
+    conversations.sort(key=lambda row: row["conversation"] != active)
     visible_conversations = {row["conversation"] for row in conversations}
     rows = [row for row in (data.get("sessions") or [])
             if code_backend.conversation_for("opencode", str(row.get("id") or ""))

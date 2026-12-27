@@ -1,3 +1,12 @@
+## 2026-12-24 — project session row follows the active code conversation
+
+- Why: after switching the code-mode pointer to "Default Session", the sidebar showed the newest "Hi Freeda?" row instead of the active conversation; opening that row moved the pointer back.
+- What changed: `weave_code_conversations` (`app/freeda_app/surfaces/workspace.py`) sorts the active conversation first (when the listed folder matches `code_backend.folder()`) before taking the one row per folder. Test `test_project_listing_prefers_the_active_conversation` added.
+- Flags: none.
+- Verification (2026-12-24): focused `tests/test_sessions.py tests/test_file_length.py tests/test_workspace_improved.py` **63 passed**; a weaver probe on the real state returned one row `conv:c-1795591061-5ea1b1` "Default Session" (611 assistant turns); `check_file_length.py` clean.
+- Restart: the desktop workspace must be restarted by the owner (the running window still has the previous listing code); no restarts were performed by the agent.
+- References: decision 0251.
+
 ## 2026-12-21 — Refresh project atlas for the uv workspace and Ihsan demo
 
 - Why: `docs/PROJECT_ATLAS.md` still described the old root-module layout and pre-workspace branch context.
