@@ -110,6 +110,14 @@
 - Verification (2026-12-20): manually checked referenced modules, CLI entry points and flag boundaries against the current branch; `git diff --check` passed. Baseline full suite: **1,841 passed / 1 failed** (known time-of-day calendar fixture failure in `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda`); evals `eval_memory` **41/41**, `eval_recall` **11/11**. No runtime code changed, so checks were not rerun after the documentation edit.
 - Rollback: revert this documentation-only change.
 - References: decision 0241.
+## 2026-12-20 — docs: turn-lifecycle race-condition audit
+
+- Why: the owner asked for a check of every race condition in the shared turn lifecycle (mobile, desktop, journal) with suggested fixes, documented.
+- What changed: added `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md` — eleven races with per-line evidence (dropped idempotency keys and a duplicate-send window, pid-reuse in stale detection, missing cross-surface single-turn enforcement, one-shot stop markers, post-finish stream appends, duplicate reconciler finishes, write ordering, non-idempotent replay, prompt-text reconciliation, poll regression flicker) plus a sequenced fix order. Added decision 0239, indexed the file in both document maps and `IMPLEMENTATION_PLAN.md`. No code changed.
+- Flags: none (documentation only).
+- Verification (2026-12-20): documentation-only change; cited lines re-grepped against `b319035`. No runtime tests required because no Python, JavaScript or workflow code changed.
+- Rollback: revert this commit.
+- References: decision 0239.
 
 ## 2026-12-20 — fix(workspace): restore career leaf runtime imports
 

@@ -228,6 +228,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Daily brief (proposed) | `docs/DAILY_BRIEF_PLAN.md`; new `freeda_core/brief.py`, `mobile_bridge.py` (`_brief_loop`) |
 | AK5 project management (implementation underway; `FREEDA_AK5` off by default) | `docs/AK5_PROJECT_MANAGEMENT_PLAN.md`; extends `task_planner` (`task_planner_tools.py`, `freeda_core/ak5.py`) |
 | Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
+| Turn-lifecycle race audit (decision 0239; audit only, nothing built) | `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
 | Voice-triggered computer use (planned; Open Skydive plan superseded by DeskDive) | `docs/DESKTOP_CONTROL_PLAN.md` (DC0–DC3; superseded), `docs/DESKDIVE_PLAN.md` (DD0–DD5); `deskdive_session.py`, `deskdive_tools.py` (planned) |
