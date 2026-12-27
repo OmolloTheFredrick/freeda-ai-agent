@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "version": "0.3.0",
+  "status": "draft",
+  "source": "Ihsan Fund AI Agent: Workflows, Controls and Operating Parameters, section 17, supplied 2026-12-20",
+  "parameters": [
+    {
+      "id": "daily-briefing-time",
+      "value": "09:00",
+      "type": "time-local",
+      "meaning": "Daily briefing delivery time in the CEO's current time zone.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": "Resolves the conflicting briefing times in the earlier persona designs."
+    },
+    {
+      "id": "follow-up-first-window-days",
+      "value": [2, 3],
+      "type": "integer-range",
+      "meaning": "First follow-up on an unanswered external request after 2 to 3 working days.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": ""
+    },
+    {
+      "id": "follow-up-second-window-days",
+      "value": [4, 5],
+      "type": "integer-range",
+      "meaning": "Second follow-up after 4 to 5 working days; escalate to the CEO after that.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": ""
+    },
+    {
+      "id": "stalled-deal-days",
+      "value": 14,
+      "type": "integer-days",
+      "meaning": "A deal with no stage movement for this many days is reported weekly as stalled.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": "Matches the investment-lifecycle weekly reporting rule in section 14."
+    },
+    {
+      "id": "compliance-alert-days",
+      "value": [60, 30, 7],
+      "type": "integer-list-days",
+      "meaning": "Compliance alert lead times in days before a deadline.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": "The 7-day not-on-track condition is also a priority escalation under section 8."
+    },
+    {
+      "id": "budget-overrun-percent",
+      "value": 10,
+      "type": "percent",
+      "meaning": "A budget line more than this percentage over triggers a priority escalation.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": ""
+    },
+    {
+      "id": "milestone-late-weeks",
+      "value": 2,
+      "type": "integer-weeks",
+      "meaning": "A milestone more than this many weeks late triggers a priority escalation.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": ""
+    },
+    {
+      "id": "backup-approver",
+      "value": "investment-committee-chair",
+      "type": "principal-reference",
+      "meaning": "The backup approver for agreed level 2 actions when the CEO is unavailable, within limits set by the board.",
+      "editable_by": "board",
+      "source_section": "17",
+      "notes": "The exact delegated actions and limits are still open until the board's delegation of authority is agreed; every backup approval is reported to the CEO the same day."
+    },
+    {
+      "id": "cfo-time-cap-percent",
+      "value": [5, 10],
+      "type": "percent-range",
+      "meaning": "The Adeso CFO acts as group CFO for no more than this share of their time.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": ""
+    },
+    {
+      "id": "return-thresholds",
+      "value": null,
+      "type": "deliberately-empty",
+      "meaning": "Investment return thresholds are empty until the board sets its investment policy; outputs must state no threshold is set rather than infer one.",
+      "editable_by": "board",
+      "source_section": "17",
+      "notes": "Mirrors the deterministic empty-threshold rule already in the controlbook escalations."
+    },
+    {
+      "id": "level2-to-level1-reliability-period",
+      "value": "1 calendar month of reliable use",
+      "type": "duration-text",
+      "meaning": "The CEO may move a level 2 action to level 1 after the agent has handled it reliably for this period; level 3 actions can never move.",
+      "editable_by": "ceo",
+      "source_section": "4",
+      "notes": "Reliability is defined in section 15: correct sourced figures, mostly light edits, passed tests and the two-week trial."
+    },
+    {
+      "id": "access-review-cadence",
+      "value": "quarterly",
+      "type": "cadence-text",
+      "meaning": "User access is reviewed every quarter and removed the same day a role or engagement ends.",
+      "editable_by": "ceo",
+      "source_section": "3",
+      "notes": ""
+    },
+    {
+      "id": "lead-and-consultation-map",
+      "value": "persona-designs",
+      "type": "configuration-reference",
+      "meaning": "Who leads each workflow and who is consulted is set in the persona designs and changeable in settings.",
+      "editable_by": "ceo",
+      "source_section": "17",
+      "notes": "The normalized consultation matrix lives in the controlbook prose section 5."
+    }
+  ],
+  "open_questions": [
+    "Exact board-delegated backup approval actions and limits.",
+    "Return threshold values once the board adopts an investment policy."
+  ]
+}

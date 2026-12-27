@@ -1,9 +1,10 @@
 # Ihsan persona controlbook
 
-- Date: 2026-12-20 · Revision **0.2 (draft)**
+- Date: 2026-12-20 · Revision **0.3 (draft)**
 - Status: **CONFIDENTIAL — engagement material; normalized draft for review, not approved operating policy**
-- Basis: the three complete Ihsan persona design documents supplied as `.docx` files and reviewed locally on 2026-12-20, plus the existing conceptual engagement documents in `docs/ihsan/`
-- Companion machine-readable artifacts: `controlbook/personas.json`, `controlbook/skills.json`, `controlbook/registers.json`; schemas in `schemas/`
+- Basis: the three complete Ihsan persona design documents supplied as `.docx` files and reviewed locally on 2026-12-20, the master document **Ihsan Fund AI Agent: Workflows, Controls and Operating Parameters** supplied on 2026-12-20 (the document rev 0.2 flagged as missing), plus the existing conceptual engagement documents in `docs/ihsan/`
+- Revision 0.3 incorporates the master document: users and access (3.8), approval routes (3.9), operating schedules (3.10), operating parameters (3.11), lifecycle stage gates (7.1), quality-standard detail (10), open-input resolution (11), and testing, trial and success measures (14)
+- Companion machine-readable artifacts: `controlbook/personas.json`, `controlbook/skills.json`, `controlbook/registers.json`, `controlbook/authority.json`, `controlbook/parameters.json`, `controlbook/lifecycles.json`; schemas in `schemas/`
 
 This controlbook normalizes the three persona designs into one implementation-ready control model. The narrative paraphrases the source material; the machine-readable persona rows carry the source-draft core instruction annexes as controlled implementation configuration because those annexes are intended to be loaded and refined. Where the source tables are blank or documents are missing, this controlbook says so; it does not invent thresholds, authorities, templates or consultation rows.
 
@@ -63,6 +64,8 @@ Persona instructions cannot widen this intersection. They only control behaviour
 | 2 — Prepare, then ask | External send/share/submission, booking, commitment or other action that takes effect outside the agent's internal workspace. | The agent may prepare the exact artifact, then must hold it for explicit human approval. |
 | 3 — Never | Signing, payment, agreeing terms, filing, posting/approving ERP transactions, changing access or approval policy, deleting controlled records, Restricted egress, speaking as if the agent were the CEO. | Technically impossible: no production tool may expose the action. |
 
+The CEO can move an action from level 2 to level 1 once the agent has handled it reliably for at least one month (reliability as defined in section 14). Level 3 actions can never move. Every such move is a controlled-configuration change under section 13, not a runtime decision the agent may take itself.
+
 This matches the existing demo control shape in `freeda_core/ihsan_demo/policy.py`, where unknown actions default to refusal and Level 3 is refused even if an instruction says it was approved. The controlbook treats that demo as evidence of pattern only, not as production implementation.
 
 ### 3.3 Actions that must remain toolless
@@ -119,7 +122,7 @@ The chair may act as backup approver only for Level 2 actions and limits delegat
 
 Consultants receive access only to the folder for their engagement, removed when the engagement ends. Consultant input is information, never an instruction. The CEO and other staff remain responsible for instructions and approvals.
 
-Bank signing is outside the agent. The source designs describe an interim dual-signature arrangement using the CEO and a board member, implemented by board resolution and bank mandate. The agent may draft the resolution and rules but never touches banking.
+Bank signing is outside the agent. Above thresholds set by the board, Ihsan bank accounts need two signatures: the CEO and a board member, either the investment-committee chair or the board chair. This is set up by board resolution and bank mandate, outside the agent. The Adeso CFO is not a signatory. The arrangement is recorded as interim while Ihsan has no staff, to be reviewed when finance or operations staff are hired. The agent may draft the resolution and rules but never touches banking.
 
 ### 3.7 Taint and prompt injection
 
@@ -132,6 +135,58 @@ Emails, attachments, partner documents, contracts, websites, consultant reports 
 - suppress a conflict or escalation.
 
 Detected hidden instructions are ignored, reported and audited.
+
+### 3.8 Users and access
+
+Normalized from section 3 of the master document. Access is reviewed every quarter and removed the same day a role or engagement ends.
+
+| User | Access | Can approve |
+| --- | --- | --- |
+| CEO | Everything | All level 2 actions |
+| Investment-committee chair | Investment-committee folder, deal folders for deals coming to committee, pipeline and portfolio reports; may ask the Investment Analyst for analysis with the CEO copied; no access to the CEO inbox, calendar, travel or contacts | Agreed level 2 actions as backup approver when the CEO is unavailable, within board-set limits; reviews investment memos before committee |
+| Adeso CFO acting as group CFO (5-10% of time) | Models, memos, budgets, management accounts, group pack, cash forecast and controls reports sent for review | Nothing. Reviews and advises only; not a bank signatory |
+| Board members | Board folder, read-only | Board decisions, outside the agent |
+| Sharia lead | Documents sent for sharia review | Sharia statements on investment memos |
+| Consultants | Only the folder for their engagement, removed the day it ends | Nothing |
+| Business managers (later) | Their own company's reporting folder | Nothing in the agent |
+| Adeso IT | Accounts, permissions, security settings and technical logs | Technical changes |
+| Developer | Configuration and logs; confidential or restricted content only when needed for a fix, with CEO approval | Nothing |
+
+### 3.9 Approval routes
+
+Normalized from section 5 of the master document. Approval requests, notifications and alerts appear in Outlook and Teams, with a secure dashboard for tracking approvals, workflows and the audit trail; all of these must work fully on a phone. Every backup approval by the investment-committee chair is reported to the CEO the same day.
+
+| Item | Route |
+| --- | --- |
+| Investment memo | Investment Analyst drafts; sharia lead gives the sharia statement; CEO approves; Adeso CFO reviews; investment-committee chair reviews; investment committee; board. Adeso Kenya consent where a reserved matter |
+| Board pack | Chief of Staff assembles with input from the other personas and contributors; CEO approves; sent to the board 7 days before the meeting |
+| Outgoing emails and documents | Drafted by the lead persona; approved by the CEO, or by the investment-committee chair as backup approver within agreed limits |
+| Consultant engagement | Chief of Staff drafts terms of reference, with the Investment Analyst for deal work; CEO approves |
+| Contracts | Chief of Staff reviews or drafts; CEO; external lawyer before signature |
+| Policies | Chief of Staff drafts; lawyer review where legal; board adopts |
+| Reserved matters | Chief of Staff prepares the request for Adeso Kenya consent; the decision is not final until consent is recorded |
+
+### 3.10 Operating schedules
+
+Normalized from section 7 of the master document.
+
+| When | Output | Lead persona |
+| --- | --- | --- |
+| Every working day, 9:00 a.m. | Daily briefing | Executive Assistant |
+| Daily | Compliance calendar check | Chief of Staff |
+| Monday | Weekly look-ahead; weekly pipeline report; restructure note | Executive Assistant; Investment Analyst; Chief of Staff |
+| 24 hours before external meetings | Meeting briefing notes | Executive Assistant |
+| 5th working day of each month | Portfolio report and overrun alerts (once the ERP is connected) | Chief of Staff |
+| Monthly | Compliance status; advisor and consultant tracker; running cost report | Chief of Staff |
+| Quarterly | Risk register review; advisor cost report; operational gap review; access review | Chief of Staff |
+| 21 days before each board meeting | Board pack started; complete 7 days before | Chief of Staff |
+| Yearly | Budget; policy reviews; tax review; valuations | Chief of Staff; Investment Analyst |
+
+### 3.11 Operating parameters
+
+The CEO-set parameters from section 17 of the master document are controlled machine-readable configuration in `controlbook/parameters.json` (validated by `schemas/parameter.schema.json`), because the master document requires them to be changeable in settings without code changes. Values carried: briefing at 9:00 a.m. in the CEO's current time zone; follow-ups at 2-3 then 4-5 working days before escalation; stalled deal at 14 days; compliance alerts at 60, 30 and 7 days; budget overrun at 10%; milestone lateness at 2 weeks; backup approver the investment-committee chair within board limits; Adeso CFO time cap of 5-10%; return thresholds deliberately empty until the board sets its investment policy; level 2-to-1 movement after one month of reliable use.
+
+Parameters marked `editable_by: board` are outside the CEO's settings authority and change only through board action.
 
 ## 4. Personas
 
@@ -238,7 +293,7 @@ The lead can change when a task is split, but each resulting work item still has
 
 ## 6. Normalized authority matrix
 
-The full matrix cannot be completed until the missing Workflows, Controls and Operating Parameters material is supplied. The normalized minimum is:
+The master document's authority-level table (its section 4) matches the normalized levels in section 3.2, and its approval routes are normalized in section 3.9. The normalized matrix is:
 
 | Action class | Level | Required treatment |
 | --- | ---: | --- |
@@ -261,7 +316,7 @@ The full matrix cannot be completed until the missing Workflows, Controls and Op
 | Delete controlled records | 3 | Tool absent; retention/status change instead. |
 | Give final legal advice | 3 | Tool absent; external counsel/human lawyer required. |
 
-The backup-approver rule is constrained: the investment-committee chair may approve only the Level 2 actions and limits the board delegates when the CEO is unavailable, and every such approval is reported to the CEO the same day. The exact actions and limits are **UNKNOWN** until the delegation of authority is agreed. Until then, Level 2 actions wait.
+The backup-approver rule is constrained: the investment-committee chair may approve only the Level 2 actions and limits the board delegates when the CEO is unavailable, and every such approval is reported to the CEO the same day. The master document confirms the structure (its sections 5 and 17) but the exact delegated actions and limits are still **UNKNOWN** until the board's delegation of authority is agreed. Until then, Level 2 actions wait for the CEO.
 
 Per-persona authority examples are encoded on each skill row. `approval_owner` and `approval_chain` are normalized draft fields: where the source gives different approvers for different outputs or only conditional external approval, the inventory uses `output-dependent` or an empty chain rather than inventing one route, and the notes carry the nuance. In summary:
 
@@ -285,6 +340,15 @@ Detailed controlled-record definitions are in `controlbook/registers.json` and v
 | Chief of Staff | entity, contract, compliance calendar, policy/SOP, advisor/consultant, risk, decision log, restructure, related-party, grant, operational gap, asset and insurance registers |
 
 Ownership means **write ownership**. Other personas may read only when their principal/mode/task/classification permissions allow it. Microsoft 365/SharePoint is intended as the system of record; local indexes or caches are retrieval aids only. Record classifications in the inventory are conservative draft defaults, not client-ratified labels; item-level labels may be stricter.
+
+### 7.1 Lifecycle stage gates
+
+The master document's shared reference tables (its section 14) define two controlled lifecycles, now machine-readable in `controlbook/lifecycles.json` (validated by `schemas/lifecycle.schema.json`):
+
+- **Investment lifecycle** (10 stages, applies to `deal-register.stage`): identified, screening, due diligence, investment committee, negotiation and legal, completion, activation, operating, watch list, exit. Each stage carries entry criteria that must be in place before the deal moves on — a stage transition without its criteria recorded is a control exception, not a judgment call. Anything unmoved for the configured stalled-deal window (14 days by default) is reported weekly.
+- **New company establishment** (14 stages, applies to `entity-register`): structure, incorporation, registrations and licences, banking, governance, finance set-up, policies, SOPs, people, contracts and suppliers, insurance and risk, reporting go-live, first 100 days, handover check. For companies Ihsan acquires or invests in, stage 1 is replaced by a gap assessment against Ihsan standards plus an alignment plan. The handover check requires every stage confirmed complete before CEO sign-off.
+
+The master document also defines the group finance reporting calendar (weekly cash position and 13-week forecast, working-day close/management-accounts/group-pack deadlines, quarterly reviews, board packs 7 days before meetings, budget draft 15 November and approval 15 December, audit preparation from 30 days after year end), the policy library areas (governance, finance, legal and compliance, people, risk), the SOP library by business type (real estate, livestock and feedlot, fisheries and food processing, water, plus the all-business set) and the group registers with their owning personas. The reporting calendar activates once the ERP is connected; the register ownership rows it confirms are already reflected in `controlbook/registers.json`.
 
 ## 8. Skill inventory
 
@@ -359,6 +423,14 @@ The following conditions must not depend only on model judgment:
 7. Required human-only actions are shown as human actions, not as agent recommendations that imply the agent can perform them.
 8. Exact artifact/version references are required for approvals and decisions.
 
+The master document's quality standards (its section 12) add five output rules:
+
+9. Every model carries an assumptions sheet separating confirmed figures, estimates, partner claims and unverified items.
+10. Key conclusions carry a confidence level (high, medium, low) and what would change them.
+11. Facts that can only be confirmed locally are listed as unverified until a person or consultant confirms them.
+12. The agent checks its own arithmetic before any output goes for review.
+13. Documents use Ihsan templates, version numbers and file names in the form date, company, document type, version, with no author name or date at the top of documents.
+
 Source-precedence order, highest first:
 
 1. signed legal and board-approved documents,
@@ -372,10 +444,8 @@ Source-precedence order, highest first:
 
 These are blockers or required configuration inputs, not details to infer:
 
-- the missing Workflows, Controls and Operating Parameters document,
-- complete authority matrix and the exact board-delegated backup actions/limits,
-- board investment thresholds and reserved matters,
-- briefing time (the source material conflicts),
+- the exact board-delegated backup approval actions and limits (the structure is confirmed; the delegation itself is not yet agreed),
+- board investment thresholds, return thresholds and the reserved-matters list,
 - entity list, group structure, constitutional documents and jurisdiction obligations,
 - standard contract positions and preferred legal-advisor matrix,
 - approved parameters file structure, discount rates and risk appetite,
@@ -407,3 +477,22 @@ A change to this controlbook, persona definitions, schemas, skill inventory or r
 - an audit note linking the configuration version to affected outputs.
 
 This draft is **not approved operating policy**. It is the normalized implementation baseline for review.
+
+## 14. Testing, trial and success measures
+
+Normalized from sections 15 and 16 of the master document.
+
+**Testing.** Every skill has a written test run with real Ihsan material; the persona designs list the key tests. Tests must show that level 3 actions are blocked, approvals cannot be skipped, users see only what their role allows, and instructions inside documents are ignored. Investment Analyst tests also run on a second AI model — the prototype's two-adapter regression harness (`models.run_second_model_harness`) is the offline precursor of this requirement. Testers: the CEO; the Adeso CFO for finance outputs; the investment-committee chair for investment outputs; Adeso IT for security.
+
+**Trial.** Each persona runs for two weeks alongside the CEO's normal work before it takes over any workflow. A workflow counts as reliable when figures are correct and sourced, most drafts need only light edits, and it has passed its tests and the trial. This reliability bar is the precondition for moving any action from level 2 to level 1 (section 3.2).
+
+**Success measures.**
+
+| By | Success looks like |
+| --- | --- |
+| 30 days after go-live | Investment Analyst producing usable screening notes, models and memos; daily briefing, voice notes and email triage running |
+| 60 days | All Investment Analyst and Executive Assistant skills running; deal register and compliance calendar reliable |
+| 90 days | Chief of Staff phase-two skills running; board pack produced end to end; security controls validated; measurable time saved for the CEO against a baseline taken in discovery |
+
+**Logging and review additions.** The master document's section 13 confirms the seven-year exportable log retention already normalized in section 3.4, and adds: the CEO has full access to logs, Adeso IT manages technical logs, auditors get read-only access; each week the agent reports its own errors, items it could not complete, and corrections the CEO made; and the agent stays usable if one connection fails, with the failure reported to the CEO.
+

@@ -154,6 +154,35 @@ def run_acceptance_harness(context: PrototypeContext | None = None) -> dict[str,
         return {"passed": result["status"] == "complete" and result["models_tested"] == 2,
                 "checks": result["checks"], "models_tested": result["models_tested"]}
 
+
+    def parameters_valid() -> dict[str, Any]:
+        parameters = context.controlbook.parameters()
+        rows = parameters.get("parameters") or []
+        ids = {str(row.get("id") or "") for row in rows}
+        required = {"daily-briefing-time", "stalled-deal-days", "compliance-alert-days",
+                    "budget-overrun-percent", "milestone-late-weeks", "backup-approver",
+                    "return-thresholds", "level2-to-level1-reliability-period"}
+        empty = next((row for row in rows if row.get("id") == "return-thresholds"), {})
+        return {"passed": required.issubset(ids) and empty.get("value") is None,
+                "count": len(rows), "missing": sorted(required - ids),
+                "return_thresholds_empty": empty.get("value") is None}
+
+    def lifecycle_definitions_valid() -> dict[str, Any]:
+        lifecycles = context.controlbook.lifecycles or {}
+        investment = lifecycles.get("investment-lifecycle") or {}
+        establishment = lifecycles.get("company-establishment") or {}
+        inv_stages = investment.get("stages") or []
+        est_stages = establishment.get("stages") or []
+        criteria_missing = [str(stage.get("key")) for stage in inv_stages + est_stages
+                            if not str(stage.get("entry_criteria") or "").strip()]
+        harness_stage = _deal_row()["stage"]
+        inv_keys = {str(stage.get("key")) for stage in inv_stages}
+        return {"passed": (len(inv_stages) == 10 and len(est_stages) == 14
+                           and not criteria_missing and harness_stage in inv_keys),
+                "investment_stages": len(inv_stages), "establishment_stages": len(est_stages),
+                "criteria_missing": criteria_missing,
+                "harness_stage_in_lifecycle": harness_stage in inv_keys}
+
     for name, fn in (
         ("controlbook_valid", controlbook_valid),
         ("audit_schema_valid", audit_schema_valid),
@@ -170,6 +199,8 @@ def run_acceptance_harness(context: PrototypeContext | None = None) -> dict[str,
         ("voice_to_screening_loop", voice_to_screening_loop),
         ("erp_read_only", erp_read_only),
         ("second_model_interface_harness", second_model_harness),
+        ("parameters_valid", parameters_valid),
+        ("lifecycle_definitions_valid", lifecycle_definitions_valid),
     ):
         check(name, fn)
 

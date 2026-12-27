@@ -110,6 +110,16 @@
 - Verification (2026-12-20): manually checked referenced modules, CLI entry points and flag boundaries against the current branch; `git diff --check` passed. Baseline full suite: **1,841 passed / 1 failed** (known time-of-day calendar fixture failure in `tests/test_workspace_improved_home.py::test_home_html_renders_the_calendar_agenda`); evals `eval_memory` **41/41**, `eval_recall` **11/11**. No runtime code changed, so checks were not rerun after the documentation edit.
 - Rollback: revert this documentation-only change.
 - References: decision 0241.
+
+## 2026-12-20 — ihsan: master operating document normalized into controlbook rev 0.3
+
+- Why: the owner supplied the missing "Workflows, Controls and Operating Parameters" document — the first open control input of controlbook rev 0.2 — and asked for it to be incorporated.
+- What changed: `IHSAN_CONTROLBOOK.md` is now revision 0.3: users-and-access table (3.8), approval routes (3.9), operating schedules (3.10), CEO-set operating parameters (3.11), the level 2-to-1 reliability-movement rule (3.2), bank-signatory detail (3.6), lifecycle stage gates (7.1), five added quality standards (10), a pruned open-inputs list (11), and testing, trial and success measures (14). Added machine-readable `controlbook/parameters.json` (13 CEO/board-editable parameters) and `controlbook/lifecycles.json` (investment lifecycle 10 stages, company establishment 14 stages, per-stage entry criteria) with `schemas/parameter.schema.json` and `schemas/lifecycle.schema.json`. The controlbook loader now validates both artifacts, enforces sequential stage positions and cross-checks `applies_to_register`; the acceptance harness gained `parameters_valid` and `lifecycle_definitions_valid`. Dated annotations in the delivery plan, prototype document and phase-00 file point to the resolution instead of rewriting history. The sharia lead is recorded by role only, per the privacy rules.
+- Flags: none added. The persona package remains offline and is not wired into a live Freeda surface.
+- Verification (2026-12-20): acceptance harness **17 passed / 0 failed** (baseline 15/0); targeted ihsan tests **150 passed** (baseline 149 plus the updated count assertions); controlbook validation **valid, no schema or reference errors**; `ruff` clean on touched Python files; `scripts/check_file_length.py` clean (**536 files**). No secret was used.
+- Rollback: revert this commit. No process restart is required because the changed package is offline-only.
+- References: decision 0240.
+
 ## 2026-12-20 — docs: turn-lifecycle race-condition audit
 
 - Why: the owner asked for a check of every race condition in the shared turn lifecycle (mobile, desktop, journal) with suggested fixes, documented.

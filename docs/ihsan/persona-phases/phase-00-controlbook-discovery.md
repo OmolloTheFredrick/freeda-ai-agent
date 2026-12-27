@@ -22,7 +22,7 @@ Remove ambiguity before production building.
 
 ## Inputs needed
 
-- The missing Workflows, Controls and Operating Parameters document.
+- ~~The missing Workflows, Controls and Operating Parameters document.~~ *(supplied 2026-12-20; normalized in controlbook rev 0.3)*
 - Standard templates.
 - Priority contact list.
 - Name glossary.
