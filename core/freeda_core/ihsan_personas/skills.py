@@ -11,6 +11,7 @@ from .integrations import MockIntegrationPlane
 from .personas import PersonaActivation, PersonaRuntime
 from .registers import RegisterStore
 from .safety import deterministic_flags, highest_classification
+from .route_binding import ReleaseGate
 
 SkillHandler = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]
 
@@ -142,15 +143,33 @@ class SkillEngine:
                           approval: Approval | dict[str, Approval] | None) -> tuple[list[dict[str, Any]], list[str]]:
         results: list[dict[str, Any]] = []
         problems: list[str] = []
+        gate = ReleaseGate()
         for row in rows:
             action = str(row.get("action") or "")
             artifact = row.get("artifact")
             operation = str(row.get("operation") or "")
             args = dict(row.get("arguments") or {})
+            artifact_kind = str(row.get("artifact_kind") or "")
+            route_instance = row.get("route_instance")
 
             def execute() -> Any:
                 method = getattr(self.plane, operation)
                 return method(**args)
+
+            # A routed artifact can never escape on a single approval: its whole
+            # controlled route must be complete for the exact artifact hash.
+            if artifact_kind:
+                token = self._approval_for(approval, action)
+                allowed, reason = gate.check(
+                    artifact_kind, artifact, route_instance=route_instance,
+                    single_approval_valid=bool(token and artifact is not None
+                                               and token.valid_for(artifact)))
+                if not allowed:
+                    results.append({"action": action, "artifact_hash": digest(artifact) if artifact is not None else "",
+                                    "decision": {"allowed": False, "outcome": f"release-gate: {reason}"},
+                                    "artifact_kind": artifact_kind})
+                    problems.append(f"{action}: release-gate: {reason}")
+                    continue
 
             token = self._approval_for(approval, action)
             decision, result = self.authority.run(
