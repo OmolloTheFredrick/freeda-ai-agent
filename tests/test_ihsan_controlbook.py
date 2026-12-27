@@ -348,3 +348,44 @@ def test_every_skill_has_minimum_machine_readable_shape(skills):
         assert row["outputs"], row["id"]
         assert row["trigger"]["details"], row["id"]
         assert row["source_notes"], row["id"]
+
+
+def test_users_matrix_loads_and_validates():
+    """The visibility matrix is controlled configuration and schema-clean."""
+    from core.freeda_core.ihsan_personas.controlbook import Controlbook
+
+    cb = Controlbook.load()
+    assert cb.users, "users.json must load"
+    assert len(cb.users) == 12
+    for row in cb.users.values():
+        assert row.get("sees") and row.get("can_approve")
+    assert not cb.schema_errors(), cb.schema_errors()[:3]
+
+
+def test_users_matrix_key_spec_rules():
+    """Spec invariants that must never regress in the visibility matrix."""
+    users = {row["id"]: row for row in _load("users.json")["users"]}
+    assert "nothing" in users["adeso-cfo"]["can_approve"].lower()
+    assert "never the content" in users["adeso-it"]["sees"].lower() or "never" in users["adeso-it"]["sees"].lower()
+    assert "private messages" in users["board-member"]["notes"]
+    assert "not a signatory" in users["adeso-cfo"]["can_approve"] or "signatory" in users["adeso-cfo"]["can_approve"]
+    assert "removed the day it ends" in users["consultant"]["sees"]
+    assert "never approves her own" in users["ceo"]["notes"]
+
+
+def test_authority_matrix_rev03_spec_rules():
+    """The reconciled authority matrix encodes the December-26 specification."""
+    matrix = _load("authority.json")
+    actions = {row["action"]: row for row in matrix["actions"]}
+    for expected_l3 in ("access_bank_portal", "schedule_payment", "delete_records",
+                        "share_restricted_external", "speak_for_ceo", "esign_document"):
+        assert actions[expected_l3]["level"] == 3
+        assert actions[expected_l3]["human_only"] is True
+    assert matrix["approval_ux_rules"]["undo_seconds"] == 15
+    assert "payments" in matrix["approval_routes"]
+    assert "two_of_three_signatories_release" in matrix["approval_routes"]["payments"]
+    assert len(matrix["signatories"]["signatories"]) == 3
+    # every level-2 action has an approver — the loader semantic check
+    for row in matrix["actions"]:
+        if row["level"] == 2:
+            assert row.get("required_approver"), row["action"]

@@ -59,6 +59,7 @@ class Controlbook:
     skills: dict[str, dict[str, Any]]
     registers: dict[str, dict[str, Any]]
     lifecycles: dict[str, dict[str, Any]] | None = None
+    users: dict[str, dict[str, Any]] | None = None
 
     @classmethod
     def load(cls, root: Path | str | None = None) -> "Controlbook":
@@ -66,12 +67,17 @@ class Controlbook:
         lifecycle_path = base / "lifecycles.json"
         lifecycles = (_index(_read_json(lifecycle_path), "lifecycles")
                       if lifecycle_path.is_file() else {})
+        users_path = base / "users.json"
+        users = {}
+        if users_path.is_file():
+            users = {row["id"]: row for row in _read_json_object(users_path).get("users") or []}
         return cls(
             root=base,
             personas=_index(_read_json(base / "personas.json"), "personas"),
             skills=_index(_read_json(base / "skills.json"), "skills"),
             registers=_index(_read_json(base / "registers.json"), "registers"),
             lifecycles=lifecycles,
+            users=users,
         )
 
     def schema_errors(self) -> list[str]:
@@ -122,6 +128,22 @@ class Controlbook:
                     errors.append(f"authority:{action}: level 3 row must be human_only")
                 if level == 2 and not row.get("required_approver"):
                     errors.append(f"authority:{action}: level 2 row requires an approver")
+
+        users_schema_path = schema_dir / "users.schema.json"
+        users_path = self.root / "users.json"
+        if users_path.is_file() and users_schema_path.is_file():
+            schema = json.loads(users_schema_path.read_text(encoding="utf-8"))
+            jsonschema.Draft202012Validator.check_schema(schema)
+            matrix = _read_json_object(users_path)
+            for error in jsonschema.Draft202012Validator(schema).iter_errors(matrix):
+                path = ".".join(str(part) for part in error.absolute_path)
+                errors.append(f"users:{path or '<root>'}: {error.message}")
+            seen_ids: set[str] = set()
+            for row in matrix.get("users") or []:
+                rid = str(row.get("id") or "")
+                if rid in seen_ids:
+                    errors.append(f"users:{rid}: duplicate user row")
+                seen_ids.add(rid)
 
         lifecycle_path = self.root / "lifecycles.json"
         if not lifecycle_path.is_file():
