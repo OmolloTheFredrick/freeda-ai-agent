@@ -199,8 +199,17 @@ board pack end-to-end, security validated, measurable CEO time saved vs discover
   locally-unverifiable facts listed as unverified until a person confirms; the agent checks
   its own arithmetic before anything goes for review; Ihsan templates with file names in
   the form date-company-document-type-version, **no author name or date at the top**.
-- [ ] W1.8 Model switching layer (Foundry or equivalent) + MCP connections + written
-  switching procedure + IA-on-second-model test harness + exit/handover documentation. [BL §3]
+- [ ] W1.8 Model switching layer — the **full version** spec [IA §13]: one switching layer
+  for the whole build (Foundry or proposed equivalent); **Ihsan owns everything except the
+  model** — persona instructions, principles, sector playbooks, skills, templates,
+  checklists, settings, deal register, knowledge base and logs all kept in Ihsan's
+  SharePoint in normal formats (Word/Excel); open-standard connections (MCP) to Outlook/
+  Teams/SharePoint/Excel/ERP; **no dependence on single-vendor features** (no Claude
+  Projects or vendor-memory equivalents); second-model test with results incl. where it
+  performed worse; written switching procedure with tests-to-rerun; ownership-and-exit
+  handover another developer can use; **priced separately in the quote; not over-built —
+  one main model day-to-day, no side-by-side runs**; after any model change the full test
+  suite re-passes before live deals. [BL §3, IA §13]
 
 ### W2 — Home page, Needs you, phone app [BL §5]
 
@@ -617,6 +626,15 @@ learning, payroll, exits). **40 subpages in the PDFs.**
 - [ ] W11.7 Sanctions/AML screening service for vetting.
 - [ ] W11.8 Phone app build (iOS + Android).
 - [ ] W11.9 Agent email address infrastructure incl. approved-senders enforcement.
+- [ ] W11.10 Document engine requirements [IA/EA/CoS build-requirements sections]: read,
+  build and edit **live Excel workbooks with formulas** and Word documents in SharePoint;
+  read PDFs, scanned documents, spreadsheets and presentations **in English, Somali and
+  Arabic**; voice transcription tested in English + Somali at launch (Arabic if feasible)
+  incl. mixed-language notes; everything works fully on a phone; **a name glossary the CEO
+  can add to without code**; Ihsan Word templates with logo placeholder for letters/memos/
+  notes; contract/resolution/minutes/policy/board-paper templates **reviewed by Ihsan's
+  lawyers before first use**; registers as structured SharePoint lists the CEO and auditors
+  can open directly.
 
 ### W12 — Users, access, security, data protection [BL §15, WF §9–11]
 
@@ -745,6 +763,16 @@ already built much of the agent") — this sequencing is ours, derived from succ
 - [x] R4: extract every test listed in the three persona design docs' testing sections into a master test register. **Done 2026-12-27 — §10 of this plan, 54 tests.**
 
 ## 7. Open decisions register (client-side — the system must build these as settings, not constants)
+
+Consolidated from BL §21 **and** the three persona design docs' open-items sections
+(IA §15, EA §14, CoS §12). Items beyond BL §21: quality-standard examples (a past
+screening note, model and memo); standard assumption values for inflation/exchange/tax;
+Ihsan standard JV and contract positions; research data sources + budget; **CEO approval
+of the writing style guide**; confirmed priority contact list; max meetings per day +
+buffer; travel preferences; per-diem amounts; Ihsan templates for contracts/resolutions/
+policies; list of companies with registration details and obligations by jurisdiction;
+fundraising partner reporting commitments; bank-mandate signing thresholds; confirmation
+of the three signatories.
 
 From BL §21: new company names; investment policy incl. minimum return + valuation method;
 delegation of authority/approval limits; bank mandates; the maker (accountant); ERP choice;
