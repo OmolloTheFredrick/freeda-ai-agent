@@ -12,8 +12,8 @@ import types
 
 import pytest
 
-import freeda
-import mini_orb
+from freeda_app.surfaces import freeda
+from freeda_app.surfaces import mini_orb
 
 
 # ---------------------------------------------------------------------------

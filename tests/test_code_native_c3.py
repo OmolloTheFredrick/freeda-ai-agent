@@ -21,13 +21,13 @@ import types
 
 import pytest
 
-import approvals
-import code_backend
-import code_task_tools
-import codex_agent
-import copilot_agent
-import local_qwen_client as lqc
-import memory_file_tools
+from freeda_app.runtime import approvals
+from freeda_app.runtime import code_backend
+from freeda_app.tools import code_task_tools
+from freeda_app.runtime import codex_agent
+from freeda_app.runtime import copilot_agent
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.tools import memory_file_tools
 from freeda_core import access, coding_agents
 from freeda_core.coding_agents import base
 from freeda_core.coding_agents.codex import CodexAgent

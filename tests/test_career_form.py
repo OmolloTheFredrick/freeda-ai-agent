@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-import career_browser
+from freeda_app.integrations import career_browser
 from freeda_core.career import profile as prof, store
 
 FIELDS = [

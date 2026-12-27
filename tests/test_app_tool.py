@@ -11,9 +11,9 @@ import asyncio
 
 import pytest
 
-import agent
-import app_tools
-import apps
+from freeda_app.cli import agent
+from freeda_app.tools import app_tools
+from freeda_app.shared import apps
 
 
 def _text(result) -> str:
@@ -54,11 +54,11 @@ def test_github_is_a_registered_app():
     from pathlib import Path
 
     assert apps.APPS["github"]["script"] == "github.py"
-    assert (Path(apps._ROOT) / "github.py").is_file()
+    assert (Path(apps._SURFACES) / "github.py").is_file()
 
 
 def test_shared_apps_match_the_fan_registry():
-    import freeda
+    from freeda_app.surfaces import freeda
 
     for name, script in freeda.MINI_APP_SCRIPTS.items():
         assert apps.APPS[name]["script"] == script
@@ -148,8 +148,8 @@ def test_show_picks_the_most_important_ticket_and_summarises(monkeypatch):
     monkeypatch.setattr(apps, "open_app", lambda name: {"app": name, "open": True})
     monkeypatch.setattr(apps, "send_command", lambda name, cmd: sent.update({name: cmd}))
 
-    import jira_client
-    import jira_widget
+    from freeda_app.integrations import jira_client
+    from freeda_app.surfaces import jira_widget
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: _board())
     monkeypatch.setattr(jira_widget, "fetch_issue_details", lambda key: {
@@ -173,8 +173,8 @@ def test_show_with_a_key_focuses_that_ticket(monkeypatch):
     monkeypatch.setattr(apps, "open_app", lambda name: {"app": name, "open": True})
     monkeypatch.setattr(apps, "send_command", lambda name, cmd: sent.update({name: cmd}))
 
-    import jira_client
-    import jira_widget
+    from freeda_app.integrations import jira_client
+    from freeda_app.surfaces import jira_widget
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: _board())
     monkeypatch.setattr(jira_widget, "fetch_issue_details", lambda key: {
@@ -187,7 +187,7 @@ def test_show_with_a_key_focuses_that_ticket(monkeypatch):
 
 
 def test_show_reports_an_empty_board(monkeypatch):
-    import jira_client
+    from freeda_app.integrations import jira_client
 
     monkeypatch.setattr(jira_client, "get_board_issues", lambda **kw: [])
     out = asyncio.run(app_tools.AppTool().execute("id", {"action": "show", "app": "jira"}))
@@ -198,7 +198,7 @@ def test_show_reports_an_empty_board(monkeypatch):
 # The widget side of the channel
 # ---------------------------------------------------------------------------
 def test_widget_page_can_focus_a_ticket():
-    import jira_widget
+    from freeda_app.surfaces import jira_widget
 
     assert "function focusIssue(" in jira_widget.PAGE
     assert hasattr(jira_widget, "command_loop")

@@ -13,7 +13,7 @@ from dataclasses import replace
 
 from freeda_core import access
 
-import live_turn
+from freeda_app.runtime import live_turn
 
 
 def _principal(**kw):
@@ -46,7 +46,7 @@ class _BlockingClient:
 def test_principals_run_concurrently_and_stay_isolated(freeda_home, tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
 
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     barrier = threading.Barrier(2, timeout=10)
     clients = {
@@ -78,7 +78,7 @@ def test_principals_run_concurrently_and_stay_isolated(freeda_home, tmp_path, mo
 
 
 def test_owner_keeps_the_shared_lock_and_client(freeda_home):
-    import mobile_bridge as mb
+    from freeda_app.bridges import mobile_bridge as mb
 
     assert mb._turn_lock(None) is mb.TURN_LOCK
     assert mb._turn_lock(access.OWNER_LOCAL) is mb.TURN_LOCK
@@ -89,7 +89,7 @@ def test_owner_keeps_the_shared_lock_and_client(freeda_home):
 
 
 def test_card_routes_to_the_principals_own_chat(freeda_home, monkeypatch):
-    import telegram_bridge as tb
+    from freeda_app.bridges import telegram_bridge as tb
 
     monkeypatch.setattr(tb, "_LAST_CHAT", "999")
     monkeypatch.setattr(tb, "_CHAT_BY_PRINCIPAL", {"tasha": "111", "bryan": "222"})

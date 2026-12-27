@@ -19,11 +19,11 @@ def _real_freeda() -> Path:
 
 
 def test_store_paths_never_point_at_the_real_freeda(isolated_state_root):
-    import code_backend
-    import freeda_sessions
-    import live_turn
-    import local_qwen_client
-    import usage_metrics
+    from freeda_app.runtime import code_backend
+    from freeda_app.runtime import freeda_sessions
+    from freeda_app.runtime import live_turn
+    from freeda_app.runtime import local_qwen_client
+    from freeda_app.runtime import usage_metrics
 
     targets = {
         "code_backend.SETTINGS": code_backend.SETTINGS,
@@ -44,7 +44,7 @@ def test_store_paths_never_point_at_the_real_freeda(isolated_state_root):
 
 def test_new_conversation_writes_the_throwaway_store(isolated_state_root):
     """The exact leak: ``new_session`` minted a conversation in real state."""
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     before = code_backend.settings()
     try:

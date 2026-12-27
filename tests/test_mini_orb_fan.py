@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-import mini_orb
+from freeda_app.surfaces import mini_orb
 
 
 def _page() -> str:
@@ -185,7 +185,7 @@ def test_the_fan_carries_the_ide_and_github_apps():
 def test_fan_markers_match_the_registered_apps():
     """Every shared app has a marker, and no marker is a dead button: the fan's
     live ids are Ask, the launchable apps and the Freeda orb."""
-    import freeda
+    from freeda_app.surfaces import freeda
 
     ids = _radial_ids()
     live = [i for i in ids if i != "ask"]

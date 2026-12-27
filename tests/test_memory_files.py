@@ -111,7 +111,7 @@ def test_read_master_falls_back_to_legacy(freeda_home, monkeypatch, tmp_path):
 # --- tools -------------------------------------------------------------------
 
 def test_self_set_tool_always_proposes(freeda_home):
-    from memory_file_tools import SelfSetTool
+    from freeda_app.tools.memory_file_tools import SelfSetTool
 
     result = asyncio.run(SelfSetTool().execute("c", {"title": "Principle", "body": "Be kind"}))
     assert "awaiting owner approval" in _text(result)
@@ -120,7 +120,7 @@ def test_self_set_tool_always_proposes(freeda_home):
 
 
 def test_injected_principle_change_leaves_self_unchanged(freeda_home):
-    from memory_file_tools import SelfSetTool
+    from freeda_app.tools.memory_file_tools import SelfSetTool
 
     identity = memory_files.global_identity_path()
     identity.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +137,7 @@ def test_injected_principle_change_leaves_self_unchanged(freeda_home):
 
 
 def test_master_set_tool_commits_for_owner(freeda_home):
-    from memory_file_tools import MasterSetTool
+    from freeda_app.tools.memory_file_tools import MasterSetTool
 
     result = asyncio.run(MasterSetTool().execute("c", {"title": "Pref", "body": "tables"}))
     assert "saved to master memory" in _text(result)
@@ -145,7 +145,7 @@ def test_master_set_tool_commits_for_owner(freeda_home):
 
 
 def test_alias_tools_are_logged(freeda_home):
-    from memory_file_tools import IdentityAddTool
+    from freeda_app.tools.memory_file_tools import IdentityAddTool
 
     asyncio.run(IdentityAddTool().execute("c", {"line": "Likes brevity", "section": "Preferences"}))
     audit = memory_files.audit_path().read_text()
@@ -155,7 +155,7 @@ def test_alias_tools_are_logged(freeda_home):
 
 def test_guest_gets_zero_master_entries(access_config):
     from test_access import SAMPLE
-    from memory_file_tools import MasterGetTool
+    from freeda_app.tools.memory_file_tools import MasterGetTool
 
     access_config(SAMPLE)
     memory_files.append_entry(memory_files.master_path("owner"), "Secret", "port 1234", scope="owner")
@@ -168,7 +168,7 @@ def test_guest_gets_zero_master_entries(access_config):
 
 def test_family_can_read_the_shared_contacts_directory(access_config):
     from test_access import SAMPLE
-    from memory_file_tools import ContactsGetTool, ContactsSearchTool
+    from freeda_app.tools.memory_file_tools import ContactsGetTool, ContactsSearchTool
 
     access_config(SAMPLE)
     # The shared directory lives with the owner; the family member's own

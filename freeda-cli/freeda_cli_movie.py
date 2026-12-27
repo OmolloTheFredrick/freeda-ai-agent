@@ -172,7 +172,7 @@ def resolve_stream(tmdb_id: str, kind: str = "movie", attempts: int = 3) -> dict
 def _load_providers() -> ModuleType | None:
     """Import ``movie_providers.py`` from beside the video player script."""
     try:
-        import movie_providers  # already importable (e.g. running from the repo)
+        from freeda_app.surfaces import movie_providers  # already importable (e.g. running from the repo)
         return movie_providers
     except ImportError:
         pass
@@ -180,6 +180,15 @@ def _load_providers() -> ModuleType | None:
     if script is None:
         return None
     module_path = Path(script).resolve().parent / "movie_providers.py"
+    if not module_path.is_file():
+        try:
+            from freeda_cli_utils import package_file
+
+            packaged = package_file("movie_providers.py", "surfaces")
+            if packaged.is_file():
+                module_path = packaged
+        except Exception:
+            pass
     if not module_path.is_file():
         return None
     spec = importlib.util.spec_from_file_location("movie_providers", module_path)

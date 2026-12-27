@@ -16,11 +16,11 @@ import re
 
 import pytest
 
-import code_task_tools
-import live_turn
-import memory_file_tools
-import mobile_bridge
-import workspace
+from freeda_app.tools import code_task_tools
+from freeda_app.runtime import live_turn
+from freeda_app.tools import memory_file_tools
+from freeda_app.bridges import mobile_bridge
+from freeda_app.surfaces import workspace
 
 from test_code_native import _DummyClient, _FakeAdapter, _repo, _wire
 

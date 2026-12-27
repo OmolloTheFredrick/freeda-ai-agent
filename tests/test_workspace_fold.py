@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-import workspace
+from freeda_app.surfaces import workspace
 
 
 def _script() -> str:

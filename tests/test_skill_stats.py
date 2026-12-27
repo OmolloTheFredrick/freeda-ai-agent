@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from freeda_core import archive, skill_match
 
-import skill_tools
+from freeda_app.tools import skill_tools
 
 
 def _active(skill_id: str, use_when: str = "when doing the thing") -> None:

@@ -53,14 +53,14 @@ def test_a_nested_copy_is_still_stripped():
 
 
 def test_code_backend_user_request_strips_a_recorded_block():
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     assert code_backend.user_request(f"question\n\n{MEMORY_BLOCK}") == "question"
 
 
 def test_code_backend_log_records_only_the_owner_words(monkeypatch, freeda_home,
                                                        isolated_transcripts):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     conv = "c-inject-test"
     code_backend.append_turn(conv, "opencode", "user", f"ship it\n\n{MEMORY_BLOCK}")
@@ -71,7 +71,7 @@ def test_code_backend_log_records_only_the_owner_words(monkeypatch, freeda_home,
 def test_read_turns_masks_a_legacy_polluted_row(freeda_home, isolated_transcripts):
     import json
 
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     conv = "c-legacy"
     path = code_backend._log_path(conv)

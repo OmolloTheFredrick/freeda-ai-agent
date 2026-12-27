@@ -30,7 +30,7 @@ def _write_transcript(directory, name, session_id, prompt="hello", reply="ok"):
 @pytest.fixture
 def sessions(tmp_path, monkeypatch):
     """Point ``freeda_sessions`` at a temp transcript dir and index."""
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     directory = tmp_path / "sessions"
     directory.mkdir()
@@ -91,7 +91,7 @@ def test_segment_name_sanitises():
 # --------------------------------------------------------------------------- back-fill
 
 def test_first_load_backfills_fields_without_rewriting_transcripts(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     first = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa1111bbbb")
     second = _write_transcript(sessions, "freeda-mlx.jsonl", "cccc2222dddd")
@@ -112,7 +112,7 @@ def test_first_load_backfills_fields_without_rewriting_transcripts(freeda_home, 
 
 
 def test_prompt_store_backfills_only_injection_text_present_in_legacy_prompt(tmp_path, monkeypatch):
-    import prompt_store
+    from freeda_app.runtime import prompt_store
 
     monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
     raw = ("Please summarize this.\n\n[Relevant memory]\n"
@@ -129,7 +129,7 @@ def test_prompt_store_backfills_only_injection_text_present_in_legacy_prompt(tmp
 
 
 def test_prompt_store_does_not_claim_missing_legacy_injection_was_absent(tmp_path, monkeypatch):
-    import prompt_store
+    from freeda_app.runtime import prompt_store
 
     monkeypatch.setattr(prompt_store, "STORE_DIR", tmp_path / "prompts")
     detail = prompt_store.backfill_legacy("legacy-session", "message-2", "hello")
@@ -139,7 +139,7 @@ def test_prompt_store_does_not_claim_missing_legacy_injection_was_absent(tmp_pat
 
 
 def test_workspace_lists_exactly_one_chat(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     for i, sid in enumerate(("aaaa", "bbbb", "cccc")):
         _write_transcript(sessions, f"freeda-p{i}.jsonl", sid, prompt=f"q{i}")
@@ -153,7 +153,7 @@ def test_workspace_lists_exactly_one_chat(freeda_home, sessions):
 
 
 def test_visible_chat_follows_the_active_shared_chat(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     older = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
     newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
@@ -168,7 +168,7 @@ def test_visible_chat_follows_the_active_shared_chat(freeda_home, sessions):
 
 
 def test_newest_chat_becomes_the_single_row(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
     newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
@@ -185,7 +185,7 @@ def test_newest_chat_becomes_the_single_row(freeda_home, sessions):
 # --------------------------------------------------------------------------- hidden / internal
 
 def test_internal_sessions_are_never_listed(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
     _write_transcript(sessions, "freeda-widget.jsonl", "wwww", prompt="news summary")
@@ -198,7 +198,7 @@ def test_internal_sessions_are_never_listed(freeda_home, sessions):
 
 
 def test_explicitly_hidden_chat_is_never_listed(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
     _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
@@ -215,7 +215,7 @@ def test_explicitly_hidden_chat_is_never_listed(freeda_home, sessions):
 # --------------------------------------------------------------------------- principal isolation
 
 def test_second_principal_never_sees_owner_session(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa", prompt="owner secret")
     freeda_sessions.list_sessions()  # back-fill as owner
@@ -234,7 +234,7 @@ def test_second_principal_never_sees_owner_session(freeda_home, sessions):
 # --------------------------------------------------------------------------- deletion
 
 def test_deleting_the_chat_promotes_the_next(freeda_home, sessions):
-    import freeda_sessions
+    from freeda_app.runtime import freeda_sessions
 
     older = _write_transcript(sessions, "freeda-openrouter.jsonl", "aaaa")
     newer = _write_transcript(sessions, "freeda-mlx.jsonl", "bbbb")
@@ -255,7 +255,7 @@ def test_deleting_the_chat_promotes_the_next(freeda_home, sessions):
 @pytest.fixture
 def code_env(tmp_path, monkeypatch):
     """Isolate ``code_backend`` behind a temp registry, logs and locks."""
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     home = tmp_path / "code"
     (home / "conversations").mkdir(parents=True)
@@ -289,7 +289,7 @@ def _seed_conversation(home, conv, folder, ts, **extra):
 
 
 def test_project_conversations_backfill_and_filter(freeda_home, code_env):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = "/proj"
     _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
@@ -309,7 +309,7 @@ def test_project_conversations_backfill_and_filter(freeda_home, code_env):
 
 
 def test_one_project_session_per_folder(freeda_home, code_env):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     folder = "/proj"
     _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
@@ -322,8 +322,8 @@ def test_one_project_session_per_folder(freeda_home, code_env):
 
 
 def test_project_conversation_title_prefers_the_stored_name(freeda_home, code_env):
-    import code_backend
-    import workspace
+    from freeda_app.runtime import code_backend
+    from freeda_app.surfaces import workspace
 
     folder = "/proj"
     _seed_conversation(code_env, "c-1-aaa", folder, ts=100.0)
@@ -351,7 +351,7 @@ def test_project_conversation_title_prefers_the_stored_name(freeda_home, code_en
 
 def test_adopting_an_unknown_session_joins_the_folder_conversation(
         freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -368,7 +368,7 @@ def test_adopting_an_unknown_session_joins_the_folder_conversation(
 
 def test_adopting_an_unknown_session_without_a_folder_mints_one(
         freeda_home, code_env):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     before = code_backend.conversation()
     conv, created = code_backend.adopt("opencode", "ses-stray", "")
@@ -380,7 +380,7 @@ def test_adopting_an_unknown_session_without_a_folder_mints_one(
 
 def test_adopting_uses_the_remembered_conversation_of_another_folder(
         freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     a, b = tmp_path / "a", tmp_path / "b"
     a.mkdir()
@@ -399,7 +399,7 @@ def test_adopting_uses_the_remembered_conversation_of_another_folder(
 
 def test_an_already_linked_session_keeps_its_conversation(
         freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     a, b = tmp_path / "a", tmp_path / "b"
     a.mkdir()
@@ -417,7 +417,7 @@ def test_an_already_linked_session_keeps_its_conversation(
 # --------------------------------------------------------------------------- pinning / prune
 
 def test_set_backend_session_pins_and_resists_a_relink(freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -437,7 +437,7 @@ def test_set_backend_session_pins_and_resists_a_relink(freeda_home, code_env, tm
 
 
 def test_unpin_backend_session_allows_a_relink(freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -453,7 +453,7 @@ def test_unpin_backend_session_allows_a_relink(freeda_home, code_env, tmp_path):
 
 
 def test_unlink_session_drops_a_stray_and_returns_to_the_pin(freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -479,7 +479,7 @@ def test_the_first_link_pins_and_a_later_stray_cannot_move_the_pointer(
     This is the incident-001 guard: without it, the next reported id (a stray
     or an in-flight turn) silently took the conversation over.
     """
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -497,7 +497,7 @@ def test_the_first_link_pins_and_a_later_stray_cannot_move_the_pointer(
 
 
 def test_register_session_pins_on_its_first_link(freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -511,7 +511,7 @@ def test_register_session_pins_on_its_first_link(freeda_home, code_env, tmp_path
 
 def test_adopt_moves_the_pin_to_the_opened_session(freeda_home, code_env, tmp_path):
     """A deliberate open (``adopt``) moves the pin; a stray does not."""
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -527,7 +527,7 @@ def test_adopt_moves_the_pin_to_the_opened_session(freeda_home, code_env, tmp_pa
 
 
 def test_prune_turns_removes_rows_backs_up_and_renumbers(freeda_home, code_env, tmp_path):
-    import code_backend
+    from freeda_app.runtime import code_backend
 
     folder = tmp_path / "proj"
     folder.mkdir()
@@ -548,7 +548,7 @@ def test_prune_turns_removes_rows_backs_up_and_renumbers(freeda_home, code_env, 
 
 
 def test_mark_internal_hides_a_subagent_conversation(freeda_home, code_env):
-    import code_backend
+    from freeda_app.runtime import code_backend
     from freeda_core import session_model
 
     conv = "code-task-abc"

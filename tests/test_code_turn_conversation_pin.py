@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import types
 
-import code_backend
-import local_qwen_client as lqc
+from freeda_app.runtime import code_backend
+from freeda_app.runtime import local_qwen_client as lqc
 
 
 def _plan(name: str = "code"):

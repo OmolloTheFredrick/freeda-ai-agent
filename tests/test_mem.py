@@ -124,7 +124,7 @@ def test_default_scope_follows_the_role(freeda_home, access_config):
 
 def test_non_owner_remember_tool_note_is_readable_by_its_writer(
         freeda_home, access_config):
-    from memory_tier_tools import RecallTool, RememberTool
+    from freeda_app.tools.memory_tier_tools import RecallTool, RememberTool
 
     access_config(SAMPLE)
     # A family member's own note must land in a scope they can read back, not
@@ -151,7 +151,7 @@ def test_family_cannot_read_the_partner_scope(freeda_home, access_config):
 
 
 def test_memory_inspect_by_id_hides_out_of_scope_items(freeda_home, access_config):
-    from memory_tier_tools import MemoryInspectTool
+    from freeda_app.tools.memory_tier_tools import MemoryInspectTool
 
     access_config(SAMPLE)
     # An explicit id must not bypass the scope filter that search applies.
@@ -205,7 +205,7 @@ def test_forget_previews_then_deletes(freeda_home):
 # --------------------------------------------------------------------------- tools
 
 def test_remember_and_recall_tools(freeda_home):
-    from memory_tier_tools import RecallTool, RememberTool
+    from freeda_app.tools.memory_tier_tools import RecallTool, RememberTool
 
     asyncio.run(RememberTool().execute(
         "c", {"kind": "fact", "text": "the staging bridge runs on port 18790"}))
@@ -214,7 +214,7 @@ def test_remember_and_recall_tools(freeda_home):
 
 
 def test_memory_inspect_tool_explains_provenance(freeda_home):
-    from memory_tier_tools import MemoryInspectTool, RememberTool
+    from freeda_app.tools.memory_tier_tools import MemoryInspectTool, RememberTool
 
     asyncio.run(RememberTool().execute(
         "c", {"kind": "preference", "text": "use tables for comparisons"}))
@@ -224,7 +224,7 @@ def test_memory_inspect_tool_explains_provenance(freeda_home):
 
 
 def test_forget_tool_previews_then_confirms(freeda_home):
-    from memory_tier_tools import ForgetTool, RememberTool
+    from freeda_app.tools.memory_tier_tools import ForgetTool, RememberTool
 
     asyncio.run(RememberTool().execute(
         "c", {"kind": "fact", "text": "forget me staging 18790"}))
@@ -238,7 +238,7 @@ def test_forget_tool_previews_then_confirms(freeda_home):
 # --------------------------------------------------------------------------- legacy aliases
 
 def test_memory_add_and_search_aliases_use_the_store(freeda_home):
-    from freeda_memory import MemoryAddTool, MemorySearchTool
+    from freeda_app.tools.freeda_memory import MemoryAddTool, MemorySearchTool
 
     asyncio.run(MemoryAddTool().execute("c", {"content": "staging is port 18790"}))
     assert mem.search("owner", "staging port")

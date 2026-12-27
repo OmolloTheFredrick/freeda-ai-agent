@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sys
 
-import media_control_tool as mct
+from freeda_app.integrations import media_control_tool as mct
 
 
 class FakeTV:

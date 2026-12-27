@@ -130,6 +130,8 @@ one probe per interval is enough.
 - Work on a branch named for the phase (for example `feat/code-native-c2`). Confirm the branch
   is based on the current `main` (`git merge-base`) before you start and before you commit.
 - Stage only the files that belong to your task. Never `git add -A` or `git add .`.
+- Commit messages carry no tool attribution: never add `Generated with [Devin](https://devin.ai)`,
+  `Co-Authored-By: Devin` or any similar AI-tool trailer.
 - Leave these pre-existing untracked paths alone: `freeda-cli/build/`, `scripts/probe_models.py`,
   `probe_models.json`.
 - **`probe_models.json` contains account emails and key prefixes. Never commit it.** It should be
@@ -172,6 +174,12 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 - **The approvals broker denies when there is no UI and no TTY.** Use it as designed.
 - **Narrowing only.** A sub-agent's grant is the intersection of its tier and its parent's grant.
   It can never widen it.
+- **Files stay under 700 lines.** No Python file may exceed 700 lines. Files that already did
+  when the rule was adopted (2026-12-20) are pinned in `scripts/file_length_baseline.json` at
+  that size and may only shrink; everything else is held to 700. Enforced by
+  `scripts/check_file_length.py` — it runs in CI and as `tests/test_file_length.py`. When a
+  grandfathered file shrinks, run `python scripts/check_file_length.py --shrink` and commit
+  the lowered pin with the change. Never raise a pin; split the file instead.
 
 ## 8. Tests
 
@@ -230,6 +238,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Repository cleanup history | `docs/REPOCLEANUP.md` (2026-10-19 proposal, superseded) |
 | Machine and local model specs | `docs/machine-specs.txt` (owner's hardware and LM Studio note) |
 | Repository cleanup status and remaining tasks | `docs/REPO_CLEANUP_TODO.md` |
+| Structural project reference (what each part is and uses) | `docs/PROJECT_REFERENCE.md` |
+| Python robustness & best-practices proposal (R0–R5) | `docs/PYTHON_ROBUSTNESS_PLAN.md` |
 
 `docs/PROJECT_ATLAS.md` is a structural map only and is out of date on status. Do not cite it for status.
 

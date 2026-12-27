@@ -11,9 +11,9 @@ import asyncio
 
 import pytest
 
-import brains
-import local_qwen_client as lqc
-from brains import Candidate
+from freeda_app.runtime import brains
+from freeda_app.runtime import local_qwen_client as lqc
+from freeda_app.runtime.brains import Candidate
 
 
 def _cand(provider: str, model: str) -> Candidate:
@@ -77,7 +77,7 @@ def test_run_chat_threads_tier_to_every_resolution(monkeypatch):
 
 
 def test_session_summary_requests_utility(monkeypatch, tmp_path):
-    import session_tools
+    from freeda_app.tools import session_tools
 
     monkeypatch.setattr(
         session_tools, "_load_transcript",
@@ -102,7 +102,7 @@ def test_session_summary_requests_utility(monkeypatch, tmp_path):
 
 
 def test_news_summary_requests_utility(monkeypatch):
-    import news_widget
+    from freeda_app.surfaces import news_widget
 
     seen: dict = {}
 
@@ -121,7 +121,7 @@ def test_news_summary_requests_utility(monkeypatch):
 
 
 def test_song_info_uses_utility_chain(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.delenv("FREEDA_SONGINFO_MODELS", raising=False)
     monkeypatch.setattr(brains, "chain", lambda brain: [
@@ -133,7 +133,7 @@ def test_song_info_uses_utility_chain(monkeypatch):
 
 
 def test_song_info_env_override_wins(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.setenv("FREEDA_SONGINFO_MODELS", "openrouter:x,tokenharbor:y")
     monkeypatch.setattr(brains, "chain", lambda brain: [_cand("openrouter", "z")])
@@ -141,7 +141,7 @@ def test_song_info_env_override_wins(monkeypatch):
 
 
 def test_song_info_falls_back_without_a_tier(monkeypatch):
-    import song_info
+    from freeda_app.integrations import song_info
 
     monkeypatch.delenv("FREEDA_SONGINFO_MODELS", raising=False)
 

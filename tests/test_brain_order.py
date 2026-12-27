@@ -7,8 +7,8 @@ keys preempt the primary: an OpenRouter ``free_used/50`` and a TokenHarbor
 """
 from __future__ import annotations
 
-import brains
-from brains import Candidate
+from freeda_app.runtime import brains
+from freeda_app.runtime.brains import Candidate
 
 
 def _c(provider: str, model: str, key: str) -> Candidate:

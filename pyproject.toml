@@ -1,0 +1,65 @@
+# Freeda workspace — the single config home for Python tooling.
+#
+# This root is a VIRTUAL workspace (package = false): nothing here is a
+# publishable package. The members are real PEP 621 packages, so pip users
+# are fully supported too — see README §Setup (pip install -e per member in
+# dependency order, or the compiled pins in requirements/).
+#
+#   core/        freeda-core   the kernel (memory, sessions, coding agents)
+#   app/         freeda-app    surfaces, bridges, workers, tools, integrations
+#   freeda-cli/  freeda-cli    the control-panel CLI
+
+[project]
+name = "freeda-workspace"
+version = "0.1.0"
+description = "Freeda workspace root — virtual aggregator, not a package"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.15",
+]
+
+[tool.uv]
+package = false
+
+# mlx-openai-server 1.8.1 declares mlx-lm<0.32, but the owner runs it against
+# the mlx-lm 0.32 line in production (the frozen requirements.txt carried that
+# combination force-installed). The override lets the resolver use the modern
+# mlx stack; the runtime compat risk is recorded in docs/decisions.
+override-dependencies = [
+    "mlx>=0.32.4; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx-lm>=0.32; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[tool.uv.workspace]
+members = ["core", "app", "freeda-cli"]
+
+[tool.uv.sources]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# Start with the high-signal correctness rules that pass today and widen the
+# selection as the codebase is cleaned up (PYTHON_ROBUSTNESS_PLAN phase R2).
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.pytest.ini_options]
+testpaths = "tests"
+# importlib mode: no module-name collisions between same-named test files
+# across workspace members (PYTHON_ROBUSTNESS_PLAN / uv workspace practice).
+addopts = "--ignore=tests/harness --import-mode=importlib"
+# Freeda's Python app is macOS-targeted; the freeda-core member is
+# platform-independent so CI can install and test it on Linux (phase R3).
+
+[tool.coverage.run]
+source = ["freeda_core"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
