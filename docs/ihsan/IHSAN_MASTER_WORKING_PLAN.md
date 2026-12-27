@@ -781,8 +781,20 @@ already built much of the agent") — this sequencing is ours, derived from succ
 
 **Reconciliation tasks created by this plan:**
 - [x] R1: diff controlbook authority matrix vs BL §15 + WF §4–6 line by line; record deltas in `docs/decisions/`. **Done 2026-12-27 — decision 0253; authority.json rev 0.3.0 (32 actions, 12 approval routes, signatories, UX rules) + new `users.json` visibility matrix (12 roles), both schema-valid.**
-- [ ] R2: audit persona delivery plan + phases against converted client docs; annotate superseded content.
-- [ ] R3: assess what `ihsan_personas/` prototype code is reusable for skill implementations.
+- [x] R2: audit persona delivery plan + phases against converted client docs; annotate superseded content. **Done 2026-12-27 — delivery plan annotated superseded-in-part; it still owns production architecture, the master plan owns scope/requirements.**
+- [x] R3: assess what `ihsan_personas/` prototype code is reusable for skill implementations. **Done 2026-12-27 — verdict below.**
+
+**R3 verdict — prototype reuse assessment.** Directly reusable as the production control-plane
+kernel: `authority.py` (level-3 refusals in code, exact-artifact-hash approval tokens — matches
+the spec's see-before-you-approve), `audit.py` (hash-chained journal — matches the immutability
+rule), `controlbook.py` (controlled-artifact loader, now incl. users.json), `personas.py`,
+`registers.py`, `skills.py` engine. Representative-only, to be hardened or replaced per skill:
+the `workflow_*` handlers (offline heuristics, not model-driven), `integrations.py` (mock M365),
+`harness.py`/`fixtures.py` (test scaffolding — reuse *as* test scaffolding). Not reusable for
+production as-is: anything assuming local filesystem state rather than SharePoint. Missing
+entirely (to build): approval-routes state machines (the 12 routes in authority.json rev 0.3),
+the undo window, the chase engine, the C/I/R urgency engine, voice/transcription, the two
+views themselves.
 - [x] R4: extract every test listed in the three persona design docs' testing sections into a master test register. **Done 2026-12-27 — §10 of this plan, 54 tests.**
 
 ## 7. Open decisions register (client-side — the system must build these as settings, not constants)

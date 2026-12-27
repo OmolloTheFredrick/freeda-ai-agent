@@ -1,5 +1,9 @@
 # Ihsan Three-Persona Delivery Plan
 
+> **Superseded in part (2026-12-27).** This plan predates the client pack's 26 December revision. Scope, requirements, pages, timings and acceptance tests are now owned by `IHSAN_MASTER_WORKING_PLAN.md` + `client-pack/` — where they disagree, the master plan wins. Still owned here: the production architecture design (shared platform components, data plane, build order) until phase contracts are re-pointed. See decision 0253.
+
+
+
 - Date: 2026-12-20 · Revision **0.1 (draft)** · Owner: Fred Omollo
 - Companion documents: `IHSAN_FUND_PROPOSAL.md`, `IHSAN_BUILD_PLAN.md`, `IHSAN_CONTROLBOOK.md`, `IHSAN_PERSONA_PROTOTYPE.md`, `controlbook/`, `schemas/` and `persona-phases/`.
 - Basis: the consolidated three-persona architecture specified by the owner on 2026-12-20. **Engagement document — not a Freeda product plan.**
