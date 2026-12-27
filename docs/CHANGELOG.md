@@ -1,3 +1,12 @@
+## 2026-12-27 — Merge PRs #1-#4 and make the calendar agenda test deterministic
+
+- Why: the owner asked for PRs #1-#4 to be merged into `main` in order of change.
+- What changed: integrated PR #1 (`dab0882`, repository restructure), PR #2 (`dc7a166`, Ihsan persona controlbook/dashboard), PR #3 (`e8ea547`, turn-lifecycle race audit) and PR #4 (`b89a4d4`, controlbook rev 0.3) in that order. Ledger conflicts were unioned; the `workspace-improved.py` conflict kept PR #2's newer item-panel behaviour. The already squash-merged PR #1 commit `70ddddb` was tree-identical to the local PR #1 merge, so conflicts against updated `main` kept the integration side. During validation the calendar agenda test was made deterministic by pinning its clock to 09:00 before creating a noon event; runtime calendar behaviour is unchanged.
+- Flags: none added or changed. The Ihsan persona package remains offline-only and existing flag-off behaviour is unchanged.
+- Verification (2026-12-27): targeted merge/Ihsan/workspace tests **140 passed**; full suite **1,865 passed**; evals `eval_memory` **41/41** and `eval_recall` **11/11**; Ihsan acceptance harness **17 passed / 0 failed**; all-phase prototype phases **0-9 complete** with valid audit chain (**75 entries**); Ruff, compileall, file-length check (**540 files**) and `git diff --check` passed.
+- Restart: no process was restarted. The owner needs to restart the desktop workspace for merged workspace/UI changes and the mobile bridge for merged bridge changes before those running processes use the new code.
+- References: decision 0252.
+
 ## 2026-12-24 — project session row follows the active code conversation
 
 - Why: after switching the code-mode pointer to "Default Session", the sidebar showed the newest "Hi Freeda?" row instead of the active conversation; opening that row moved the pointer back.

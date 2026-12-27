@@ -231,7 +231,10 @@ def test_home_html_renders_the_calendar_agenda(improved, tmp_path, monkeypatch):
     monkeypatch.setenv("FREEDA_CALENDAR_PATH", str(tmp_path / "calendar.json"))
     monkeypatch.setenv("FREEDA_REMINDERS_PATH", str(tmp_path / "reminders.json"))
     monkeypatch.setenv("FREEDA_TASKS_PATH", str(tmp_path / "tasks.json"))
-    noon = store.day_bounds(time.time())[0] + 12 * 3600
+    day_start = store.day_bounds(time.time())[0]
+    fixed_now = day_start + 9 * 3600
+    monkeypatch.setattr(time, "time", lambda: fixed_now)
+    noon = day_start + 12 * 3600
     store.add(access.OWNER_LOCAL, "Architecture sync", noon, duration_minutes=30,
               location="Google Meet", notes="Agenda: review the PR")
     reminders.add(access.OWNER_LOCAL, "Call the bank", noon + 3600)

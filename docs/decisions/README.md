@@ -139,6 +139,9 @@ Format follows the spec: question, finding, consequence.
 - `0249-ihsan-d5-project-packs.md` — D5 seeds isolated private dossier packs for the three synthetic projects, keeps the legacy document registry, preserves unknown files, and rejects symlink/path-traversal pack paths; D6/D7 remain unimplemented.
 - `0250-ihsan-d6-project-sources.md` — D6 adds a manifest-only, bounded UTF-8 source reader, treats project documents as tainted evidence with source citations/classification inheritance, and marks projects incomplete on load failure; D7 remains proposed.
 
+- `0251-project-row-follows-active-conversation.md` — the one project session row now follows the active code conversation when the folder matches the backend pointer; otherwise the newest row still wins.
+- `0252-pr-integration-order-and-calendar-test-time.md` — PRs #1-#4 integrate in dependency order with append-only ledger unions; the calendar agenda failure was fixed-time test sensitivity, so the test pins the clock rather than changing runtime behaviour.
+
 ## Template
 
 ```markdown

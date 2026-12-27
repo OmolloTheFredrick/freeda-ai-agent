@@ -1904,3 +1904,13 @@ Status: built 2026-12-16. Fixes the recurring
   R8/R9/R10 → R7/R11, each with a regression test proving the flag-off path unchanged.
 - How to verify: read `docs/TURN_LIFECYCLE_RACE_CONDITIONS.md`; each cited line was
   re-grepped against `b319035` on 2026-12-20.
+
+### PR integration sweep — PRs #1-#4   [status: done]
+- Flag: none added or changed · Branch: `merge/prs-1-4-to-main` · Commits: integration merges `eea8da4`, `e2e6d57`, `366afd5`, `14b2db3`, `5e2a15f`, `f14ac17`
+- What shipped: merged PR #1 (`dab0882`, repository restructure), PR #2 (`dc7a166`, Ihsan persona controlbook/dashboard), PR #3 (`e8ea547`, turn-lifecycle race audit) and PR #4 (`b89a4d4`, controlbook rev 0.3) in dependency/change order. Append-only documentation ledgers were unioned; the workspace surface conflict preserved PR #2's newer item-panel behaviour. Validation exposed and fixed the time-sensitive calendar agenda test by pinning its clock; no runtime behaviour changed.
+- Verification (2026-12-27): targeted merge/Ihsan/workspace tests **140 passed**; full suite **1,865 passed**; evals `eval_memory` **41/41** and `eval_recall` **11/11**; Ihsan acceptance harness **17/17**; phases **0-9 complete**; Ruff, compileall, file-length check (**540 files**) and `git diff --check` clean.
+- Flag-off behaviour: unchanged. The Ihsan persona package remains offline-only; no runtime flags were added or flipped.
+- Decisions: 0252.
+- Deviations from the plan: none for the integration itself. A concurrent writer merged `origin/fix/default-session-listing` into the same integration branch and pushed it while validation was underway; its own decision is 0251 and it was retained rather than overwritten.
+- Open items: owner restarts for the desktop workspace and mobile bridge so already-running processes load the merged code; the turn-lifecycle fixes and Ihsan D7 remain open in their own plans.
+- How to verify: `FISH_AUDIO_TOKEN=ci-dummy-token PYTHONPATH=. .venv/bin/python -m pytest tests/ -q`; `PYTHONPATH=. .venv/bin/python scripts/eval_memory.py`; `PYTHONPATH=. .venv/bin/python scripts/eval_recall.py`; `PYTHONPATH=. .venv/bin/python -m freeda_core.ihsan_personas --acceptance`.
