@@ -59,9 +59,10 @@ def test_inventory_rows_validate_against_schemas(schema_name, fixture_name, requ
 
 
 def test_every_legacy_skill_is_present_exactly_once(skills):
-    assert len(skills) == 53
-    assert len({row["id"] for row in skills}) == 53
-    for prefix, count in (("IA", 17), ("EA", 14), ("CoS", 22)):
+    # 67 since 2026-12-27: the register gap closed (was 53) — 20 IA + 19 EA + 28 CoS
+    assert len(skills) == 67
+    assert len({row["id"] for row in skills}) == 67
+    for prefix, count in (("IA", 20), ("EA", 19), ("CoS", 28)):
         refs = sorted(
             int(row["legacy_ref"].split("-", 1)[1])
             for row in skills
@@ -165,9 +166,11 @@ def test_persona_core_instructions_and_output_templates_are_controlled(personas)
 
 
 def test_definitions_are_versioned_and_output_templates_are_explicit(personas, skills, registers):
-    assert {row["version"] for row in skills} == {"0.2.0"}
+    # skills and personas moved to 0.3.0 on 2026-12-27 when the register gap closed;
+    # registers are unchanged and stay 0.2.0
+    assert {row["version"] for row in skills} == {"0.3.0"}
     assert {row["version"] for row in registers} == {"0.2.0"}
-    assert {row["version"] for row in personas} == {"0.2.0"}
+    assert {row["version"] for row in personas} == {"0.3.0"}
     by_id = {row["id"]: row for row in skills}
     model_outputs = by_id["ia.financial-model"]["outputs"]
     assert any(
@@ -209,11 +212,14 @@ def test_launch_and_wave_counts_are_stable(skills):
     counts = {}
     for row in skills:
         counts[row["build_wave"]] = counts.get(row["build_wave"], 0) + 1
+    # counts since the register gap closed on 2026-12-27; the 14 added skills
+    # carry build_wave_basis "inferred-from-source" — pinning them here makes the
+    # inference visible and frozen until the client confirms the waves
     assert counts == {
-        "wave-1-launch": 18,
-        "wave-2-core": 22,
-        "wave-3-erp": 10,
-        "wave-4-full-ops": 3,
+        "wave-1-launch": 20,
+        "wave-2-core": 30,
+        "wave-3-erp": 11,
+        "wave-4-full-ops": 6,
     }
 
 
@@ -256,8 +262,8 @@ def test_source_skill_names_and_order_are_preserved(skills):
         "EA-8": "Weekly look-ahead",
         "EA-9": "Document production and editing",
         "EA-10": "Translation",
-        "EA-11": "Travel and logistics",
-        "EA-12": "Board and meeting logistics",
+        "EA-11": "Travel and expenses",
+        "EA-12": "Board and committee meeting arrangements",
         "EA-13": "Contacts and relationships",
         "EA-14": "Records and quick answers",
         "CoS-1": "Board pack and board meetings",
@@ -282,13 +288,28 @@ def test_source_skill_names_and_order_are_preserved(skills):
         "CoS-20": "Tax review and support",
         "CoS-21": "Related-party log and grants to Adeso Kenya",
         "CoS-22": "Operational gap review",
+        # the 14 skills added 2026-12-27 to close the register gap
+        "IA-18": "Capital raising",
+        "IA-19": "Impact",
+        "IA-20": "Investment committee report for the board",
+        "EA-15": "Setting up meetings by voice",
+        "EA-16": "Recording meetings and minutes",
+        "EA-17": "Invitations and events",
+        "EA-18": "Communications",
+        "EA-19": "Cover when away, and gifts",
+        "CoS-23": "Vetting",
+        "CoS-24": "Compliance findings, policy checks and sharia reviews",
+        "CoS-25": "Procurement",
+        "CoS-26": "Payments to approve",
+        "CoS-27": "People and HR",
+        "CoS-28": "Board portal and reading tracker",
     }
     actual = {row["legacy_ref"]: row["name"] for row in skills}
     assert actual == expected
     assert [row["legacy_ref"] for row in skills] == (
-        [f"IA-{i}" for i in range(1, 18)]
-        + [f"EA-{i}" for i in range(1, 15)]
-        + [f"CoS-{i}" for i in range(1, 23)]
+        [f"IA-{i}" for i in range(1, 21)]
+        + [f"EA-{i}" for i in range(1, 20)]
+        + [f"CoS-{i}" for i in range(1, 29)]
     )
 
 
