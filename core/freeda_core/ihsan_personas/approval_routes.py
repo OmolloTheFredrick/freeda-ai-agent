@@ -105,6 +105,15 @@ class ApprovalRouter:
         if not routes:
             raise ValueError("ApprovalRouter needs at least one route")
         self.routes = routes
+        # Registered enforcement checks for automated agent steps: the step
+        # cannot advance while the check finds blocks. Keyed by step name.
+        self.step_checks: dict[str, Any] = {}
+
+    def register_check(self, step: str, check) -> None:
+        """Bind an enforcement check to an automated step — for example the
+        no-vetting-no-payment check on the payments route's vetting step.
+        The callable receives the artifact and returns a list of blocks."""
+        self.step_checks[step] = check
 
     @classmethod
     def from_controlbook(cls, controlbook_root) -> "ApprovalRouter":
@@ -116,13 +125,28 @@ class ApprovalRouter:
         return RouteInstance(route=route, steps=list(self.routes[route]),
                              artifact_hash=digest(artifact))
 
-    def advance_agent_step(self, inst: RouteInstance) -> str:
-        """The agent performs its own preparatory step. Human steps are refused."""
+    def advance_agent_step(self, inst: RouteInstance, artifact: Any = None) -> str:
+        """The agent performs its own preparatory step. Human steps are refused.
+        Where the step is an automated enforcement check with a registered
+        checker, the artifact must pass: a failing check blocks the route —
+        that is what 'no vetting, no payment' means in practice."""
         step = inst.current_step
         if step is None:
             raise RouteError("route already complete")
         if not inst.is_agent_step(step):
             raise RouteError(f"step '{step}' is a human decision; the agent cannot perform it")
+        check = self.step_checks.get(step)
+        if check is not None:
+            if artifact is None:
+                raise RouteError(f"step '{step}' is an enforcement check; it needs the artifact")
+            blocks = list(check(artifact))
+            if blocks:
+                detail = "; ".join(
+                    f"[{getattr(b, 'rule', 'block')}] {getattr(b, 'detail', str(b))}"
+                    for b in blocks)
+                raise RouteError(f"step '{step}' blocks the route: {detail}")
+            if digest(artifact) != inst.artifact_hash:
+                raise RouteError("artifact changed since the route opened; the check means nothing")
         inst.records.append({"step": step, "actor": "agent", "at": time.time()})
         inst.position += 1
         self._finish_if_done(inst)

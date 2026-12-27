@@ -111,3 +111,33 @@ def test_no_one_else_approves():
     plan = ReleasePlan(approver="investment-committee-chair",
                        signatories=("ceo", "board-chair"))
     assert any("only the CEO" in v for v in validate_release(plan))
+
+
+# -- the vetting check inside the approval route ------------------------------
+
+def test_vetting_check_blocks_the_payments_route():
+    from freeda_core.ihsan_personas.approval_routes import ApprovalRouter, RouteError
+    import pytest
+
+    router = ApprovalRouter({"payments": ["no_vetting_no_payment", "ceo_approval"]})
+    vetting_step = "no_vetting_no_payment"  # the controlled step name from authority.json
+    router.register_check(vetting_step, lambda artifact: check_payment(artifact, TODAY))
+    bad = payment(vetting=None)
+    inst = router.open("payments", bad)
+    with pytest.raises(RouteError, match="no-vetting-no-payment"):
+        router.advance_agent_step(inst, artifact=bad)
+    # a clean payment passes the step
+    good = payment()
+    inst2 = router.open("payments", good)
+    assert router.advance_agent_step(inst2, artifact=good) == vetting_step
+
+
+def test_enforcement_step_refuses_to_run_blind():
+    from freeda_core.ihsan_personas.approval_routes import ApprovalRouter, RouteError
+    import pytest
+
+    router = ApprovalRouter({"payments": ["no_vetting_no_payment", "ceo_approval"]})
+    router.register_check("no_vetting_no_payment", lambda artifact: check_payment(artifact, TODAY))
+    inst = router.open("payments", payment())
+    with pytest.raises(RouteError, match="needs the artifact"):
+        router.advance_agent_step(inst)
