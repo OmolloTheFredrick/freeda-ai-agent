@@ -7,7 +7,7 @@ Developer Build List, **the Build List wins** (it is the newest document, per it
 Where the Build List conflicts with Workflows and Controls, **the stricter rule applies**
 and the conflict is raised with the CEO.
 
-Status of this document: complete extraction and gap analysis, 2026-12-27.
+Status of this document: complete extraction and gap analysis, 2026-12-27. PDF OCR added same day.
 Every task cites its source section so nothing can be silently dropped.
 
 ---
@@ -30,10 +30,14 @@ Every task cites its source section so nothing can be silently dropped.
 
 ### 1.2 PDF design files (in `product/`)
 
-**All 12 PDFs are image-only — zero extractable text.** They are screen design exports
-and must be read visually before implementation of each surface. **Nothing in this plan
-claims to have extracted their content; each surface task below lists "read the PDF pages
-visually" as part of its definition of done.** Page counts noted where checked.
+All 12 PDFs are image-only design exports (129 pages total). **They have now been OCRed**
+(macOS Vision, 2026-12-27) into `client-pack/designs/*.md`, one file per PDF with page
+markers. OCR reconstructs reading order top-to-bottom/left-to-right, so multi-column
+screens can interleave — treat the OCR as the review aid and the PDF as the authority.
+Screen content checked so far confirms the Build List closely (settings values, home-page
+annotations, portal messages copy); the per-surface visual pass is still required before
+sign-off, now against PDF + OCR side by side.
+`Executive_Assistant_Page.pdf` and `Page-1.pdf` are the same 2-page export (duplicate).
 
 | PDF | contents per Build List §2 |
 |---|---|
@@ -216,8 +220,9 @@ board pack end-to-end, security validated, measurable CEO time saved vs discover
   during trial. [BL §5, phone PDF]
 - [ ] W2.7 Clickable phone mock-up for the two-week trial (sample content, not connected).
   [Dec 26 phone log]
-- [ ] W2.8 Visual-read the home + phone PDFs page by page; reconcile every screen element
-  against this list before sign-off. **(PDF content unverified — UNKNOWN until read.)**
+- [ ] W2.8 Visual-read the home + phone PDFs page by page against `client-pack/designs/
+  Ihsan_Agent_Home_Page.md` and `Ihsan_Agent_Phone.md`; reconcile every screen element
+  against this list before sign-off.
 
 ### W3 — Files, uploads, documents [BL §7]
 
@@ -391,7 +396,8 @@ and expense claims, Travel documents, Trip reports); Invitations and events; Com
   each skill spec when building.
 - [ ] W7.12 Sensitive-matters rules per EA §7; authority per §8; escalation/security per §9;
   consultation per §10; parameters per §11.
-- [ ] W7.13 Visual-read EA PDFs (main + 27 subpages) before sign-off. UNKNOWN until done.
+- [ ] W7.13 Visual-read EA PDFs (main + 27 subpages) against `client-pack/designs/
+  Ihsan_Agent_Executive_Assistant_Page(-1).md` and `_Subpages.md` before sign-off.
 
 ### W8 — Chief of Staff surface + skills [BL §10; CoS design]
 
@@ -482,7 +488,8 @@ learning, payroll, exits). **40 subpages in the PDFs.**
   up; financial controls/spot-checks; audit prep; tax review; related-party log/grants;
   operational gap review; vetting; compliance findings/policy checks/sharia; procurement;
   payments; people/HR; board portal/reading tracker).
-- [ ] W8.14 Visual-read CoS PDFs (main + 40 subpages) before sign-off. UNKNOWN until done.
+- [ ] W8.14 Visual-read CoS PDFs (main + 40 subpages) against `client-pack/designs/
+  Ihsan_Agent_Chief_of_Staff_Page.md` and `_Subpages.md` before sign-off.
 
 ### W9 — Board portal [BL §12]
 
@@ -525,7 +532,8 @@ learning, payroll, exits). **40 subpages in the PDFs.**
   members-only discussions or private notes.
 - [ ] W9.10 Portal help routing + member settings (phone alerts, larger text, offline
   reading); members on approved-senders list.
-- [ ] W9.11 Visual-read the board portal PDF before sign-off. UNKNOWN until done.
+- [ ] W9.11 Visual-read the board portal PDF against `client-pack/designs/Ihsan_Agent_Board_Portal.md`
+  before sign-off.
 
 ### W10 — Payments machinery [BL §13, WF §5/§6]
 
@@ -611,7 +619,8 @@ Activity log.
   limits empty-until-delegation; no automatic level moves; lead/consulted per designs;
   users/access; portal message retention/alerts; comments/notes defaults; portal email rule;
   offline reading; help addresses; Somali/Arabic built-off.
-- [ ] W13.4 Visual-read the settings PDF before sign-off. UNKNOWN until done.
+- [ ] W13.4 Visual-read the settings PDF against `client-pack/designs/Ihsan_Agent_Settings_Page.md`
+  before sign-off.
 
 ### W14 — Activity log [BL §17]
 
@@ -694,9 +703,10 @@ managers see and where they work; phone versions of function pages after the tri
 ## 8. Missing / UNKNOWN — do not proceed blind
 
 1. **Scope of Work absent from `product/`** — obtain before contractual commitments. UNKNOWN.
-2. **All 12 PDFs unread (image-only)** — visual pass required per surface before sign-off;
-   any screen-level detail not in the Word docs is currently UNKNOWN. Consider OCR tooling
-   to convert each PDF to reviewable text/images in the repo.
+2. **PDF OCR complete** (129 pages in `client-pack/designs/`) — the screen-level content is
+   now reviewable in the repo. Remaining UNKNOWN: OCR reading-order artefacts on dense
+   multi-column screens; each surface task still requires a human/agent visual pass over
+   PDF + OCR before sign-off.
 3. Declarations-of-interest visibility conflict (BL internal inconsistency) — stricter rule
    applies meanwhile; raise with CEO. [W9.8]
 4. Whether the M365 licence includes Teams transcription — verify. [W4.6]
