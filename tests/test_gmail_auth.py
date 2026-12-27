@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-import gmail_client
+from freeda_app.integrations import gmail_client
 
 
 class _DeadCreds:

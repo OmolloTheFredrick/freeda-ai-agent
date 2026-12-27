@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-import recent_updates as ru
-import recent_updates_tool as rut
+from freeda_app.shared import recent_updates as ru
+from freeda_app.tools import recent_updates_tool as rut
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ def test_tool_single_source_selects_it(monkeypatch):
 # agent registration (the flag-off regression)
 # ---------------------------------------------------------------------------
 def _repo_tools_config(monkeypatch):
-    import context
+    from freeda_app.runtime import context
 
     monkeypatch.setenv("FREEDA_TOOLS_CONFIG",
                        str(Path(ru.__file__).with_name("freeda_tools.json")))
@@ -258,7 +258,7 @@ def _repo_tools_config(monkeypatch):
 def test_agent_hides_the_tool_when_the_flag_is_off(monkeypatch):
     _repo_tools_config(monkeypatch)
     monkeypatch.delenv(ru.ENV_FLAG, raising=False)
-    import agent
+    from freeda_app.cli import agent
 
     names = {t.name for t in agent.select_tools({}, {}, mode="chat")[0]}
     assert "recent_updates" not in names
@@ -267,7 +267,7 @@ def test_agent_hides_the_tool_when_the_flag_is_off(monkeypatch):
 def test_agent_offers_the_tool_when_the_flag_is_on(monkeypatch):
     _repo_tools_config(monkeypatch)
     monkeypatch.setenv(ru.ENV_FLAG, "1")
-    import agent
+    from freeda_app.cli import agent
 
     names = {t.name for t in agent.select_tools({}, {}, mode="chat")[0]}
     assert "recent_updates" in names
@@ -275,7 +275,7 @@ def test_agent_offers_the_tool_when_the_flag_is_on(monkeypatch):
 
 def test_chat_mode_default_includes_the_tool_name():
     """The in-code chat default matches the shipped ``freeda_tools.json``."""
-    import context
+    from freeda_app.runtime import context
 
     assert "recent_updates" in (context.DEFAULT_MODE_TOOL_NAMES.get("chat") or [])
 

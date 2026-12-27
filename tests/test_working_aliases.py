@@ -11,7 +11,7 @@ def _text(result) -> str:
 
 
 def test_working_memory_add_maps_to_findings(freeda_home, capsys):
-    from working_tools import WorkingMemoryAddTool
+    from freeda_app.tools.working_tools import WorkingMemoryAddTool
 
     working.set_session("s1")
     result = asyncio.run(WorkingMemoryAddTool().execute("c", {"line": "a legacy note"}))
@@ -25,7 +25,7 @@ def test_working_memory_add_maps_to_findings(freeda_home, capsys):
 
 
 def test_alias_content_matches_the_new_api(freeda_home):
-    from working_tools import WorkingMemoryAddTool
+    from freeda_app.tools.working_tools import WorkingMemoryAddTool
 
     working.set_session("s1")
     asyncio.run(WorkingMemoryAddTool().execute("c", {"line": "same text"}))
@@ -42,7 +42,7 @@ def test_alias_content_matches_the_new_api(freeda_home):
 
 
 def test_working_memory_get_reads_the_notebook(freeda_home):
-    from working_tools import WorkingMemoryGetTool
+    from freeda_app.tools.working_tools import WorkingMemoryGetTool
 
     working.set_session("s1")
     working.add("owner", "s1", "Goal", "ship M0")
@@ -51,7 +51,7 @@ def test_working_memory_get_reads_the_notebook(freeda_home):
 
 
 def test_working_memory_clear_empties_only_its_session(freeda_home):
-    from working_tools import WorkingMemoryClearTool
+    from freeda_app.tools.working_tools import WorkingMemoryClearTool
 
     working.add("owner", "A", "Goal", "keep me")
     working.add("owner", "B", "Goal", "drop me")
@@ -62,7 +62,7 @@ def test_working_memory_clear_empties_only_its_session(freeda_home):
 
 
 def test_working_done_archives_then_clears(freeda_home):
-    from working_tools import WorkingDoneTool
+    from freeda_app.tools.working_tools import WorkingDoneTool
 
     working.set_session("s1")
     working.add("owner", "s1", "Goal", "wrap the task up")
@@ -77,7 +77,7 @@ def test_working_done_archives_then_clears(freeda_home):
 
 
 def test_new_tools_add_and_get(freeda_home):
-    from working_tools import WorkingAddTool, WorkingGetTool
+    from freeda_app.tools.working_tools import WorkingAddTool, WorkingGetTool
 
     working.set_session("s1")
     asyncio.run(WorkingAddTool().execute(

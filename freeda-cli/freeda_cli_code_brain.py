@@ -47,7 +47,7 @@ def _candidate_roots() -> list[Path]:
 def _load_opencode_model():
     # 1. Already importable as a top-level module (installed copy).
     try:
-        import opencode_model  # type: ignore
+        from freeda_app.runtime import opencode_model  # type: ignore
 
         return opencode_model
     except Exception:
@@ -57,6 +57,10 @@ def _load_opencode_model():
 
     for root in _candidate_roots():
         candidate = root / "opencode_model.py"
+        if not candidate.is_file():
+            packaged = root / "app" / "freeda_app" / "runtime" / "opencode_model.py"
+            if packaged.is_file():
+                candidate = packaged
         if candidate.is_file():
             spec = importlib.util.spec_from_file_location("opencode_model", candidate)
             if spec and spec.loader:

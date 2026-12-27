@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import os
 
-import live_turn
-import turn_recovery
+from freeda_app.runtime import live_turn
+from freeda_app.runtime import turn_recovery
 
 
 def test_recovery_ui_is_off_by_default(monkeypatch):
@@ -113,7 +113,7 @@ def _api_for(session: str = "session-c"):
     """A WorkspaceApi with only the state recovery touches, and no live turn."""
     import threading
 
-    import workspace
+    from freeda_app.surfaces import workspace
 
     api = object.__new__(workspace.WorkspaceApi)
     api._live_view_session = lambda: session
@@ -128,7 +128,7 @@ def _api_for(session: str = "session-c"):
 
 def test_workspace_exposes_only_sanitized_status_panel_and_planned_actions(
         tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -148,7 +148,7 @@ def test_workspace_exposes_only_sanitized_status_panel_and_planned_actions(
 
 
 def test_status_check_enables_continue_after_a_finished_turn(tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -168,7 +168,7 @@ def test_status_check_enables_continue_after_a_finished_turn(tmp_path, monkeypat
 
 
 def test_continue_starts_the_turn_once_in_the_failed_turns_mode(tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -193,7 +193,7 @@ def test_continue_starts_the_turn_once_in_the_failed_turns_mode(tmp_path, monkey
 
 
 def test_continue_refuses_while_a_turn_is_active(tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -211,7 +211,7 @@ def test_continue_refuses_while_a_turn_is_active(tmp_path, monkeypatch):
 
 
 def test_retry_reuses_the_saved_prompt_and_needs_one(tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -228,7 +228,7 @@ def test_retry_reuses_the_saved_prompt_and_needs_one(tmp_path, monkeypatch):
 
 def test_status_check_reports_a_running_turn_without_enabling_anything(
         tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -245,7 +245,7 @@ def test_status_check_reports_a_running_turn_without_enabling_anything(
 
 
 def test_recovery_actions_are_refused_when_the_ui_is_off(tmp_path, monkeypatch):
-    import live_turn
+    from freeda_app.runtime import live_turn
 
     monkeypatch.setenv("FREEDA_LIVE_TURN_FILE", str(tmp_path / "live_turn.json"))
     monkeypatch.setenv("FREEDA_LIVE_DIR", str(tmp_path / "live"))
@@ -259,7 +259,7 @@ def test_recovery_actions_are_refused_when_the_ui_is_off(tmp_path, monkeypatch):
 
 
 def test_recovery_page_injection_is_off_by_default(monkeypatch):
-    import workspace
+    from freeda_app.surfaces import workspace
 
     source = "<style>base</style><body>body</body>"
     monkeypatch.delenv("FREEDA_TURN_RECOVERY_UI", raising=False)
@@ -274,7 +274,7 @@ def test_recovery_page_injection_is_off_by_default(monkeypatch):
 
 def test_recovery_handler_keeps_workspace_app_script_last(monkeypatch):
     import re
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.setenv("FREEDA_TURN_RECOVERY_UI", "1")
     source = "<body><script>function appMain() {}</script></body>"
@@ -294,7 +294,7 @@ def test_standalone_workspace_loads_the_env_file(tmp_path, monkeypatch):
     hands it that parent's environment. Loading ``.env`` here is what makes
     ``FREEDA_TURN_RECOVERY_UI`` in the file take effect without also exporting it.
     """
-    import workspace
+    from freeda_app.surfaces import workspace
 
     monkeypatch.delenv("FREEDA_TURN_RECOVERY_UI", raising=False)
     env_file = tmp_path / ".env"
@@ -320,7 +320,7 @@ def test_restart_wait_includes_an_in_process_assistant_turn(monkeypatch):
     """
     import threading
 
-    import workspace
+    from freeda_app.surfaces import workspace
 
     api = object.__new__(workspace.WorkspaceApi)
     api._lock = threading.Lock()

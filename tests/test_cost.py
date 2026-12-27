@@ -10,11 +10,11 @@ import json
 
 import pytest
 
-import context
-import context_utils
-import cost
-import brains
-from brains import Candidate
+from freeda_app.runtime import context
+from freeda_app.runtime import context_utils
+from freeda_app.runtime import cost
+from freeda_app.runtime import brains
+from freeda_app.runtime.brains import Candidate
 
 
 @pytest.fixture
@@ -161,7 +161,7 @@ def test_client_consults_the_cap_and_cancels(monkeypatch):
     # spends anything. The chain is faked so no provider is contacted.
     import asyncio
 
-    import local_qwen_client as lqc
+    from freeda_app.runtime import local_qwen_client as lqc
 
     class FakeBrains:
         def chain(self, brain):

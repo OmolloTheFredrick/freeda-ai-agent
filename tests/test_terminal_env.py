@@ -8,7 +8,7 @@ login shell sets itself is kept.
 """
 from __future__ import annotations
 
-import terminal
+from freeda_app.surfaces import terminal
 
 
 class _Done:

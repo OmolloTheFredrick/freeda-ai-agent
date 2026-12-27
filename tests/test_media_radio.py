@@ -6,10 +6,10 @@ off): with the flag off every path behaves exactly as before.
 """
 from __future__ import annotations
 
-import apps
-import media_control_tool as mct
-import radio_player
-import surface
+from freeda_app.shared import apps
+from freeda_app.integrations import media_control_tool as mct
+from freeda_app.surfaces import radio_player
+from freeda_app.shared import surface
 
 SAVED = {"kiss", "nrg", "nation", "classic", "capital", "homeboyz"}
 

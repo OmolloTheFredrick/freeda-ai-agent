@@ -7,7 +7,7 @@ must not waste an extraction on the SABR-prone Android config first.
 """
 from __future__ import annotations
 
-import media_player
+from freeda_app.surfaces import media_player
 
 URL = "https://www.youtube.com/watch?v=abcdefghijk"
 

@@ -13,11 +13,11 @@ import time
 
 import pytest
 
-import agent
-import context
+from freeda_app.cli import agent
+from freeda_app.runtime import context
 import freeda_core.sysinfo as sysinfo
 from freeda_core import policy
-from system_tools import SystemDiagnosticsTool
+from freeda_app.tools.system_tools import SystemDiagnosticsTool
 
 
 def _text(result) -> str:
@@ -58,7 +58,7 @@ def test_it_is_read_only_so_it_needs_no_approval():
 # The panel and the model read the same collector
 # ---------------------------------------------------------------------------
 def test_panel_reads_the_shared_collector():
-    import freeda
+    from freeda_app.surfaces import freeda
 
     assert freeda._read_disk_usage is sysinfo.read_disk_usage
     assert freeda._read_gpu is sysinfo.read_gpu
@@ -68,7 +68,7 @@ def test_panel_reads_the_shared_collector():
 
 
 def test_panel_top_processes_keeps_its_four_rows(monkeypatch):
-    import freeda
+    from freeda_app.surfaces import freeda
 
     seen = {}
 

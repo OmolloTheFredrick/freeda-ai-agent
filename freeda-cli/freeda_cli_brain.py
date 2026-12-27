@@ -64,10 +64,10 @@ def _candidate_roots() -> list[Path]:
 
 
 def _locate_workspace() -> Optional[Path]:
-    """The freeda-ai checkout (the dir holding agent.py and brains.py)."""
+    """The freeda-ai checkout (the dir holding the freeda_app package)."""
     for root in _candidate_roots():
         try:
-            if (root / "agent.py").is_file() and (root / "brains.py").is_file():
+            if (root / "app" / "freeda_app" / "runtime" / "brains.py").is_file():
                 return root
         except OSError:
             continue
@@ -78,10 +78,21 @@ def _load_module(name: str) -> Optional[Any]:
     """Import a workspace module (installed copy, then by path)."""
     try:
         return importlib.import_module(name)
-    except Exception:  # noqa: BLE001 - fall through to path loading
+    except Exception:  # noqa: BLE001 - fall through to the package layout
         pass
+    for sub in ("runtime", "shared", "tools", "integrations"):
+        try:
+            return importlib.import_module(f"freeda_app.{sub}.{name}")
+        except Exception:  # noqa: BLE001 - try the next package or the path scan
+            continue
     for root in _candidate_roots():
         candidate = root / f"{name}.py"
+        if not candidate.is_file():
+            for sub in ("runtime", "shared", "tools", "integrations"):
+                packaged = root / "app" / "freeda_app" / sub / f"{name}.py"
+                if packaged.is_file():
+                    candidate = packaged
+                    break
         if not candidate.is_file():
             continue
         spec = importlib.util.spec_from_file_location(name, candidate)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import preferences
+from freeda_app.runtime import preferences
 
 
 def _point(monkeypatch, tmp_path) -> Path:

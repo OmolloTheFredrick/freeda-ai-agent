@@ -9,7 +9,7 @@ import pytest
 
 from freeda_core import career
 from freeda_core.career import briefing, store
-import workspace
+from freeda_app.surfaces import workspace
 
 
 def _job(url: str, title: str = "Staff ML Engineer", company: str = "Northwind",
@@ -181,7 +181,9 @@ def test_role_detail_refuses_flag_off_and_unknown(freeda_home, monkeypatch):
 def test_home_host_routes_the_role_detail_request(freeda_home):
     from pathlib import Path
 
-    js = (Path(workspace.__file__).with_name("workspace_improvements.html")
+    from freeda_app.paths import assets_dir
+
+    js = ((assets_dir() / "workspace_improvements.html")
           .read_text(encoding="utf-8"))
     assert "msg.action === 'detail'" in js
     assert "career_role_detail" in js
@@ -308,7 +310,7 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
     assert api.career_apply_start(jid)["ok"] is False           # still not tailored
     _tailored(jid)
     started: list[dict] = []
-    monkeypatch.setattr("career_browser.start",
+    monkeypatch.setattr("freeda_app.integrations.career_browser.start",
                         lambda job_id, **kwargs: started.append({"job": job_id, **kwargs}))
     out = api.career_apply_start(jid, overrides={"phone": "+254711111111"})
     assert out["ok"] is True and out["status"] == "started"
@@ -318,7 +320,7 @@ def test_apply_start_gates_and_starts_a_thread(freeda_home, monkeypatch):
 
 
 def test_preview_form_returns_the_detail(freeda_home, monkeypatch):
-    import career_browser
+    from freeda_app.integrations import career_browser
 
     monkeypatch.setenv("FREEDA_CAREER", "1")
     jid = _job("https://jobs.example.com/pf", title="Senior Web Engineer", score=75)

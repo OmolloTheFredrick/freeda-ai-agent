@@ -1,3 +1,21 @@
+## 2026-12-20 — File-length rule: every Python file under 700 lines (R4 complete)
+
+- Why: `AGENTS.md` §7 caps Python files at 700 lines, but ten per cent of the
+  codebase violated it, headed by `workspace.py` at over ten thousand lines.
+- What changed: the last six pinned files split into facade + leaf modules with
+  monkeypatch semantics preserved end to end — `live_turn` (688), `code_task_tools`
+  (619), `mini_orb` (390), `freeda.py` (665), `local_qwen_client` (688) and
+  `workspace.py` (681), thirty-six new leaf modules. The ratchet
+  (`scripts/file_length_baseline.json`) drops its final pins: **484 files, zero
+  grandfathered, nothing over budget**. The enforcement (checker, pytest test,
+  CI) now applies to every file with no exceptions.
+- Flags: none; no runtime behaviour change intended.
+- Verification (2026-12-20, commit `be1a586`): pytest 6 failed / 1645 passed —
+  the identical pre-existing baseline set; ruff clean; brain-rotation,
+  media-history and inplace-restart harnesses green.
+- Rollback: revert the commit.
+- References: decision 0207; `docs/PYTHON_ROBUSTNESS_PLAN.md` execution log.
+
 ## 2026-12-16 — AK5 2.x CLI: fix the board command, JSON output and the API path
 
 - Why: setting AK5 up (AK0) exposed that `freeda_core.ak5` called the CLI wrongly for

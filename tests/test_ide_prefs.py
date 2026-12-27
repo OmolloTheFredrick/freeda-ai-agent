@@ -10,8 +10,8 @@ import json
 
 import pytest
 
-import ide
-import workspace
+from freeda_app.surfaces import ide
+from freeda_app.surfaces import workspace
 
 
 @pytest.fixture()

@@ -289,7 +289,7 @@ def test_the_chronicle_is_project_scoped(freeda_home):
 
 
 def test_the_tools_render_a_snapshot_and_chronicle(freeda_home):
-    from memory_tier_tools import MemoryChronicleTool, MemorySnapshotTool
+    from freeda_app.tools.memory_tier_tools import MemoryChronicleTool, MemorySnapshotTool
 
     mem.remember("owner", kind="fact", text="the codename is falcon",
                  explicit=True, project="alpha")

@@ -103,7 +103,7 @@ def test_gather_commits_reads_the_days_log(tmp_path):
 
 
 def test_gather_media_reports_every_devices_plays(tmp_path, monkeypatch):
-    import media_store
+    from freeda_app.integrations import media_store
 
     monkeypatch.setattr(media_store, "PATH", tmp_path / "freeda_media.json")
     now = time.time()
@@ -156,7 +156,7 @@ def _text(result) -> str:
 
 
 def test_reflection_tools_are_owner_only(freeda_home):
-    import reflection_tools
+    from freeda_app.tools import reflection_tools
     from freeda_core import access
 
     owner = asyncio.run(reflection_tools.ReflectionGetTool().execute("1", {}))

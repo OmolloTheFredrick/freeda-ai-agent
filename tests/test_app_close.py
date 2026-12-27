@@ -12,8 +12,8 @@ import threading
 
 import pytest
 
-import github
-import ide
+from freeda_app.surfaces import github
+from freeda_app.surfaces import ide
 
 
 class _FakeTimer:
