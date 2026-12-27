@@ -1,0 +1,1926 @@
+[
+  {
+    "schema_version": 1,
+    "id": "deal-register",
+    "name": "Deal register",
+    "type": "register",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "investment-committee-chair",
+      "cfo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "deal_id",
+        "type": "text",
+        "required": true,
+        "description": "Stable internal deal identifier"
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "sector",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "geography",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "stage",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "partner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "ask_amount",
+        "type": "number",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "next_step",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "next_step_due",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "folder_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "classification",
+        "type": "text",
+        "required": true,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Single writer persona is investment-analyst.",
+      "Every material change links to a source artifact and audit event.",
+      "No deletion; closed/declined deals change status."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Investment-committee, CFO, auditor, lawyer and consultant access is scoped to the relevant deal, document or engagement; inclusion as an eligible reader is not standing access to the whole record.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "deal-files",
+    "name": "Deal folders and files",
+    "type": "collection",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "investment-committee-chair",
+      "cfo",
+      "consultant"
+    ],
+    "system_of_record": "sharepoint-document-library",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "deal_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "folder_path",
+        "type": "url",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "document_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "classification",
+        "type": "text",
+        "required": true,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Standard folder structure is created at intake.",
+      "Consultants may access only their scoped deal folder and lose access at engagement end."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Investment-committee, CFO, auditor, lawyer and consultant access is scoped to the relevant deal, document or engagement; inclusion as an eligible reader is not standing access to the whole record.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "sector-playbooks",
+    "name": "Sector playbooks",
+    "type": "library",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo"
+    ],
+    "system_of_record": "controlled-configuration",
+    "classification": "internal",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "sector",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "screening_checks",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "diligence_checklist",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "model_template_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "lessons_learned",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Versioned controlled configuration.",
+      "Updates require human review before use in live deals."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "due-diligence-trackers",
+    "name": "Due diligence trackers",
+    "type": "tracker",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "consultant"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "deal_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "item",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "area",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "evidence_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "blocker",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Evidence links are mandatory for completed items.",
+      "Overdue blockers are surfaced in pipeline reporting."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Investment-committee, CFO, auditor, lawyer and consultant access is scoped to the relevant deal, document or engagement; inclusion as an eligible reader is not standing access to the whole record.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "partner-coinvestor-register",
+    "name": "Partner/co-investor register",
+    "type": "register",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "organisation",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "type",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "relationship_owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "linked_deals",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "last_interaction",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "source_links",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Deduplicate before creating new organisations.",
+      "Interaction claims need source links."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "The partner register is shared where deal/governance work needs it; write ownership remains with investment-analyst unless the CEO changes it in settings."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "portfolio-watchlist",
+    "name": "Portfolio watchlist",
+    "type": "tracker",
+    "owner_persona": "investment-analyst",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "investment-committee-chair"
+    ],
+    "system_of_record": "erp-readonly-derived",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "investment_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "kpi_summary",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "covenant_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "watch_reason",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "last_actuals_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Read-only ERP-derived; corrections happen in the source system or approved controlled inputs.",
+      "No ERP posting or approval by the agent."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Investment-committee, CFO, auditor, lawyer and consultant access is scoped to the relevant deal, document or engagement; inclusion as an eligible reader is not standing access to the whole record.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [
+      "ERP and KPI definitions are not yet selected."
+    ],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "contact-directory",
+    "name": "Contact directory",
+    "type": "register",
+    "owner_persona": "executive-assistant",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "person_or_org",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "type",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "organisation",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "relationship_context",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "priority",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "source_links",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "confidence",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Collect only personal data needed for the task.",
+      "Uncertain matches require confirmation before merging."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "The directory is shared by the personas and CEO; it is not a general board, business-manager or consultant directory. External people receive only the minimum contact information needed for an approved task."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "commitments-log",
+    "name": "Commitments log",
+    "type": "log",
+    "owner_persona": "executive-assistant",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "commitment_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "committed_by",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "committed_to",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "what",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "source_link",
+        "type": "url",
+        "required": true,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "A commitment must link to its source evidence.",
+      "Chaser cadence is configurable; default inference is 2–3 then 4–5 working days."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "calendar-meeting-state",
+    "name": "Calendar and meeting state",
+    "type": "calendar",
+    "owner_persona": "executive-assistant",
+    "readers": [
+      "executive-assistant",
+      "chief-of-staff",
+      "ceo"
+    ],
+    "system_of_record": "outlook-calendar",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "event_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "start",
+        "type": "datetime",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "end",
+        "type": "datetime",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "attendees",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "prep_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "followup_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Outlook/calendar remains the system of record.",
+      "The agent may maintain derived state but not replace the calendar."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "style-guide-corrections",
+    "name": "Style guide and corrections",
+    "type": "controlled-configuration",
+    "owner_persona": "executive-assistant",
+    "readers": [
+      "executive-assistant",
+      "ceo"
+    ],
+    "system_of_record": "controlled-configuration",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "rule_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "correction",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "scope",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "confirmed",
+        "type": "boolean",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "source_example",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Corrections are captured, confirmed, versioned and applied narrowly.",
+      "The agent cannot ratify its own style-rule changes."
+    ],
+    "export_formats": [
+      "json",
+      "markdown"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "entity-register",
+    "name": "Entity register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "board",
+      "auditor"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "entity_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "legal_name",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "jurisdiction",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "ownership",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "directors_officers",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "constitutional_docs",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Versioned changes with evidence.",
+      "Human filing/signature evidence required before status changes."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "contract-register",
+    "name": "Contract register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "auditor"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "contract_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "parties",
+        "type": "list",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "entity",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "effective_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "expiry_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "renewal_notice_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "signed_version_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Draft, signed and superseded versions are distinct.",
+      "Missing signed evidence is an exception, not an assumption."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "compliance-calendar",
+    "name": "Compliance calendar",
+    "type": "calendar",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "auditor"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "obligation_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "entity",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "jurisdiction",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "obligation",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "evidence_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Deadline alerts are deterministic at configured thresholds.",
+      "Completion requires evidence, not a model assertion."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "policy-sop-register",
+    "name": "Policy/SOP register",
+    "type": "library",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "board",
+      "business-manager"
+    ],
+    "system_of_record": "sharepoint-document-library",
+    "classification": "internal",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "document_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "title",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "approval_evidence",
+        "type": "url",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "effective_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "review_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Current and superseded versions remain distinct.",
+      "Publication requires approval."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "advisor-consultant-register",
+    "name": "Advisor/consultant register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "advisor_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "name_or_firm",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "scope",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "engagement_end",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "access_scope",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "deliverables_status",
+        "type": "object",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "access_removed_evidence",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Engagement end triggers access-removal tracking.",
+      "Actual access change is a human-administrator action."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "risk-register",
+    "name": "Risk register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "board"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "risk_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "category",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "severity",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "mitigation",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "source_links",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Risk severity/parameters need ratification.",
+      "Investment and control exceptions link back to source evidence."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "decision-log",
+    "name": "Decision log",
+    "type": "log",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "board",
+      "investment-committee-chair",
+      "cfo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "decision_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "decision_text",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "approver",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "decision_date",
+        "type": "date",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "artifact_link",
+        "type": "url",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "artifact_version",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "conditions",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Records exact artifact/version approved.",
+      "Approval evidence is append-only; corrections create new entries."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "restructure-tracker",
+    "name": "Restructure tracker",
+    "type": "tracker",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "board"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "action_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "entity",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "action",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "due_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "dependency",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "evidence_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Only evidence-backed completion.",
+      "Filing/signing/bank steps remain human actions."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "related-party-register",
+    "name": "Related-party register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "auditor",
+      "board"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "party_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "party",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "relationship_basis",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "linked_transactions",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "disclosure_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "approval_evidence",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Unsigned or unapproved related-party transactions are immediate exceptions.",
+      "Relationship claims need evidence."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "grant-register",
+    "name": "Grant register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "auditor"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "restricted",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "grant_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "recipient",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "agreement_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "amount",
+        "type": "number",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "conditions",
+        "type": "list",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "reporting_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "disbursement_status",
+        "type": "text",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Payment preparation is separate from payment release.",
+      "Release of funds is human-only."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "operational-gap-register",
+    "name": "Operational gap register",
+    "type": "tracker",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "board"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "gap_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "severity",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "owner",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "remediation_due",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "evidence_links",
+        "type": "list",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Closure requires evidence.",
+      "Control exceptions link to risk-register entries where material."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "asset-register",
+    "name": "Asset register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo",
+      "auditor"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "asset_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "owner_entity",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "location",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "value_basis",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "source_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Detailed fields are pending the missing controls and asset-management requirements."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [
+      "Detailed asset-register fields and ownership rules are not yet supplied."
+    ],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  },
+  {
+    "schema_version": 1,
+    "id": "insurance-register",
+    "name": "Insurance register",
+    "type": "register",
+    "owner_persona": "chief-of-staff",
+    "readers": [
+      "executive-assistant",
+      "investment-analyst",
+      "chief-of-staff",
+      "ceo",
+      "cfo"
+    ],
+    "system_of_record": "sharepoint-list",
+    "classification": "confidential",
+    "retention": {
+      "years": null,
+      "notes": "Record retention is not specified in the persona designs. The seven-year requirement in those designs applies to action/audit logs; register retention, privacy and jurisdictional exceptions remain open controls."
+    },
+    "core_fields": [
+      {
+        "name": "policy_id",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "insured_entity_or_asset",
+        "type": "text",
+        "required": true,
+        "description": ""
+      },
+      {
+        "name": "insurer",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "renewal_date",
+        "type": "date",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "coverage_summary",
+        "type": "text",
+        "required": false,
+        "description": ""
+      },
+      {
+        "name": "policy_document_link",
+        "type": "url",
+        "required": false,
+        "description": ""
+      }
+    ],
+    "update_rules": [
+      "Renewal deadlines belong in compliance/renewal alerting.",
+      "Detailed coverage fields are pending discovery."
+    ],
+    "export_formats": [
+      "sharepoint-list-export",
+      "excel",
+      "csv"
+    ],
+    "access_notes": [
+      "Persona ownership controls writes; readers still require principal/mode/task/classification permission.",
+      "Non-CEO/non-persona reader entries are eligible scoped audiences only, not standing access; exact access waits for the missing controls document and system-of-record permissions."
+    ],
+    "open_questions": [
+      "Detailed insurance-register fields are not yet supplied."
+    ],
+    "source_notes": [
+      "Paraphrased and normalized from the three complete Ihsan persona design documents reviewed locally on 2026-12-20; blank/NA source values remain unresolved."
+    ],
+    "version": "0.2.0"
+  }
+]

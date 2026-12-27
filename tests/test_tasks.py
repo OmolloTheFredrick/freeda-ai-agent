@@ -42,6 +42,17 @@ def test_add_defaults_and_private_file(task_path):
     assert stat.S_IMODE(os.stat(task_path).st_mode) == 0o600
 
 
+def test_a_task_block_defaults_to_fifteen_and_floors(task_path):
+    task = store.add(OWNER, "Write the report", now=NOW)
+    assert task["duration_minutes"] == 15
+    short = store.add(OWNER, "Tiny", duration_minutes=5, now=NOW)
+    assert short["duration_minutes"] == 15
+    longer = store.add(OWNER, "Workshop", duration_minutes=45, now=NOW)
+    assert longer["duration_minutes"] == 45
+    edited = store.edit(OWNER, longer["id"], duration_minutes=10)
+    assert edited["duration_minutes"] == 15
+
+
 def test_empty_title_and_bad_due_refused(task_path):
     with pytest.raises(ValueError):
         store.add(OWNER, "   ", now=NOW)

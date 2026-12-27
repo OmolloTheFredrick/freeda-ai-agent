@@ -1632,6 +1632,10 @@ un-tailored roles and multi-page forms remain. Plan: `docs/CAREER_AGENT_PLAN.md`
   `tests/test_career_form.py` **5**, `test_career_apply.py` +2,
   `test_career_home.py` +1; full suite **1,449 passed, 5 failed**. Live headless
   snapshot: 42 fields, 6 fills, 12 blank, 24 skipped.
+- Fix (2026-12-20, 0238): the extracted `wsapi_career` leaf restored missing
+  runtime imports found by CI static checks; regression tests now cover cached
+  `form.json` and JSON-string apply overrides. `tests/test_career_home.py`
+  **25 passed**; full suite **1,842 passed**.
 - Open items: a "Tailor this role" button for a not-yet-tailored role (run
   `career_tailor draft` from the modal) is not built; multi-page forms; optional
   auto-preview on modal open; model-drafted suggestions for blank free-text.
@@ -1842,3 +1846,41 @@ Status: built 2026-12-16. Fixes the recurring
 - Open items: the phone banner depends on the open R2.1 notice handler; retention; one
   total vs the card+proposal split for Approvals.
 - How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief.py -q`.
+
+### DB5 — Daily-brief clocked refresh, Home notification and reminders   [status: done]
+- Flag: `FREEDA_BRIEF_REFRESH` / `FREEDA_BRIEF_NOTIFY` / `FREEDA_BRIEF_REMINDERS` (default `0`), plus
+  `FREEDA_IHSAN_SCAN_REMINDERS` (default `0`) · Branch: `feat/brief-refresh-notify` · Commits: `b3505fd`
+- What shipped: `brief.refresh()` re-composes today's brief on the loop's tick and rewrites
+  `briefs/<day>.md` only when a fingerprint of the meaningful sections changes; `brief.maybe_run()`
+  can raise one Home notification (`notifications.add`) and add a `source`-deduped reminder for the
+  approvals backlog; `mobile_bridge._brief_loop` calls the refresh and sleeps `brief.loop_interval()`;
+  the Ihsan scan adds one reminder per new flagged mail behind `FREEDA_IHSAN_SCAN_REMINDERS`.
+- Verification (2026-12-17): new `tests/test_brief_refresh.py` (**11 passed**) +
+  `tests/test_ihsan_scan_reminders.py` (**6 passed**); full suite **1,775 passed / 5 pre-existing
+  failed** (baseline 1,758 / 5 at `f6e0fa0`); `ruff` clean; no live run (deterministic, no model call).
+- Flag-off behaviour: unchanged — with the master or capability flags off the brief writes once a day
+  as before, the loop sleeps 900 s, and the scan adds no reminder
+  (`test_master_flag_off_writes_and_capabilities_stay_quiet`, `test_no_capability_flags_changes_nothing`,
+  `test_flag_off_adds_no_reminder`).
+- Decisions: 0229, 0230.
+- Deviations from the plan: the brief's notification and reminder are separate default-off flags rather
+  than folded into the refresh flag; the calendar "prep" reminder rule is deferred (the calendar section
+  carries no start times).
+- Open items: a due reminder still needs the `_reminders_loop` (EV2, `docs/REMINDER_EVENTS_PLAN.md`) to
+  banner; the approvals backlog is the only brief rule shipped so far; refresh network cost is bounded by
+  the 900 s default.
+- How to verify: `PYTHONPATH=. .venv/bin/python -m pytest tests/test_brief_refresh.py tests/test_ihsan_scan_reminders.py -q`.
+
+### DD0–DD5 — DeskDive desktop control   [status: planned]
+- Flag: `FREEDA_DESKDIVE` (default `0`) · Branch: `docs/deskdive-plan` (plan only; no code yet) · Commits: none
+- What shipped: plan only — `docs/DESKDIVE_PLAN.md` (grounded 2026-12-18 at `734ffbd`): one owner-gated
+  `deskdive` tool over DeskDive's stdio MCP server via `mcp_stdio.MCPSession`, approval per call, never
+  bypassing DeskDive's local Confirm gate; Mac surfaces only in v1; supersedes the Open Skydive plan.
+- Verification (2026-12-18): read-only grounding; no tests yet (nothing built). Full suite at `734ffbd`:
+  **1,778 passed / 5 pre-existing failed**.
+- Flag-off behaviour: unchanged (no code).
+- Decisions: 0231 (supersedes 0211).
+- Deviations from the plan: none (plan not started).
+- Open items: DD0 probe (DeskDive install, `tools/list`, Confirm-gate shape, macOS/arm64 permissions);
+  owner answers to plan §11 Q1–Q5.
+- How to verify: read `docs/DESKDIVE_PLAN.md`.

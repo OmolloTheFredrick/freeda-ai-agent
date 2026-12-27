@@ -1,7 +1,7 @@
 # 0197: The Home widgets refresh on a visibility-gated timer
 
 - Date: 2026-12-15
-- Status: accepted
+- Status: accepted (the interval was shortened to 3 s by 0226)
 - Source: the owner asked how often the inbox and calendar widgets update, then
   chose a lightweight periodic refresh
 

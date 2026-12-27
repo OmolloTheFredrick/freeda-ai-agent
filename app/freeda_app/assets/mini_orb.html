@@ -1428,7 +1428,9 @@ document.addEventListener('click', (ev) => {
   const opening = !radialOn;
   // The orb is the launcher: a left click swings the app fan open or shut and
   // leaves the prompt box alone, so the panel and the fan can share the window.
-  if (a && a.toggle_radial) a.toggle_radial();
+  // Dismiss-first: Python closes the prompt box if it is up, else flips the fan.
+  if (a && a.orb_click) a.orb_click();
+  else if (a && a.toggle_radial) a.toggle_radial();
   else setRadial(opening);
 });
 document.addEventListener('contextmenu', (ev) => {
@@ -1439,10 +1441,12 @@ document.addEventListener('contextmenu', (ev) => {
   togglePrompt();
 });
 document.addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape' || !radialOn) return;
+  // Escape closes the prompt box and the fan from any launcher window. The
+  // input's own handler only blurs; the event then bubbles up to here.
+  if (ev.key !== 'Escape') return;
   const a = api();
-  if (a && a.toggle_radial) a.toggle_radial();
-  else setRadial(false);
+  if (a && a.dismiss) a.dismiss();
+  else if (radialOn) setRadial(false);
 });
 
 const WAVE_LEVEL = { idle: 0.1, listening: 0.55, thinking: 0.3, speaking: 0.9 };

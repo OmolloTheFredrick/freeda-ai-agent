@@ -268,11 +268,27 @@ def _start_mini_app(name: str, script: str) -> subprocess.Popen:
     return proc
 
 
+def _minimize_orb() -> None:
+    """Minimize the large orb while leaving the launcher as the way back."""
+    win = _facade().orb_window
+    if win is None:
+        return
+    try:
+        if _facade().mini_window is not None and _facade().WINDOW_MODE in ("full", "dashboard"):
+            _facade().mini_orb.set_minimized("orb", True)
+            win.hide()
+        else:
+            win.minimize()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _present_orb() -> None:
     """Show and raise this process's own big orb (the dashboard's)."""
     win = _facade().orb_window
     if win is None:
         return
+    _facade().mini_orb.set_minimized("orb", False)
     try:
         win.show()
         _facade().mini_orb.raise_window(win, _facade().mini_orb.LEVEL_ORB)
@@ -352,11 +368,29 @@ def _launcher_face_uri() -> str:
     (decision 0076). Downscaled for the 32 px marker: the committed avatar is
     ~100 KB, which has no business inside the page text.
     """
-    path = next((os.path.join(_facade()._MINI_APP_ROOT, name)
-                 for name in _facade().FREEDA_IDENTITY.icons
-                 if os.path.isfile(os.path.join(_facade()._MINI_APP_ROOT, name))), None)
+    identity = _facade().FREEDA_IDENTITY
+    icon_path = getattr(identity, "icon_path", None)
+    path = None
+    if callable(icon_path):
+        try:
+            found = icon_path()
+            path = str(found) if found is not None else None
+        except Exception:  # noqa: BLE001 - a missing icon must not break the fan
+            path = None
+    if path is None:
+        roots = [_facade()._MINI_APP_ROOT]
+        try:
+            from freeda_app.paths import assets_dir, repo_root
+            roots.extend([str(assets_dir()), str(repo_root())])
+        except Exception:  # noqa: BLE001 - path helper is absent only in partial imports
+            pass
+        path = next((os.path.join(root, name)
+                     for name in identity.icons
+                     for root in roots
+                     if os.path.isfile(os.path.join(root, name))), None)
     if path is None:
         return ""
+    converted = False
     try:
         from PIL import Image  # type: ignore
         import io
@@ -367,11 +401,13 @@ def _launcher_face_uri() -> str:
             buffer = io.BytesIO()
             small.save(buffer, format="PNG", optimize=True)
         data = buffer.getvalue()
+        converted = True
     except Exception:  # noqa: BLE001 - a missing Pillow must not break the fan
         try:
             with open(path, "rb") as fh:
                 data = fh.read()
         except OSError:
             return ""
-    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+    mime = "image/png" if converted or not str(path).lower().endswith((".jpg", ".jpeg")) else "image/jpeg"
+    return f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
 

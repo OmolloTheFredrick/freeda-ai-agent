@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://freeda.local/docs/ihsan/schemas/register.schema.json",
+  "title": "Ihsan Controlled Record Definition",
+  "description": "Schema for a register, tracker, log, library, calendar or controlled document collection. The schema captures ownership, system of record, access, retention and core fields before implementation-specific field schemas are written.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "version",
+    "id",
+    "name",
+    "type",
+    "owner_persona",
+    "readers",
+    "system_of_record",
+    "classification",
+    "retention",
+    "core_fields",
+    "update_rules",
+    "export_formats",
+    "access_notes",
+    "open_questions",
+    "source_notes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "register",
+        "tracker",
+        "log",
+        "library",
+        "calendar",
+        "collection",
+        "controlled-configuration"
+      ]
+    },
+    "owner_persona": {
+      "type": "string",
+      "enum": [
+        "executive-assistant",
+        "investment-analyst",
+        "chief-of-staff"
+      ]
+    },
+    "readers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "executive-assistant",
+          "investment-analyst",
+          "chief-of-staff",
+          "ceo",
+          "cfo",
+          "investment-committee-chair",
+          "board",
+          "business-manager",
+          "consultant",
+          "auditor",
+          "external-counsel",
+          "human-administrator"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Roles/personas eligible for least-privilege or scoped read access. Inclusion does not itself grant access; effective access still requires principal, mode, task, classification and system-of-record permissions."
+    },
+    "system_of_record": {
+      "type": "string",
+      "enum": [
+        "sharepoint-list",
+        "sharepoint-document-library",
+        "outlook-calendar",
+        "controlled-configuration",
+        "erp-readonly-derived",
+        "to-be-decided"
+      ]
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted",
+        "mixed-by-item",
+        "inherits-items"
+      ]
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "years",
+        "notes"
+      ],
+      "properties": {
+        "years": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "core_fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "required",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "update_rules": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "export_formats": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "access_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "open_questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "source_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Version of this controlled-record definition as controlled configuration, distinct from schema_version."
+    }
+  }
+}

@@ -439,6 +439,38 @@ class ImprovedApi(WorkspaceApi):
             self._restore_mode(_facade()._session_key("code", conv))
         return data
 
+    # -- remembered view and per-item reader panels -------------------------
+    def ui_state_get(self) -> dict[str, str]:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.ui_state_get(self)
+
+    def ui_state_set(self, key: str = "", value: str = "") -> bool:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.ui_state_set(self, key, value)
+
+    def assist_ask(self, sid: str = "", text: str = "", context: str = "",
+                   selection: str = "", kind: str = "item") -> dict[str, Any]:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.assist_ask(self, sid, text, context, selection, kind)
+
+    def assist_stop(self, sid: str = "") -> bool:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.assist_stop(self, sid)
+
+    def assist_close(self, sid: str = "") -> bool:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.assist_close(self, sid)
+
+    def inbox_message(self, ref: Any = None) -> dict[str, Any]:
+        from freeda_app.surfaces import workspace_improved_item_panel as panel
+
+        return panel.inbox_message(self, ref)
+
     def sync_state(self) -> None:
         """Populate the page and bring back the active session's own mode."""
         super().sync_state()
@@ -568,10 +600,11 @@ def main() -> None:
 
 
 # Re-exported lazily (PEP 562): keeps the leaf importable on its own.
-_LEAF_NAMES = {'MODE_STORE': 'freeda_app.surfaces.workspace_improved_page', 'MODE_STORE_MAX': 'freeda_app.surfaces.workspace_improved_page', 'VALID_MODES': 'freeda_app.surfaces.workspace_improved_page', '_APPROVAL_CSS': 'freeda_app.surfaces.workspace_improved_page', '_BRIDGE_JS': 'freeda_app.surfaces.workspace_improved_page', '_LUCIDE': 'freeda_app.surfaces.workspace_improved_page', '_ORB_CSS': 'freeda_app.surfaces.workspace_improved_page', '_ORB_JS': 'freeda_app.surfaces.workspace_improved_page', '_SVG_RE': 'freeda_app.surfaces.workspace_improved_page', '_TRANSPARENCY_CSS': 'freeda_app.surfaces.workspace_improved_page', '_approval_dialog_markup': 'freeda_app.surfaces.workspace_improved_page', '_data_uri': 'freeda_app.surfaces.workspace_improved_page', '_embed_ide': 'freeda_app.surfaces.workspace_improved_page', '_freeda_avatars': 'freeda_app.surfaces.workspace_improved_page', '_lucide_icons': 'freeda_app.surfaces.workspace_improved_page', '_modes_path': 'freeda_app.surfaces.workspace_improved_page', '_norm_svg': 'freeda_app.surfaces.workspace_improved_page', '_replace_hologram': 'freeda_app.surfaces.workspace_improved_page', '_session_info_icons': 'freeda_app.surfaces.workspace_improved_page', '_session_key': 'freeda_app.surfaces.workspace_improved_page', '_session_log_hook': 'freeda_app.surfaces.workspace_improved_page', 'build_page': 'freeda_app.surfaces.workspace_improved_page', 'read_session_modes': 'freeda_app.surfaces.workspace_improved_page', 'remember_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'stored_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'write_session_modes': 'freeda_app.surfaces.workspace_improved_page'}
+_LEAF_NAMES = {'MODE_STORE': 'freeda_app.surfaces.workspace_improved_page', 'MODE_STORE_MAX': 'freeda_app.surfaces.workspace_improved_page', 'VALID_MODES': 'freeda_app.surfaces.workspace_improved_page', '_APPROVAL_CSS': 'freeda_app.surfaces.workspace_improved_page', '_BRIDGE_JS': 'freeda_app.surfaces.workspace_improved_page', '_LUCIDE': 'freeda_app.surfaces.workspace_improved_page', '_ORB_CSS': 'freeda_app.surfaces.workspace_improved_page', '_ORB_JS': 'freeda_app.surfaces.workspace_improved_page', '_SVG_RE': 'freeda_app.surfaces.workspace_improved_page', '_TRANSPARENCY_CSS': 'freeda_app.surfaces.workspace_improved_page', '_approval_dialog_markup': 'freeda_app.surfaces.workspace_improved_page', '_data_uri': 'freeda_app.surfaces.workspace_improved_page', '_embed_ide': 'freeda_app.surfaces.workspace_improved_page', '_freeda_avatars': 'freeda_app.surfaces.workspace_improved_page', '_lucide_icons': 'freeda_app.surfaces.workspace_improved_page', '_modes_path': 'freeda_app.surfaces.workspace_improved_page', '_norm_svg': 'freeda_app.surfaces.workspace_improved_page', '_replace_hologram': 'freeda_app.surfaces.workspace_improved_page', '_session_info_icons': 'freeda_app.surfaces.workspace_improved_page', '_session_key': 'freeda_app.surfaces.workspace_improved_page', '_session_log_hook': 'freeda_app.surfaces.workspace_improved_page', 'read_ui_state': 'freeda_app.surfaces.workspace_improved_item_panel', 'write_ui_state': 'freeda_app.surfaces.workspace_improved_item_panel', 'build_page': 'freeda_app.surfaces.workspace_improved_page', 'read_session_modes': 'freeda_app.surfaces.workspace_improved_page', 'remember_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'stored_session_mode': 'freeda_app.surfaces.workspace_improved_page', 'write_session_modes': 'freeda_app.surfaces.workspace_improved_page'}
 
 
 _LEAF_NAMES['SOURCE'] = 'freeda_app.surfaces.workspace_improved_page'
+
 
 def __getattr__(name):
     leaf = _LEAF_NAMES.get(name)

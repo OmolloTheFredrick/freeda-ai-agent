@@ -1,19 +1,24 @@
 """One deterministic, owner-only daily brief, assembled from Freeda's own stores.
 
 Sections: **Approvals** (live pending cards + memory-inbox proposals), **Inbox**
-(needs-action mail), **Calendar** (today), **Career Discovery** (today's career
-briefing) and **Yesterday's Reflection**. No model call — it assembles known
-values, so it is cheap and repeatable, and a source that fails degrades to a line
-rather than raising.
+(needs-action mail), **Calendar** (today) and **Yesterday's Reflection**. No model
+call — it assembles known values, so it is cheap and repeatable, and a source that
+fails degrades to a line rather than raising.
 
 Written once per local day after ``FREEDA_BRIEF_HOUR`` (default 8) in
 ``FREEDA_BRIEF_TZ`` (default ``Africa/Nairobi``) to
 ``<principal_root>/briefs/YYYY-MM-DD.md`` (0600) with a ``.json`` sidecar.
 Behind ``FREEDA_DAILY_BRIEF`` (default off).
+
+Three optional capabilities sit behind their own default-off flags:
+``FREEDA_BRIEF_REFRESH`` re-composes the brief on a timer and rewrites it only
+when its content changed; ``FREEDA_BRIEF_NOTIFY`` raises one Home notification
+per day; ``FREEDA_BRIEF_REMINDERS`` adds a reminder for what needs action.
 """
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import os
 import time
@@ -26,16 +31,61 @@ OWNER = "owner"
 ENV_FLAG = "FREEDA_DAILY_BRIEF"
 ENV_HOUR = "FREEDA_BRIEF_HOUR"
 ENV_TZ = "FREEDA_BRIEF_TZ"
+#: The clocked refresh that keeps today's brief current (default off).
+ENV_REFRESH = "FREEDA_BRIEF_REFRESH"
+#: Seconds between refresh ticks (clamped to at least :data:`MIN_REFRESH_INTERVAL`).
+ENV_REFRESH_INTERVAL = "FREEDA_BRIEF_REFRESH_INTERVAL"
+#: Let the brief raise one Home notification per day (default off).
+ENV_NOTIFY = "FREEDA_BRIEF_NOTIFY"
+#: Let the brief add reminders for what needs action (default off).
+ENV_REMINDERS = "FREEDA_BRIEF_REMINDERS"
 DEFAULT_HOUR = 8
 DEFAULT_TZ = "Africa/Nairobi"
+DEFAULT_REFRESH_INTERVAL = 900
+MIN_REFRESH_INTERVAL = 60
 _TRUE = {"1", "true", "yes", "on"}
 #: Keep ticket/mail titles short in the digest.
 _SNIPPET = 120
+#: The fields a content fingerprint covers — everything but the timestamps.
+_STABLE_KEYS = ("headline", "approvals", "inbox", "calendar", "reflection")
+
+
+def _flag(name: str) -> bool:
+    return str(os.environ.get(name) or "").strip().lower() in _TRUE
 
 
 def enabled() -> bool:
     """The brief is off unless ``FREEDA_DAILY_BRIEF`` is a true word."""
     return str(os.environ.get(ENV_FLAG) or "").strip().lower() in _TRUE
+
+
+def refresh_enabled() -> bool:
+    """The clocked refresh runs only when the brief and its refresh flag are on."""
+    return enabled() and _flag(ENV_REFRESH)
+
+
+def notify_enabled() -> bool:
+    """The brief raises a Home notification only with the brief and flag on."""
+    return enabled() and _flag(ENV_NOTIFY)
+
+
+def reminders_enabled() -> bool:
+    """The brief may add reminders only with the brief and flag on."""
+    return enabled() and _flag(ENV_REMINDERS)
+
+
+def refresh_interval() -> int:
+    """Seconds between refresh ticks (``FREEDA_BRIEF_REFRESH_INTERVAL``)."""
+    try:
+        raw = int(os.environ.get(ENV_REFRESH_INTERVAL) or DEFAULT_REFRESH_INTERVAL)
+    except (TypeError, ValueError):
+        raw = DEFAULT_REFRESH_INTERVAL
+    return max(MIN_REFRESH_INTERVAL, raw)
+
+
+def loop_interval() -> int:
+    """Seconds the bridge waits between brief ticks (the old 900 s when refresh is off)."""
+    return refresh_interval() if refresh_enabled() else 900
 
 
 def timezone_name() -> str:
@@ -275,8 +325,6 @@ def compose(now: Optional[float] = None, *,
         bits.append(f"{inbox['count']} inbox")
     if calendar.get("count"):
         bits.append(f"{calendar['count']} today")
-    if career.get("matches"):
-        bits.append(f"{career['matches']} matches")
     return {
         "day": local_day(now),
         "timezone": timezone_name(),
@@ -290,63 +338,121 @@ def compose(now: Optional[float] = None, *,
     }
 
 
-def render(data: dict[str, Any]) -> str:
-    """The brief as Markdown."""
-    day = str(data.get("day") or "")
+def brief_lines(data: dict[str, Any]) -> list[tuple[str, str]]:
+    """The four ``(label, text)`` lines — the one place the wording lives.
+
+    Both the Markdown render and the Home/design cards build from this, so the
+    wording never drifts between surfaces.
+    """
     approvals = data.get("approvals") or {}
     inbox = data.get("inbox") or {}
     calendar = data.get("calendar") or {}
-    career = data.get("career") or {}
     reflection = data.get("reflection") or {}
 
-    lines = [f"# Daily brief — {day} ({data.get('timezone') or timezone_name()})",
-             f"_{data.get('headline') or ''}_", ""]
-
-    approvals_line = (f"- **Approvals:** {approvals.get('total', 0)} waiting "
+    approvals_text = (f"{approvals.get('total', 0)} waiting "
                       f"({approvals.get('actions', 0)} actions, "
                       f"{approvals.get('proposals', 0)} proposals).")
-    lines.append(approvals_line)
-
     if inbox.get("error") and not inbox.get("count"):
-        lines.append(f"- **Inbox:** unavailable ({_one_line(inbox.get('error'))}).")
+        inbox_text = f"unavailable ({_one_line(inbox.get('error'))})."
     else:
-        lines.append(f"- **Inbox:** {inbox.get('count', 0)} priority threads "
-                     "awaiting review.")
+        inbox_text = f"{inbox.get('count', 0)} priority threads awaiting review."
 
     cal_count = int(calendar.get("count") or 0)
     if cal_count:
         first = calendar.get("first")
         when = f", the first at {first}" if first else ""
-        lines.append(f"- **Calendar:** {cal_count} session"
-                     f"{'s' if cal_count != 1 else ''} today{when}.")
+        calendar_text = f"{cal_count} session{'s' if cal_count != 1 else ''} today{when}."
     elif calendar.get("error"):
-        lines.append(f"- **Calendar:** unavailable ({calendar['error']}).")
+        calendar_text = f"unavailable ({calendar['error']})."
     else:
-        lines.append("- **Calendar:** no sessions today.")
-
-    if not career.get("ready"):
-        lines.append("- **Career Discovery:** no briefing today.")
-    else:
-        matches = int(career.get("matches") or 0)
-        new = int(career.get("new") or 0)
-        drafts = int(career.get("drafts") or 0)
-        drafts_txt = f"{drafts} draft{'s' if drafts != 1 else ''} ready"
-        if matches:
-            top = f" Top: {career.get('top')}." if career.get("top") else ""
-            lines.append(f"- **Career Discovery:** {matches} "
-                         f"match{'es' if matches != 1 else ''} today.{top} "
-                         f"{drafts_txt}.")
-        else:
-            lines.append(f"- **Career Discovery:** no role met the threshold today "
-                         f"({new} new posting{'s' if new != 1 else ''}). {drafts_txt}.")
+        calendar_text = "no sessions today."
 
     if not reflection.get("ready"):
-        lines.append("- **Yesterday's Reflection:** none saved.")
+        reflection_text = "none saved."
     else:
-        learned = f" Learned: {reflection.get('learned')}." if reflection.get("learned") else ""
-        lines.append(f"- **Yesterday's Reflection:** {reflection.get('turns', 0)} turns."
-                     f"{learned} {reflection.get('open', 0)} open items remain.")
-    return "\n".join(lines) + "\n"
+        learned = (f" Learned: {reflection.get('learned')}."
+                   if reflection.get("learned") else "")
+        reflection_text = (f"{reflection.get('turns', 0)} turns.{learned} "
+                           f"{reflection.get('open', 0)} open items remain.")
+    return [("Approvals", approvals_text), ("Inbox", inbox_text),
+            ("Calendar", calendar_text), ("Yesterday's Reflection", reflection_text)]
+
+
+def render(data: dict[str, Any]) -> str:
+    """The brief as Markdown."""
+    day = str(data.get("day") or "")
+    out = [f"# Daily brief — {day} ({data.get('timezone') or timezone_name()})",
+           f"_{data.get('headline') or ''}_", ""]
+    out += [f"- **{label}:** {text}" for label, text in brief_lines(data)]
+    return "\n".join(out) + "\n"
+
+
+def fingerprint(data: dict[str, Any]) -> str:
+    """A stable hash of the brief's meaningful content (timestamps excluded)."""
+    payload = {key: data.get(key) for key in _STABLE_KEYS}
+    blob = json.dumps(payload, sort_keys=True, default=str)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _write(day: str, data: dict[str, Any], *, now: float) -> dict[str, Any]:
+    """Render and persist the brief, stamped with its content fingerprint."""
+    stamped = {**data, "fingerprint": fingerprint(data), "updated": int(now)}
+    text, _counts = redact.redact(render(stamped))
+    paths.write_private(path_for(OWNER, day), text)
+    paths.write_private(_data_path(OWNER, day),
+                        json.dumps(stamped, indent=2, default=str) + "\n")
+    return stamped
+
+
+def reminders_for(data: dict[str, Any], *,
+                  now: Optional[float] = None) -> list[dict[str, Any]]:
+    """The reminders today's brief warrants, deduped later by ``source``.
+
+    Deterministic and model-free: only what is clearly actionable today. The
+    first rule is the pending-approvals backlog; the table grows from here.
+    """
+    now_ts = int(now if now is not None else time.time())
+    day = str(data.get("day") or local_day(now_ts))
+    rows: list[dict[str, Any]] = []
+    total = int((data.get("approvals") or {}).get("total") or 0)
+    if total:
+        rows.append({
+            "text": f"Clear today's approvals ({total} waiting)",
+            "due": now_ts + 2 * 3600,
+            "source": f"brief:{day}:approvals",
+        })
+    return rows
+
+
+def _deliver_reminders(rows: list[dict[str, Any]]) -> int:
+    """Add the reminders not already present (matched on ``source``)."""
+    if not rows:
+        return 0
+    from . import reminders as store
+
+    existing = {str(row.get("source") or "") for row in store.items()}
+    added = 0
+    for row in rows:
+        if row["source"] in existing:
+            continue
+        try:
+            store.add(OWNER, row["text"], row["due"], source=row["source"])
+            existing.add(row["source"])
+            added += 1
+        except Exception:  # noqa: BLE001 - a reminder must not fail the brief
+            pass
+    return added
+
+
+def _deliver_notification(data: dict[str, Any]) -> None:
+    """One Home notification for the day's brief (the bell, not just a banner)."""
+    from . import notifications
+
+    try:
+        notifications.add(OWNER, "Daily brief", str(data.get("headline") or ""),
+                          level="info", source="brief")
+    except Exception:  # noqa: BLE001 - a notification must not fail the brief
+        pass
 
 
 def maybe_run(now: Optional[float] = None, *,
@@ -364,14 +470,44 @@ def maybe_run(now: Optional[float] = None, *,
     if path_for(OWNER, day).exists():
         return None
     data = compose(now=stamp, sources=sources)
-    text, _counts = redact.redact(render(data))
-    paths.write_private(path_for(OWNER, day), text)
-    paths.write_private(_data_path(OWNER, day),
-                        json.dumps(data, indent=2, default=str) + "\n")
+    _write(day, data, now=stamp)
     if notify is not None:
         try:
             notify({"label": "Daily brief", "detail": data.get("headline") or "",
                     "tone": "info", "icon": "sun", "source": "brief"})
         except Exception:  # noqa: BLE001 - a notice must never fail the brief
             pass
+    if notify_enabled():
+        _deliver_notification(data)
+    if reminders_enabled():
+        _deliver_reminders(reminders_for(data, now=stamp))
+    return data
+
+
+def refresh(now: Optional[float] = None, *,
+            sources: Optional[dict[str, Callable[[], dict[str, Any]]]] = None
+            ) -> Optional[dict[str, Any]]:
+    """Re-compose today's brief and rewrite it only when its content changed.
+
+    The clocked companion to :func:`maybe_run`. It never writes before the hour
+    and never creates the file (so it cannot pre-empt the first write or pre-run
+    a new day); an unchanged fingerprint is a no-op. Returns the rewritten
+    snapshot, else ``None``.
+    """
+    if not refresh_enabled():
+        return None
+    stamp = float(now if now is not None else time.time())
+    local = _dt.datetime.fromtimestamp(stamp, _tz())
+    if local.hour < scheduled_hour():
+        return None
+    day = local.date().isoformat()
+    if not path_for(OWNER, day).exists():
+        return None
+    data = compose(now=stamp, sources=sources)
+    saved = read(OWNER, day) or {}
+    if saved.get("fingerprint") == fingerprint(data):
+        return None
+    _write(day, data, now=stamp)
+    if reminders_enabled():
+        _deliver_reminders(reminders_for(data, now=stamp))
     return data

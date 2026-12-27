@@ -68,6 +68,9 @@ PAGE = (assets_dir() / "workspace.html").read_text(encoding="utf-8")
 
 
 _HOME_PAGE: Optional[str] = None
+#: Which Home page the workspace serves. The improved Home is the default;
+#: FREEDA_HOME_PAGE=workspace_home.html restores the original without a code edit.
+_HOME_PAGE_FILE = os.environ.get("FREEDA_HOME_PAGE") or "workspace_home_claude.html"
 
 
 
@@ -293,6 +296,11 @@ def _leaf_home():
     return importlib.import_module("freeda_app.surfaces.wsapi_home")
 
 
+def _leaf_career():
+    import importlib
+    return importlib.import_module("freeda_app.surfaces.wsapi_career")
+
+
 def _leaf_live():
     import importlib
     return importlib.import_module("freeda_app.surfaces.wsapi_live")
@@ -334,6 +342,7 @@ class WorkspaceApi:
     # -- wiring ------------------------------------------------------------
     def attach(self, *args, **kwargs): return _leaf_home().attach(self, *args, **kwargs)
     def home_html(self, *args, **kwargs): return _leaf_home().home_html(self, *args, **kwargs)
+    def ihsan_demo_dashboard(self, *args, **kwargs): return _leaf_home().ihsan_demo_dashboard(self, *args, **kwargs)
     def notifications_delete(self, *args, **kwargs): return _leaf_home().notifications_delete(self, *args, **kwargs)
     def notifications_mark_read(self, *args, **kwargs): return _leaf_home().notifications_mark_read(self, *args, **kwargs)
     def notifications_mark_all_read(self, *args, **kwargs): return _leaf_home().notifications_mark_all_read(self, *args, **kwargs)
@@ -343,19 +352,19 @@ class WorkspaceApi:
     @staticmethod
     def _notification_action(*args, **kwargs): return _leaf_home()._notification_action(*args, **kwargs)
     # -- career (Home career widgets) -------------------------------------
-    def career_shortlist(self, *args, **kwargs): return _leaf_home().career_shortlist(self, *args, **kwargs)
-    def career_dismiss(self, *args, **kwargs): return _leaf_home().career_dismiss(self, *args, **kwargs)
-    def career_add_link(self, *args, **kwargs): return _leaf_home().career_add_link(self, *args, **kwargs)
-    def career_role_detail(self, *args, **kwargs): return _leaf_home().career_role_detail(self, *args, **kwargs)
-    def career_save_drafts(self, *args, **kwargs): return _leaf_home().career_save_drafts(self, *args, **kwargs)
-    def career_generate_insights(self, *args, **kwargs): return _leaf_home().career_generate_insights(self, *args, **kwargs)
-    def career_preview_form(self, *args, **kwargs): return _leaf_home().career_preview_form(self, *args, **kwargs)
+    def career_shortlist(self, *args, **kwargs): return _leaf_career().career_shortlist(self, *args, **kwargs)
+    def career_dismiss(self, *args, **kwargs): return _leaf_career().career_dismiss(self, *args, **kwargs)
+    def career_add_link(self, *args, **kwargs): return _leaf_career().career_add_link(self, *args, **kwargs)
+    def career_role_detail(self, *args, **kwargs): return _leaf_career().career_role_detail(self, *args, **kwargs)
+    def career_save_drafts(self, *args, **kwargs): return _leaf_career().career_save_drafts(self, *args, **kwargs)
+    def career_generate_insights(self, *args, **kwargs): return _leaf_career().career_generate_insights(self, *args, **kwargs)
+    def career_preview_form(self, *args, **kwargs): return _leaf_career().career_preview_form(self, *args, **kwargs)
     #: Live apply runs started from the UI, keyed by job id.
     _APPLY_THREADS: dict[str, Any] = {}
 
-    def career_apply_start(self, *args, **kwargs): return _leaf_home().career_apply_start(self, *args, **kwargs)
+    def career_apply_start(self, *args, **kwargs): return _leaf_career().career_apply_start(self, *args, **kwargs)
     @staticmethod
-    def _career_action(*args, **kwargs): return _leaf_home()._career_action(*args, **kwargs)
+    def _career_action(*args, **kwargs): return _leaf_career()._career_action(*args, **kwargs)
     def reminders_add(self, *args, **kwargs): return _leaf_home().reminders_add(self, *args, **kwargs)
     def reminders_done(self, *args, **kwargs): return _leaf_home().reminders_done(self, *args, **kwargs)
     def reminders_undo(self, *args, **kwargs): return _leaf_home().reminders_undo(self, *args, **kwargs)
@@ -651,7 +660,8 @@ if __name__ == "__main__":
 
 # Re-exported lazily (PEP 562): leaf modules reach constants and state back
 # here — top-level imports would circularly break a direct leaf import.
-_LEAF_NAMES = {'_brief_card_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_calendar_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_career_html': 'freeda_app.surfaces.workspace_homefeed', '_career_score_style': 'freeda_app.surfaces.workspace_homefeed', '_gmail_inbox_html': 'freeda_app.surfaces.workspace_homefeed', '_google_calendar_fetch': 'freeda_app.surfaces.workspace_homefeed_cal', '_google_calendar_row': 'freeda_app.surfaces.workspace_homefeed_cal', '_google_calendar_state': 'freeda_app.surfaces.workspace_homefeed_cal', '_human_due': 'freeda_app.surfaces.workspace_homefeed_cal', '_inbox_cache_fetch': 'freeda_app.surfaces.workspace_homefeed', '_inbox_more_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_note_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_rows_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_source_order': 'freeda_app.surfaces.workspace_homefeed', '_merge_inbox_sources': 'freeda_app.surfaces.workspace_homefeed', '_notif_row_html': 'freeda_app.surfaces.workspace_homefeed', '_notifications_bell_html': 'freeda_app.surfaces.workspace_homefeed', '_outlook_calendar_fetch': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_calendar_row': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_calendar_state': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_inbox_fetch': 'freeda_app.surfaces.workspace_homefeed', '_relative_age': 'freeda_app.surfaces.workspace_homefeed', '_reminders_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_tasks_html': 'freeda_app.surfaces.workspace_homefeed_cal',
+_LEAF_NAMES = {'_approvals_counts': 'freeda_app.surfaces.workspace_homefeed_cal', '_brief_bullets_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_brief_card_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_brief_lines_map': 'freeda_app.surfaces.workspace_homefeed_cal', '_brief_row_text': 'freeda_app.surfaces.workspace_homefeed_cal', '_brief_saved': 'freeda_app.surfaces.workspace_homefeed_cal', '_calendar_event_over': 'freeda_app.surfaces.workspace_homefeed_cal', '_calendar_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_career_html': 'freeda_app.surfaces.workspace_homefeed', '_career_score_style': 'freeda_app.surfaces.workspace_homefeed', '_gmail_inbox_html': 'freeda_app.surfaces.workspace_homefeed', '_google_calendar_fetch': 'freeda_app.surfaces.workspace_homefeed_cal', '_google_calendar_row': 'freeda_app.surfaces.workspace_homefeed_cal', '_google_calendar_state': 'freeda_app.surfaces.workspace_homefeed_cal', '_human_due': 'freeda_app.surfaces.workspace_homefeed_cal', '_inbox_cache_fetch': 'freeda_app.surfaces.workspace_homefeed', '_inbox_more_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_note_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_rows_html': 'freeda_app.surfaces.workspace_homefeed', '_inbox_source_order': 'freeda_app.surfaces.workspace_homefeed', '_merge_inbox_sources': 'freeda_app.surfaces.workspace_homefeed', '_notif_row_html': 'freeda_app.surfaces.workspace_homefeed', '_notifications_bell_html': 'freeda_app.surfaces.workspace_homefeed', '_outlook_calendar_fetch': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_calendar_row': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_calendar_state': 'freeda_app.surfaces.workspace_homefeed_cal', '_outlook_inbox_fetch': 'freeda_app.surfaces.workspace_homefeed', '_relative_age': 'freeda_app.surfaces.workspace_homefeed', '_reminders_html': 'freeda_app.surfaces.workspace_homefeed_cal', '_tasks_html': 'freeda_app.surfaces.workspace_homefeed_cal',
+    '_ihsan_approvals': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_approvals_body': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_demo_body': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_demo_on': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_fund_body': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_inbox': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_inbox_body': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_refresh_html': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_region': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_scans': 'freeda_app.surfaces.workspace_ihsan', '_ihsan_scans_body': 'freeda_app.surfaces.workspace_ihsan',
     '_bootstrap_tools': 'freeda_app.surfaces.workspace_pages', '_embed_asset': 'freeda_app.surfaces.workspace_pages', '_embed_avatar': 'freeda_app.surfaces.workspace_pages', '_embed_face': 'freeda_app.surfaces.workspace_pages', '_embed_ide': 'freeda_app.surfaces.workspace_pages', '_enable_turn_recovery_page': 'freeda_app.surfaces.workspace_pages', '_home_orb_page': 'freeda_app.surfaces.workspace_pages', '_home_page': 'freeda_app.surfaces.workspace_pages', '_inject_tools': 'freeda_app.surfaces.workspace_pages', 'load_env': 'freeda_app.surfaces.workspace_pages',
     '_oc_compaction_item': 'freeda_app.surfaces.workspace_ocitems', '_oc_error_item': 'freeda_app.surfaces.workspace_ocitems', '_oc_error_text': 'freeda_app.surfaces.workspace_ocitems', '_oc_model': 'freeda_app.surfaces.workspace_ocitems', '_oc_model_label': 'freeda_app.surfaces.workspace_ocitems', '_oc_synthetic_notice': 'freeda_app.surfaces.workspace_ocitems',
     '_OpenCodeTransportError': 'freeda_app.surfaces.workspace_project_service', '_OpenCodeProjectService': 'freeda_app.surfaces.workspace_project_service'}

@@ -76,21 +76,21 @@ def _embed_avatar(html: str) -> str:
 
 
 def _home_page() -> str:
-    """The static homepage HTML (``assets/workspace_home.html``), read once.
+    """The static homepage HTML (``_HOME_PAGE_FILE``), read once.
 
     Shown in the workspace's own Home view (an iframe over the centre column),
     not a separate window.
     """
     if _facade()._HOME_PAGE is None:
         try:
-            _facade()._HOME_PAGE = (_facade().assets_dir() / "workspace_home.html").read_text(
+            _facade()._HOME_PAGE = (_facade().assets_dir() / _facade()._HOME_PAGE_FILE).read_text(
                 encoding="utf-8")
         except OSError:
             _facade()._HOME_PAGE = (
                 "<!doctype html><meta charset='utf-8'>"
                 "<body style='background:#061634;color:#e2e8f0;"
                 "font-family:Inter,sans-serif;padding:2rem'><h1>Freeda Home</h1>"
-                "<p>workspace_home.html is missing.</p></body>")
+                f"<p>{_facade()._HOME_PAGE_FILE} is missing.</p></body>")
     return _facade()._HOME_PAGE
 
 

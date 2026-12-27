@@ -48,7 +48,7 @@ def _main_orb() -> None:
     )
     _facade().assistant.configure(
         client=_facade()._client, orb_window=lambda: _facade().orb_window, system_prompt=_facade().SYSTEM_PROMPT,
-        close_all=_facade()._close_all_soon, relayout=_facade()._relayout_orb,
+        close_all=_facade()._close_all_soon, relayout=_facade()._relayout_orb, minimize=_facade()._minimize_orb,
     )
     threading.Thread(target=lambda: _facade().assistant.Z._kokoro_model(), daemon=True).start()
 
@@ -167,6 +167,8 @@ def main() -> None:
     print(f"[layout] fan marker face: {'dock icon' if face else 'drawn glyph'} ({len(face)} chars)",
           flush=True)
     _facade().WINDOW_MODE = mode
+    # The first click on a launcher or large-orb window acts instead of only focusing it.
+    _facade().mini_orb.enable_first_mouse()
     if mode == "mini":
         _facade()._main_mini()
         return
@@ -270,7 +272,7 @@ def _main_desktop(mode: str) -> None:
         _facade().mini_orb.on_layout = None
     _facade().assistant.configure(
         client=_facade()._client, orb_window=lambda: _facade().orb_window, system_prompt=_facade().SYSTEM_PROMPT,
-        close_all=_facade()._close_all_soon, relayout=_facade().apply_layout,
+        close_all=_facade()._close_all_soon, relayout=_facade().apply_layout, minimize=_facade()._minimize_orb,
     )
     threading.Thread(target=lambda: _facade().assistant.Z._kokoro_model(), daemon=True).start()
 

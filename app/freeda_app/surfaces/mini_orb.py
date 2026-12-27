@@ -77,6 +77,9 @@ on_app: Optional[Callable[[str], Dict[str, Any]]] = None
 on_app_states: Optional[Callable[[], Dict[str, Dict[str, bool]]]] = None
 on_layout: Optional[Callable[[], None]] = None
 _widgets: Callable[[], List[Tuple[str, Any]]] = lambda: []
+# Stackable widgets the user minimized (for example the large orb): stacking
+# must not order them back to the front while they are tucked away.
+_minimized: set = set()
 _geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _surface_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
 _panel_geometry: Optional[Callable[..., Tuple[int, int, int, int]]] = None
@@ -199,7 +202,8 @@ def apply(new_mode: int) -> None:
             ns = _ns_window(win)
             if ns is None:
                 continue
-            front = new_mode == STACK_ALL or (new_mode == STACK_ORB and name == "orb")
+            front = (new_mode == STACK_ALL or (new_mode == STACK_ORB and name == "orb")) \
+                and name not in _minimized
             ns.setCollectionBehavior_(_BEHAVIOR)
             ns.setLevel_(LEVEL_FRONT if front else LEVEL_DESKTOP)
             if front:
@@ -218,6 +222,65 @@ def apply(new_mode: int) -> None:
 
     _on_main(work)
     _facade().refresh_panel()
+
+
+def set_minimized(name: str, on: bool) -> None:
+    """Mark a stackable widget minimized (or restored) so stacking leaves it alone."""
+    if on:
+        _minimized.add(name)
+    else:
+        _minimized.discard(name)
+
+
+def hide_panel() -> bool:
+    """Hide the prompt box at the user's request. Returns True if it was up."""
+    global _panel_hidden
+    with _panel_lock:
+        if not panel_open:
+            return False
+        _panel_hidden = True
+    _facade().refresh_panel()
+    return True
+
+
+def dismiss() -> bool:
+    """Close whatever the launcher has open (the prompt box first, then the fan)."""
+    closed = hide_panel()
+    if radial_open:
+        _facade().set_radial(False)
+        closed = True
+    return closed
+
+
+def orb_click() -> str:
+    """Dismiss-first orb click: close the box if present, otherwise flip the fan."""
+    if hide_panel():
+        return "panel-closed"
+    return "fan-open" if _facade().toggle_radial() else "fan-closed"
+
+
+def enable_first_mouse() -> bool:
+    """Let the first click on a launcher or large-orb window reach the page."""
+    try:
+        import objc  # type: ignore
+        from webview.platforms import cocoa  # type: ignore
+        host = cocoa.BrowserView.WebKitHost
+
+        def acceptsFirstMouse_(self, event):  # noqa: N802
+            try:
+                win = self.window()
+                title = str(win.title()) if win is not None else ""
+                return title == "Freeda" or title.startswith("Freeda Launcher")
+            except Exception:  # noqa: BLE001
+                return False
+
+        sel = objc.selector(acceptsFirstMouse_, selector=b"acceptsFirstMouse:",
+                            signature=objc._C_NSBOOL + b"@:@")
+        objc.classAddMethods(host, [sel])
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[focus] first-click passthrough unavailable: {type(exc).__name__}: {exc}", flush=True)
+        return False
 
 
 def cycle() -> int:
@@ -262,6 +325,12 @@ class Api:
 
     def toggle_radial(self) -> bool:
         return _facade().toggle_radial()
+
+    def orb_click(self) -> str:
+        return _facade().orb_click()
+
+    def dismiss(self) -> bool:
+        return _facade().dismiss()
 
     def toggle_panel(self) -> bool:
         return _facade().toggle_panel()

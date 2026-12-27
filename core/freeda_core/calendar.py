@@ -30,6 +30,16 @@ MAX_TEXT = 280
 MAX_NOTES = 2000
 DEFAULT_DURATION_MINUTES = 60
 DAY = 86_400
+#: The shortest block a task/reminder occupies on the agenda (Home widget floor).
+MIN_BLOCK_MINUTES = 15
+
+
+def _block_minutes(row: dict[str, Any]) -> int:
+    """A task/reminder's agenda-block minutes, floored at :data:`MIN_BLOCK_MINUTES`."""
+    try:
+        return max(MIN_BLOCK_MINUTES, int(row.get("duration_minutes")))
+    except (TypeError, ValueError):
+        return MIN_BLOCK_MINUTES
 
 
 def calendar_path() -> Path:
@@ -249,11 +259,14 @@ def agenda(start: float, end: float, *, include_reminders: bool = True,
                 if reminder.get("done") or due is None:
                     continue
                 if start <= float(due) < end:
+                    block = _block_minutes(reminder)
                     rows.append({
                         "kind": "reminder", "id": reminder["id"],
-                        "title": reminder["text"], "start": int(due), "end": None,
+                        "title": reminder["text"], "start": int(due),
+                        "end": int(due) + block * 60,
                         "all_day": False, "detail": reminder.get("source") or "",
                         "notes": "", "link": "", "source": "",
+                        "duration_minutes": block,
                     })
         except Exception:  # noqa: BLE001 - the calendar must render without reminders
             pass
@@ -261,16 +274,26 @@ def agenda(start: float, end: float, *, include_reminders: bool = True,
         try:
             from . import tasks as task_store
 
+            goal_titles = {str(g.get("id")): str(g.get("title") or "")
+                           for g in task_store.goals()}
             for task in task_store.items(include_done=False):
                 due = task.get("due")
                 if due is None or not start <= float(due) < end:
                     continue
+                block = _block_minutes(task)
+                cadence = str(task.get("cadence") or "once")
+                goal = goal_titles.get(str(task.get("goal_id") or ""), "")
+                notes = str(task.get("notes") or "")
+                owner = str(task.get("assignee") or "me")
+                # The Home agenda reads like a meeting: cadence · goal · note · owner.
+                detail = " · ".join(part for part in (cadence, goal, notes, owner) if part)
                 rows.append({
                     "kind": "task", "id": task["id"], "title": task["title"],
-                    "start": int(due), "end": None, "all_day": False,
-                    "detail": str(task.get("assignee") or "me"),
-                    "notes": task.get("notes") or "", "link": "",
-                    "source": str(task.get("cadence") or "once"),
+                    "start": int(due), "end": int(due) + block * 60, "all_day": False,
+                    "detail": detail,
+                    "notes": notes, "link": "",
+                    "source": cadence,
+                    "duration_minutes": block,
                 })
         except Exception:  # noqa: BLE001 - the calendar must render without tasks
             pass

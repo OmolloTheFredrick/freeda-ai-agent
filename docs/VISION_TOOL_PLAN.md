@@ -1,15 +1,19 @@
-# Vision tool: implementation plan
+# Vision tool and Sentry mode: implementation plan
 
 - Status: **planned** (draft for owner review; nothing here is built yet)
-- Date / revision: 2026-12-05, r1
+- Date / revision: 2026-12-16, r2 (r1: 2026-12-05)
 - Owner: Fred
-- Basis: the owner's `vision_tools.py` brief (a `request_mobile_camera` tool that
+- Basis r2: a second agent brief — the same `request_mobile_camera` tool written as
+  `vision_tools.py`, **plus a new Sentry mode** (`sentry_tools.py`: an armed
+  YOLO + "Laya" background loop that wakes Freeda on a condition). Grounded against
+  the tree on `feat/ihsan-demo` (2026-12-16) and reconciled with this document's r1.
+- Basis r1: the owner's `vision_tools.py` brief (a `request_mobile_camera` tool that
   asks the connected phone to open its camera, waits for the upload, and answers
   about the image), checked against the working tree at commit `c98756a`
   (`feat/unified-ui-ux-improvements`).
 - Companion documents: root `AGENTS.md` (working rules, invariants §7, tests §8),
   `docs/AGENTS.md` (document rules), `docs/TOOLS.md` (tool registry),
-  `docs/decisions/` (next free number: **0149**), `docs/CHANGELOG.md`,
+  `docs/decisions/` (r2 record: **0213**), `docs/CHANGELOG.md`,
   `docs/IMPLEMENTATION_PLAN.md`, `docs/CAREER_AGENT_PLAN.md` (the model for this
   file's shape).
 - Authority: none over other documents. Where this plan and the code disagree,
@@ -264,3 +268,90 @@ The owner can:
 2. See the phone open its camera, take a photo, and Freeda answer about it.
 3. See that the capture is stored privately and appears in no memory.
 4. Turn `FREEDA_VISION` off and see the previous behaviour unchanged.
+
+## 12. Sentry mode (added r2, 2026-12-16)
+
+A background watcher that arms on the owner's say-so and pushes a notice when a
+condition is met — "watch the door", "tell me if someone comes in". Two-tier:
+a cheap detector runs continuously; a typed-question model confirms only when the
+detector fires.
+
+### 12.1 Where the sentry brief does not match the code
+
+1. **Approval call.** Same tuple bug as §2: `options` is a list of
+   `{"id","label"}` dicts; the two buttons are `approve_label`/`deny_label`.
+2. **Notice API.** `recent_notices.emit` takes a **list of rows**, not a string
+   (`recent_notices.py:257`); the brief's `emit(f"…")` is wrong.
+3. **No local wake hook.** `mobile_bridge.push_event` only **broadcasts to phones**
+   (`mobile_bridge.py:404`); there is no in-process pub/sub, so the brief's
+   `on_sentry_trigger` is not wired to anything. The wake path has to be defined:
+   push a **notice** (and, if wanted, a queued prompt) — not a listener.
+4. **Process.** The loop only works where the bridge lives; a desktop turn runs in
+   `workspace.py`. Sentry must run **in the bridge process** (or a dedicated
+   watcher), not inside a tool instance.
+5. **Libraries.** `cv2`, `PIL`, `numpy`, `torch` are installed; **`ultralytics`
+   is not**. Laya (`henilchopada/laya-v`) is **UNKNOWN** (not verified).
+6. **Policy.** `arm_sentry`/`disarm_sentry` are side-effect tools and must be added
+   to `SIDE_EFFECT_PATTERNS` (`freeda_core/policy.py:33`). Arming is the **only**
+   card; a trigger never opens one (root `AGENTS.md` §7: jobs propose, they do not
+   ask).
+7. **Camera vs screen.** The brief uses `cv2.VideoCapture(0)` — the **Mac webcam**.
+   The earlier "Sentry architecture" note proposed **screen** capture (`mss`) with
+   `pyautogui`. These are two different targets; pick one (see §14).
+8. **Taint + retention.** Frames are outside content → the turn is tainted and the
+   frame never becomes memory; store `0600` under the owner tree and expire it.
+
+### 12.2 Architecture
+
+```
+owner: "watch for a person"
+  └─ arm_sentry(target=…, question=…)        [approval card — the only card]
+        └─ bridge process: watcher thread
+             ├─ detector (YOLO; cheap, ~2 fps)   ← flag FREEDA_SENTRY_DETECT
+             ├─ confirm (Laya typed question)    ← later decision
+             └─ on trigger → save frame 0600 → push a NOTICE (no card)
+```
+
+### 12.3 Flags
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `FREEDA_SENTRY` | `0` | Master switch. Off → no tool, no thread, no files. |
+| `FREEDA_SENTRY_DETECT` | `0` | Enable the YOLO detector (needs `ultralytics`). |
+| `FREEDA_SENTRY_CONFIRM` | `0` | Enable the Laya-style typed-question confirm (later). |
+
+### 12.4 Phases (proposed track `SEN0`–`SEN3`)
+
+- **SEN0 — Pre-checks (read-only).** Decide the target (screen vs webcam, §14),
+  confirm library availability and the wake path, record a test baseline, and
+  write the decision. No code.
+- **SEN1 — Arm/disarm + watcher skeleton.** `sentry` tools (`arm_sentry`,
+  `disarm_sentry`, `sentry_status`), owner-only, behind `FREEDA_SENTRY`, arming
+  gated by a card; a bridge-process watcher that (with a **scripted fake detector**)
+  pushes a **notice** on trigger. Tests: flag off ⇒ nothing; arm requires a card;
+  triggers never open cards; a cooldown suppresses repeats.
+- **SEN2 — Detector.** YOLO behind `FREEDA_SENTRY_DETECT` (`ultralytics`) with a
+  class allowlist, a frame-rate cap, and a stop event. Tests use recorded/synthetic
+  frames; no live camera in tests.
+- **SEN3 — Evidence + wake UX.** Save the frame `0600` under
+  `principals/owner/vision/sentry/`, push the notice (and optionally queue a
+  prompt), apply retention, and taint. One live UI pass, announced, then stopped.
+
+### 12.5 Sentry decisions (owner)
+
+| ID | Question | Proposed default |
+| --- | --- | --- |
+| DSn1 | Sentry target: the **screen** (`mss`) or the **Mac webcam** (`cv2`)? | Screen (matches the earlier note); webcam as a later mode |
+| DSn2 | Approve track IDs `SEN0`–`SEN3`? | Yes |
+| DSn3 | YOLO model + class allowlist | `yolov8n.pt`, class `person` |
+| DSn4 | Laya typed-question confirm now or later? | Later, own decision |
+| DSn5 | Trigger action: notice only, or also queue a prompt? | Notice only first |
+| DSn6 | Retention for trigger frames | Delete after 7 days |
+
+### 12.6 Sentry safety checklist
+
+- [ ] `FREEDA_SENTRY` off ⇒ no tool registered, no thread, no files (regression).
+- [ ] Arming is the only approval card; triggers push a notice, never a card.
+- [ ] A non-owner cannot arm, read frames, or reach `sentry/`.
+- [ ] Frames are tainted, `0600`, and never become active memory.
+- [ ] A single owner-visible indication shows when the watcher is armed.

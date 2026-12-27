@@ -254,11 +254,39 @@ async def _brief_loop() -> None:
                 written = await asyncio.to_thread(brief.maybe_run, notify=_notify)
                 if written:
                     _mb().log(f"🌅 Daily brief saved for {written.get('day')}")
+                if brief.refresh_enabled():
+                    updated = await asyncio.to_thread(brief.refresh)
+                    if updated:
+                        _mb().log(f"🌅 Daily brief refreshed for {updated.get('day')}")
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - the scheduler must never die
             _mb().log(f"Daily brief skipped: {type(exc).__name__}: {exc}")
-        await asyncio.sleep(900)
+        await asyncio.sleep(brief.loop_interval())
+
+
+async def _ihsan_scan_loop() -> None:
+    """Scan the live inbox for the Ihsan demo on a timer (FREEDA_IHSAN_SCAN_CYCLE)."""
+    from freeda_core.ihsan_demo import scan_cycle
+
+    await asyncio.sleep(30)
+    while True:
+        try:
+            def _notify(notices: list) -> None:
+                from freeda_app.shared import recent_notices
+
+                recent_notices.emit(notices, push=_mb().push_event,
+                                    notify=recent_notices.desktop_notify)
+
+            result = await asyncio.to_thread(scan_cycle.maybe_run, notify=_notify)
+            if result and result.get("added"):
+                _mb().log(f"🛡️ Ihsan scan: +{len(result['added'])} email(s), "
+                          f"{result.get('notices', 0)} flagged")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the scheduler must never die
+            _mb().log(f"Ihsan scan skipped: {type(exc).__name__}: {exc}")
+        await asyncio.sleep(scan_cycle.interval())
 
 
 async def _on_mpesa_ingest(row) -> None:

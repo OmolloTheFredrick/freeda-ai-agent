@@ -509,6 +509,10 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
 - **Open items / UNKNOWN.** Firing a Python event on a due reminder / new
   notification is a plan only (`docs/REMINDER_EVENTS_PLAN.md`). Live behaviour in
   the workspace is unverified until exercised on screen.
+- **Change (2026-12-16, decision 0210).** A reminder now stores a
+  `duration_minutes` block (default **and minimum 15**) so the Home agenda shows a
+  time range; `add`/`edit` accept it. Tests: `tests/test_reminders.py`,
+  `tests/test_calendar.py`.
 
 ### 2026-12-05 — `calendar` (+ Home Calendar & Meetings widget) [status: shipped]
 
@@ -545,6 +549,13 @@ yourself; the flag-off path unchanged; a decision record if a choice was made; a
   recurring events are not modelled; attendees/Join are not modelled (the demo
   Join/Confirm controls were removed rather than left dead). Due-item Python
   events remain unbuilt (`docs/REMINDER_EVENTS_PLAN.md`).
+- **Change (2026-12-16, decision 0210).** Tasks and reminders now occupy a
+  calendar **block**: `freeda_core/tasks.py` and `freeda_core/reminders.py` store
+  a `duration_minutes` (minimum 15), `agenda()` sets each row's
+  `end = start + block`, and a task's detail line reads
+  `cadence · goal · note · owner` — so every drawn row has a title, time and
+  details like a meeting. Tests: `tests/test_calendar.py` (block + detail),
+  `tests/test_tasks.py`, `tests/test_reminders.py`.
 
 ### 2026-12-15 — `google_calendar` read layer → `calendar source=google` + Home widget [status: shipped]
 

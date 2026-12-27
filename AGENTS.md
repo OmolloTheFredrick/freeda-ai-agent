@@ -220,7 +220,8 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Self-development track | `docs/FREEDA_SELF_DEVELOPMENT_PLAN.md` |
 | Ideas master (reflection, curiosity, autonomy catalog) | `docs/FREEDA_IDEAS_MASTER.md` |
 | Career agent track | `docs/CAREER_AGENT_PLAN.md` |
-| Vision / camera track | `docs/VISION_TOOL_PLAN.md` |
+| Ihsan Fund engagement (client proposal + internal build plan + persona delivery phases + persona controlbook + offline persona prototype + scan-cycle plan + three-project demo, implemented project-pack/source phases and proposed model-draft phase) | `docs/ihsan/` (engagement docs, not a Freeda product plan); `core/freeda_core/ihsan_personas/` (offline prototype) |
+| Vision / camera + Sentry mode track | `docs/VISION_TOOL_PLAN.md` (r2; `VIS0`–`VIS4`, `SEN0`–`SEN3`) |
 | Mobile launcher / home screen | `docs/MOBILE_LAUNCHER_PLAN.md` |
 | Reminder & notification events | `docs/REMINDER_EVENTS_PLAN.md` |
 | Microsoft 365 tool (proposed) | `docs/OFFICE_365_TOOL_PLAN.md`; `office_tools.py` (planned) |
@@ -229,6 +230,7 @@ These come from Spec v3 (the authority on principals, memory, sessions and agent
 | Home inbox widget (proposed) | `docs/HOME_INBOX_WIDGET_PLAN.md`; `workspace.py` (`home_html`), `workspace_home.html` |
 | Narration retention brief (shipped: decisions 0135, 0136) | `docs/NARRATION_RETENTION_IMPLEMENTATION_PLAN.md` |
 | Desktop app control | `docs/APP_CONTROL_PLAN.md`; `apps.py`, `app_tools.py` |
+| Voice-triggered computer use (planned; Open Skydive plan superseded by DeskDive) | `docs/DESKTOP_CONTROL_PLAN.md` (DC0–DC3; superseded), `docs/DESKDIVE_PLAN.md` (DD0–DD5); `deskdive_session.py`, `deskdive_tools.py` (planned) |
 | Voice fingerprinting (proposed) | `docs/VOICE_FINGERPRINT_PLAN.md`; `transcribe_mobile.py`, `mobile_bridge.py` (`transcribe_mobile_audio`) |
 | Code mode | `freeda_core/coding_agents/`, `code_task_tools.py`, `freeda_core/codetools.py`, `code_backend.py` |
 | Approvals | `approvals.py`, `approval_relay.py` |

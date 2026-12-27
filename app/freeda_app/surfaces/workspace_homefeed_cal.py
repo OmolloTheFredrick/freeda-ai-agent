@@ -230,6 +230,88 @@ def _tasks_html() -> dict[str, Any]:
     return fragment
 
 
+def _approvals_counts() -> dict[str, int]:
+    """Live approvals-hub counts: pending cards + memory-inbox proposals."""
+    actions = 0
+    try:
+        from freeda_app.runtime import approvals
+
+        actions = int(approvals.BROKER.pending_count())
+    except Exception:  # noqa: BLE001 - a missing broker is simply zero
+        actions = 0
+    weekly = 0
+    try:
+        from freeda_core import mem
+
+        weekly = len(mem.proposed("owner", k=100))
+    except Exception:  # noqa: BLE001
+        weekly = 0
+    ihsan = 0
+    if _facade()._ihsan_demo_on():
+        try:
+            from freeda_core.ihsan_demo import home
+
+            ihsan = int(home.approvals_count())
+        except Exception:  # noqa: BLE001 - a broken demo is simply zero
+            ihsan = 0
+    return {"actions": actions, "weekly": weekly, "plan": 0, "ihsan": ihsan}
+
+
+def _brief_saved() -> dict[str, Any] | None:
+    """Today's saved brief (``FREEDA_DAILY_BRIEF``), or ``None``. Never raises."""
+    try:
+        from freeda_core import brief
+
+        if not brief.enabled():
+            return None
+        return brief.read()
+    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
+        return None
+
+
+def _brief_lines_map() -> dict[str, str]:
+    """The brief's lines keyed by label (empty when there is no brief)."""
+    saved = _brief_saved()
+    if not saved:
+        return {}
+    try:
+        from freeda_core import brief
+
+        return {label: text for label, text in brief.brief_lines(saved)}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _brief_bullets_html() -> str:
+    """The brief as the Home design's bullet list, for the "Your brief" card."""
+    saved = _brief_saved()
+    if not saved:
+        return ""
+    import html as _html
+
+    try:
+        from freeda_core import brief
+
+        rows = brief.brief_lines(saved)
+    except Exception:  # noqa: BLE001
+        return ""
+    items = "".join(
+        '<li><span class="text-slate-200">' + _html.escape(label) + ':</span> '
+        + _html.escape(text) + '</li>' for label, text in rows)
+    return ('<p class="text-[#cbd5e1]">Your brief for today is ready '
+            '(<span class="text-white font-medium">' + str(len(rows))
+            + ' items</span>):</p>'
+            '<ul class="list-disc pl-5 space-y-1 text-xs text-[#94a3b8]">'
+            + items + '</ul>')
+
+
+def _brief_row_text(label: str) -> str:
+    """One brief line's text (escaped) for a design card row."""
+    import html as _html
+
+    return _html.escape(_brief_lines_map().get(label, ""))
+
+
 def _brief_card_html() -> str:
     """The Home daily-brief card: today's saved brief (``FREEDA_DAILY_BRIEF``).
 
@@ -238,14 +320,7 @@ def _brief_card_html() -> str:
     """
     import html as _html
 
-    try:
-        from freeda_core import brief
-
-        if not brief.enabled():
-            return ""
-        saved = brief.read()
-    except Exception:  # noqa: BLE001 - the Home view must render even if this fails
-        return ""
+    saved = _brief_saved()
     if not saved:
         return ""
     day = _html.escape(str(saved.get("day") or ""))
@@ -259,6 +334,19 @@ def _brief_card_html() -> str:
         '</div>'
         '<pre class="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed '
         'text-[#cbd5e1] font-sans">' + body + '</pre></article>')
+
+
+def _calendar_event_over(row: dict[str, Any], now: float) -> bool:
+    """True for a calendar event whose end time has passed."""
+    if str(row.get("kind")) not in ("event", "outlook", "google"):
+        return False
+    end = row.get("end")
+    if not end:
+        return False
+    try:
+        return int(end) <= float(now)
+    except (TypeError, ValueError):
+        return False
 
 
 def _calendar_html() -> dict[str, Any]:
@@ -345,6 +433,8 @@ def _calendar_html() -> dict[str, Any]:
     google = _google_calendar_state()
     rows = (rows + [_outlook_calendar_row(r) for r in outlook["rows"]]
             + [_google_calendar_row(r) for r in google["rows"]])
+    # An event that has already ended drops off the widget (it stays in the store).
+    rows = [row for row in rows if not _calendar_event_over(row, now)]
     refresh = "1" if (outlook["refresh"] == "1" or google["refresh"] == "1") else "0"
 
     return {

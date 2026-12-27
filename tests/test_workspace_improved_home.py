@@ -393,14 +393,52 @@ def test_home_outlook_calendar_refresh_is_wired_through_the_host(improved):
     assert "<!--FREEDA_CALENDAR_REFRESH-->" not in workspace.WorkspaceApi().home_html()
 
 
-def test_home_refreshes_on_a_visibility_gated_timer(improved):
-    """Home re-renders on a slow timer, but only while it is actually on screen."""
+def test_home_refreshes_one_widget_at_a_time(improved):
+    """Home re-syncs per widget on a slow timer, only while it is on screen."""
     page = improved.build_page()
     assert "HOME_REFRESH_MS" in page
+    assert "const HOME_REFRESH_MS = 3000" in page     # prompt enough for a new bell item
     assert "setInterval(refreshHomeIfVisible, HOME_REFRESH_MS)" in page
     # Gated: nothing happens when Home is hidden or the window is backgrounded.
     assert "view.style.display === 'none'" in page
     assert "document.hidden" in page
-    # Re-renders through the existing bridge path, keeping the reader's place.
-    assert "bridgeCall('home_html')" in page
-    assert "frame.contentWindow.scrollTo(0, y)" in page
+    # Refreshes through HomeSync (a per-widget merge), not a full iframe replace.
+    assert "const HomeSync" in page
+    assert "await HomeSync.sync();" in page
+    assert "data-widget" in page
+    # Catches up once when the window comes back into focus.
+    assert "visibilitychange" in page
+
+
+# ---------------------------------------------------------------------------
+# Ihsan demo wiring (behind FREEDA_IHSAN_DEMO)
+# ---------------------------------------------------------------------------
+def test_home_html_has_no_demo_banner(improved, monkeypatch):
+    from freeda_app.surfaces import workspace
+
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO_LIVE", raising=False)
+    off = workspace.WorkspaceApi().home_html()
+    assert "<!--FREEDA_IHSAN_DEMO-->" not in off
+    assert "ihsanDemoBanner" not in off
+
+    monkeypatch.setenv("FREEDA_IHSAN_DEMO", "1")
+    on = workspace.WorkspaceApi().home_html()
+    assert "ihsanDemoBanner" not in on                     # the banner is gone
+    assert "IHSAN_FUND_BODY" not in on                     # widgets render instead
+
+
+def test_the_workspace_has_the_demo_dashboard_bridge(improved):
+    from freeda_app.surfaces import workspace
+
+    assert hasattr(workspace.WorkspaceApi, "ihsan_demo_dashboard")
+    page = improved.build_page()
+    assert "msg.freeda !== 'ihsan_dashboard'" in page
+    assert "bridgeCall('ihsan_demo_dashboard')" in page
+
+
+def test_the_demo_dashboard_bridge_is_a_noop_when_off(improved, monkeypatch):
+    from freeda_app.surfaces import workspace
+
+    monkeypatch.delenv("FREEDA_IHSAN_DEMO", raising=False)
+    assert workspace.WorkspaceApi().ihsan_demo_dashboard()["ok"] is False

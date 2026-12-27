@@ -21,6 +21,16 @@ from . import paths, redact
 MAX_ITEMS = 200
 MAX_TEXT = 280
 DEFAULT_SNOOZE_MINUTES = 60
+#: The shortest calendar block a reminder may occupy (the Home agenda floors here).
+MIN_BLOCK_MINUTES = 15
+
+
+def _block_minutes(value: Any) -> int:
+    """A reminder's calendar-block minutes, floored at :data:`MIN_BLOCK_MINUTES`."""
+    try:
+        return max(MIN_BLOCK_MINUTES, int(value))
+    except (TypeError, ValueError):
+        return MIN_BLOCK_MINUTES
 
 
 def reminders_path() -> Path:
@@ -87,6 +97,7 @@ def _find(items: list[dict[str, Any]], rid: Any) -> int:
 
 
 def add(principal: Any, text: str, due: Any, *, source: str = "",
+        duration_minutes: Any = None,
         now: Optional[float] = None) -> dict[str, Any]:
     """Add one reminder. Owner only; empty text or an unreadable due is refused."""
     _owner_only(principal)
@@ -100,6 +111,7 @@ def add(principal: Any, text: str, due: Any, *, source: str = "",
         "due": _epoch(due),
         "done": False,
         "source": _clean(source, 60),
+        "duration_minutes": _block_minutes(duration_minutes),
         "created": now_ts,
         "updated": now_ts,
     }
@@ -111,6 +123,7 @@ def add(principal: Any, text: str, due: Any, *, source: str = "",
 
 def edit(principal: Any, rid: str, *, text: Optional[str] = None,
          due: Any = None, done: Optional[bool] = None,
+         duration_minutes: Any = None,
          now: Optional[float] = None) -> dict[str, Any]:
     """Change a reminder. A field left as ``None`` is unchanged."""
     _owner_only(principal)
@@ -128,6 +141,8 @@ def edit(principal: Any, rid: str, *, text: Optional[str] = None,
         item["due"] = _epoch(due)
     if done is not None:
         item["done"] = bool(done)
+    if duration_minutes is not None:
+        item["duration_minutes"] = _block_minutes(duration_minutes)
     item["updated"] = int(now if now is not None else time.time())
     items[index] = item
     _write(items)

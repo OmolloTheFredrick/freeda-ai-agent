@@ -61,27 +61,18 @@ jobs:
         run: |
           if [ -f uv.lock ]; then
             python -m pip install --disable-pip-version-check uv
-            uv sync --frozen
+            uv sync --frozen --all-packages
           else
             python -m venv .venv
             .venv/bin/pip install --disable-pip-version-check -r requirements.txt -r requirements-dev.txt
           fi
 
-      # The deselected six are pre-existing failures on main (verified at the
-      # merge base, not regressions). Fix them and remove the deselect; do not
-      # add new entries — new failures must fail CI.
+      # The six formerly deselected failures are fixed in the merge sweep (0235).
       - name: Run the suite
         env:
           FISH_AUDIO_TOKEN: ci-dummy-token
           PYTHONPATH: .
-        run: |
-          .venv/bin/python -m pytest tests/ -q \
-            --deselect tests/test_coding_agents.py::test_codex_adapter_result_and_usage_recording \
-            --deselect tests/test_mini_orb_face_app.py::test_the_fan_face_is_the_committed_dock_icon \
-            --deselect tests/test_turn_recovery.py::test_continue_starts_the_turn_once_in_the_failed_turns_mode \
-            --deselect tests/test_workspace_improved.py::test_a_project_session_transcript_is_rendered \
-            --deselect tests/test_workspace_improved.py::test_an_approval_card_sends_its_option_and_fields \
-            --deselect tests/test_workspace_improved.py::test_a_mode_change_card_is_the_live_workspace_one
+        run: .venv/bin/python -m pytest tests/ -q
 
   apps:
     name: ${{ matrix.app }}

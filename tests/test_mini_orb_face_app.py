@@ -203,8 +203,9 @@ def test_the_fan_face_is_the_committed_dock_icon():
     assert uri.startswith("data:image/png;base64,")
     assert len(uri) > 1000                       # a real icon, not an empty read
     # The same files the Dock identity uses, in the same order.
-    assert freeda.FREEDA_IDENTITY.icons[1] == "freeda-avatar.png"
-    assert os.path.isfile(os.path.join(freeda._MINI_APP_ROOT, "freeda-avatar.png"))
+    assert freeda.FREEDA_IDENTITY.icons[1] == "freeda-avatar.jpg"
+    assert freeda.FREEDA_IDENTITY.icon_path() is not None
+    assert os.path.isfile(freeda.FREEDA_IDENTITY.icon_path())
 
 
 def test_a_missing_icon_leaves_the_marker_on_its_glyph(monkeypatch):
