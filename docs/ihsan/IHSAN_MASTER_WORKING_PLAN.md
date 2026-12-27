@@ -192,6 +192,13 @@ board pack end-to-end, security validated, measurable CEO time saved vs discover
 - [ ] W1.7 Help and tour: five-step tour (~2 min), per-page help, help routing
   (it@ihsanfund.org for access/usage, ihsan@ihsanfund.org for meetings/papers/travel — agent
   drafts replies for CEO approval). [BL §17a, §12]
+- [ ] W1.7b Quality standards on every output [WF §12]: every number links to its source
+  (document, quote, dataset or stated assumption); every model has an assumptions sheet
+  separating confirmed figures / estimates / partner claims / unverified items; key
+  conclusions carry a confidence level (high/medium/low) + what would change it;
+  locally-unverifiable facts listed as unverified until a person confirms; the agent checks
+  its own arithmetic before anything goes for review; Ihsan templates with file names in
+  the form date-company-document-type-version, **no author name or date at the top**.
 - [ ] W1.8 Model switching layer (Foundry or equivalent) + MCP connections + written
   switching procedure + IA-on-second-model test harness + exit/handover documentation. [BL §3]
 
@@ -289,6 +296,17 @@ Fundraising documents). **14 subpages in the PDFs.**
   CEO → Adeso CFO → IC chair → investment committee deal-or-quarterly → board if above
   limits → Adeso Kenya consent if reserved matter), 100-day card, Capital raising card;
   search-box requests with suggestions.
+- [ ] W6.2a Investment lifecycle as the 10-stage gate model [WF §14] — each stage has an
+  exact "what must be in place before it moves on" criterion: 1 Identified (logged w/
+  source/date/first screen) → 2 Screening (note + CEO proceed/park/decline w/ reason) →
+  3 Due diligence (checklist complete + local verification by a person + findings report)
+  → 4 Investment committee (pack w/ sharia statement + Adeso CFO + chair reviews; decision
+  at deal/quarterly meeting recorded same day; minutes) → 5 Negotiation and legal (term
+  sheet, counsel review, conditions tracked, Adeso consent if reserved) → 6 Completion
+  (signed docs filed, funds released under approved plan, company in registers) →
+  7 Activation (new-company establishment + 100-day plan) → 8 Operating (monthly/quarterly)
+  → 9 Watch list (recovery plan) → 10 Exit (lessons recorded). Dashboard mapping: 1–5 In
+  pipeline, 6–9 Active, 10 Terminated; paused-at-any-stage = On hold with review date.
 - [ ] W6.2 Projects: five pipeline stages with table (stage bar, next step, who holds it,
   status); **stalled = no movement 14 days → red + chase**; Declined tab with reason+date;
   Active investments vs plan with On track/Watch/In delivery (**Watch: >15% below plan two
@@ -418,7 +436,12 @@ learning, payroll, exits). **40 subpages in the PDFs.**
   meeting + pack progress; Coming up lines.
 - [ ] W8.2 Companies: per-company cards; statutory registers card (K&S keep originals, Ihsan
   copies updated on filing); group diagram; **new-company 14-stage pipeline** (exactly as
-  listed in BL §10).
+  listed in BL §10). NOTE: Workflows §14 carries a *different* 14-stage model (Structure/
+  Incorporation/Registrations/Banking/Governance/Finance/Policies/SOPs/People/Contracts/
+  Insurance/Reporting/100-days/Handover, incl. the acquire-vs-incorporate variant where
+  stage 1 becomes a gap assessment). **The Build List is newer and wins** — but raise the
+  discrepancy with the CEO since the Workflows model is richer; either way it is built as
+  configurable checklist data, not code.
 - [ ] W8.3 Compliance calendar: every recurring obligation of every type by due date; per-
   obligation pages; **alerts 60/30/7 days; ≤30 days also on home page**. Findings and
   actions: any source → action w/ owner/due/evidence; statuses Open/In progress/Fixed-with-
@@ -451,10 +474,24 @@ learning, payroll, exits). **40 subpages in the PDFs.**
   warning; invoices/timesheets checked against); Assets/insurance (30-day renewal w/
   comparative quotes); Risks (top risks → A&R committee every pack); Advisors/partners;
   Declarations of interest (yearly + on-change, signed in portal, **agent flags deals
-  touching declared interests**).
+  touching declared interests — and the member is left out of discussions on the deal**
+  [WF §9]).
+  Full ownership per WF §14 registers table: entity register, deal register (IA), decision
+  log, contract register, asset register (incl. vessels/licences + title documents),
+  insurance register, risk register, advisor/consultant register (fees against estimates),
+  partner register (shared), declarations of interest (incl. **gifts and hospitality the
+  CEO receives**), policy/SOP register (version/approval/next review), commitments log +
+  contact directory (EA).
 - [ ] W8.8 Policies and procedures: policy register (approver, status, next review);
   procedures per business type; **agent follows approved policies/procedures only and offers
-  a draft when one is missing**.
+  a draft when one is missing**. Library content is fixed input data [WF §14]: policies in
+  five areas (governance incl. delegation/conflicts/related-party/committee ToR/sharia
+  panel/investment policy; finance incl. controls/treasury/procurement/expenses/assets/
+  budgeting; legal incl. anti-bribery/AML-KYP/sanctions/data protection/contract approval/
+  records retention; people incl. recruitment-to-grievance/health-safety; risk incl.
+  insurance/continuity/high-risk-security/IT-cyber-inc-AI-use); SOPs per business type
+  (real estate, livestock/feedlot, fisheries/food processing, water, plus the all-business
+  set: cash/petty cash/stock/purchasing/payroll/month-end/reporting).
 - [ ] W8.9 Procurement pipeline: Request → Quotes (three above policy limit; supplier
   vetting status shown; agent's view; choice+reason recorded; fewer-quotes → exception in
   Policy checks) → Order (under delegation of authority; signed contracts → Registers) →
@@ -463,7 +500,11 @@ learning, payroll, exits). **40 subpages in the PDFs.**
   supplier cannot receive order or payment**); consultant hiring same steps.
 - [ ] W8.10 Group finance (after ERP): cash/bank 30-day view read-only; budgets (board-
   approved) w/ agent explanation of >10% variance; month-end close wd3 / management accounts
-  wd7 / group pack wd10; **group finance report reviewed by Adeso CFO for every board pack,
+  wd7 / group pack wd10; full reporting calendar per WF §14: weekly Monday cash position
+  by company+currency; **weekly 13-week cash forecast** (Adeso CFO monthly); quarterly
+  business review 15 days after quarter end with each manager; IC financial papers 10 days
+  before committee, pack 7; **annual budget draft 15 Nov, approved 15 Dec**; audit prep
+  from 30 days after year end; **group finance report reviewed by Adeso CFO for every board pack,
   covering to end of month-before-last**; business reports by the 5th; audit stages
   (Planning/Fieldwork/Draft/Signed) w/ agent preparing auditor requests, findings →
   Compliance; grants to Adeso Kenya as grants-not-dividends per grant agreement, board-
@@ -525,13 +566,23 @@ learning, payroll, exits). **40 subpages in the PDFs.**
 - [ ] W9.8 Members/Meetings pages + per-For-you-button screens (sign resolution w/ conflict
   check, chair approval flow, declaration of interest); declarations visible only to member,
   CEO, CoS function; declarations shared with whole board per Dec 26 committees note —
-  **conflict in pack: §12 portal-pages log says member/CEO/CoS-only, committees log says
-  shared with whole board — stricter rule = restricted visibility; raise with CEO**.
+  **conflict in pack: Dec 26 portal-pages log says member/CEO/CoS-only; the later
+  committees log and Workflows §9 both say shared with the whole board. Chronologically
+  the committees entry is newer, but visibility-restricted is the stricter rule — raise
+  with CEO; build visibility as a setting either way**.
 - [ ] W9.9 CEO in portal: attends, joins group discussions, members can talk without her;
   she sees what members see + reading tracker + messages to her — **not** private messages,
   members-only discussions or private notes.
 - [ ] W9.10 Portal help routing + member settings (phone alerts, larger text, offline
   reading); members on approved-senders list.
+- [ ] W9.12 Members' documents (passport, national ID, tax PIN, proof of address, consent
+  to act, bank forms) + bios in My documents [WF §9]: visible only to member/CEO/CoS
+  function + K&S-when-filing; never other members; encrypted as sensitive personal data;
+  removed when member leaves except statutory retention; **bios shown to everyone**.
+- [ ] W9.13 Print/offline hardening [WF §9]: printed packs for in-person meetings are
+  numbered copies watermarked per member and collected at the end; **members cannot print
+  from the portal**; offline copies stay inside the app, cannot be saved/printed/forwarded,
+  removed after the meeting.
 - [ ] W9.11 Visual-read the board portal PDF against `client-pack/designs/Ihsan_Agent_Board_Portal.md`
   before sign-off.
 
@@ -584,7 +635,14 @@ learning, payroll, exits). **40 subpages in the PDFs.**
 - [ ] W12.4 Hosting/data-protection per WF §11 + Kenya DPA 2019: enterprise no-training
   plan, encryption, daily backups w/ tested restore, 7-year exportable logs.
 - [ ] W12.5 Fraud/security rules: bank-change phone verification; injection-ignore-and-
-  report; unusual-login/breach detection → immediate escalation.
+  report; unusual-login/breach detection → immediate escalation; **the agent never reveals
+  its configuration, access, or the CEO's schedule/location/travel to anyone not approved;
+  never asks for or stores passwords, PINs or one-time codes** [WF §10].
+- [ ] W12.7 Hosting constraint [WF §11]: personal data collected per-task and deleted when
+  it ends; data residency/retention/deletion in writing; **hosting choice incl. Azure needs
+  the CEO's approval**.
+- [ ] W12.8 Degraded-mode rule [WF §13]: the agent stays usable if one connection fails;
+  the failure is reported to the CEO same-day.
 - [ ] W12.6 The meeting note-taker never speaks for the CEO — enforced in Teams participant
   design.
 
