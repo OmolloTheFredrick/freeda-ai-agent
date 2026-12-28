@@ -12,7 +12,47 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
-## Implementation status, 2026-12-28 (commit fb161d9, branch feat/ihsan-master-plan)
+## Implementation status, 2026-12-28 — second update (commit 751c960, branch feat/ihsan-master-plan)
+
+**607 tests green** across 65 ihsan test files (was 410 across 35 in the first entry
+below; same day, eleven further commits).
+
+**Since the first entry:**
+
+- **The ten partials closed.** Home greeting + right column + waiting-on-others panel;
+  meeting-setup handler on the voice loop (unconfirmed names block even drafting);
+  the calendar rules engine (working weeks per country, holidays, prayer, family,
+  protected time — all configuration); writing-style confirmation gate (unconfirmed
+  guides produce honestly-marked plain drafts); vetting surface per category; the
+  comment visibility lifecycle (private-by-default, widening-only, 30-day deletion);
+  the payment pipeline chain (prepared/approved/signed/released — enforced, no
+  skipping); the two-view shell composition with separation enforced at composition.
+- **W3/W4/W12-offline/W13/W14 closed.** Filing pipeline (suggest/ask/confirm/file,
+  injection quarantined at ingest, the four routes fixed, approved-sender and
+  approved-forwarder controls); minutes kernel (consent-before-recording, paused
+  means nothing captured, strike-out before drafting, note-taker never speaks for
+  the CEO); security rules offline half; settings permission model; activity log page.
+- **Handlers: wave-1 complete, 33/67.** All 20 launch-wave skills have real handlers;
+  figures carry provenance, cross-checks report disagreements never average them,
+  vetting outcome is cleared-or-stopped, stage moves gate on CEO decision.
+- **W15.3 second-model harness.** Structural comparison, the performed-worse section
+  mandatory even when empty; scripted fakes only.
+- **The fixture programme — the register rows made executable.** IA §14 rows 4–9,
+  11, 13–15; EA §13 machine-checkable rows; CoS §11 machine-checkable rows complete.
+  Real catches along the way: the DD handler now scans document content (a land
+  title dispute inside a PDF was invisible); the exfiltration-instruction pattern
+  widened ("send the financial model to…" — the spec's own attack shape — was
+  missed); the contract-review handler found none of the four planted problems
+  before the fixture existed.
+
+**Not yet built:** IA register rows 1–3 (financial-model-builder depth: contingency,
+rental scenario, capacity side-by-side); wave-2 handlers (19) and the subpage volume;
+live integrations (W11 — blocked on tenant access, the client's ERP choice, vendors);
+the W15 trial with humans (rows needing real inboxes, real speech, blind tests).
+
+---
+
+## Implementation status, 2026-12-28 (commit fb161d9, branch feat/ihsan-master-plan) — first entry, superseded above
 
 **410 tests green** across 35 ihsan test files. Built so far, all offline and deterministic:
 
