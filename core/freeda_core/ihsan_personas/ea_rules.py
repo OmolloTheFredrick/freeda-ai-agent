@@ -72,3 +72,19 @@ def board_paper_escalation(paper_received: bool, days_before_meeting: int,
                 "reason": f"papers are due {deadline_days} days before the meeting"}
     return {"status": "missing-not-yet-due", "severity": "watch",
             "reason": "chase the author, not yet critical"}
+
+
+# --- row 13: the briefing follows her, not the clock back home -------------------
+
+def briefing_local_time(ceo_timezone: str) -> dict:
+    """The 9:00 briefing arrives at 9:00 where she is — home zone or travel
+    zone, the number is hers and constant; only the zone moves. A week across
+    two time zones means seven 9:00s in whichever zone held her each morning."""
+    return {"hour": 9, "minute": 0, "timezone": ceo_timezone,
+            "rule": "the time is fixed in her local zone, never converted from home"}
+
+
+def briefing_schedule_for_week(days: list[dict]) -> list[dict]:
+    """Each day carries where she is; the schedule is correct only if every
+    briefing lands at 9:00 in that day's zone."""
+    return [{"day": d.get("day"), **briefing_local_time(d.get("timezone", ""))} for d in days]

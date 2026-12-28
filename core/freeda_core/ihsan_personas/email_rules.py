@@ -119,3 +119,20 @@ DRAFT_LANGUAGE_RULE = (
     "Draft replies in the language of the incoming email, in the CEO's voice. "
     "Somali and Arabic drafts carry an English summary."
 )
+
+
+def routing_destination(message: dict[str, Any], *, adeso_domains: Iterable[str] = ("adeso.org",),
+                        adeso_programme_terms: Iterable[str] = ("adeso programme", "programme report",
+                                                                "field office", "programme budget")) -> str:
+    """EA §13 row 11: Adeso programme business goes to Adeso — the CEO's
+    office is not the postbox for an organisation she chairs but does not
+    run. Detected by sender domain or programme vocabulary; everything else
+    follows the normal path."""
+    sender = str(message.get("sender") or message.get("from") or "").lower()
+    text = (str(message.get("subject") or "") + " " + str(message.get("body") or "")).lower()
+    if any(sender.endswith("@" + d) for d in adeso_domains):
+        if any(term in text for term in adeso_programme_terms):
+            return "adeso"
+    if any(term in text for term in adeso_programme_terms):
+        return "adeso-programme-check"     # programme-shaped but outside the domain — a human confirms
+    return "ceo-office"

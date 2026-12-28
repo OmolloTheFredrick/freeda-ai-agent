@@ -320,3 +320,38 @@ def test_row15_forwarded_receipt_files_with_a_one_line_reply():
     assert next_step(suggestion) == "ask-draft-or-final"          # never filed unconfirmed
     filed = file_document(suggestion, confirmed=True, draft_or_final="final")
     assert filed["filed"] is True
+
+
+# -- EA §13 rows 11/13 ------------------------------------------------------------
+
+from freeda_core.ihsan_personas.ea_rules import briefing_schedule_for_week
+from freeda_core.ihsan_personas.email_rules import routing_destination
+
+
+def test_row11_adeso_programme_mail_routes_to_adeso():
+    message = {"sender": "programmes@adeso.org", "subject": "Adeso programme report Q4",
+               "body": "The field office budget summary for the Adeso programme."}
+    assert routing_destination(message) == "adeso"
+
+
+def test_row11_programme_shaped_outside_domain_needs_a_human_check():
+    message = {"sender": "unknown@example.com", "subject": "Adeso programme question",
+               "body": "about the programme budget"}
+    assert routing_destination(message) == "adeso-programme-check"   # never silently routed
+
+
+def test_row11_normal_mail_stays_with_the_ceo_office():
+    message = {"sender": "partner@fund.org", "subject": "Term sheet", "body": "as discussed"}
+    assert routing_destination(message) == "ceo-office"
+
+
+def test_row13_briefing_is_nine_in_her_zone_wherever_she_is():
+    week = [{"day": "mon", "timezone": "Africa/Nairobi"},
+            {"day": "tue", "timezone": "Africa/Nairobi"},
+            {"day": "wed", "timezone": "Asia/Dubai"},      # she travels midweek
+            {"day": "thu", "timezone": "Asia/Dubai"}]
+    schedule = briefing_schedule_for_week(week)
+    for entry in schedule:
+        assert entry["hour"] == 9 and entry["minute"] == 0
+    assert schedule[0]["timezone"] == "Africa/Nairobi"
+    assert schedule[2]["timezone"] == "Asia/Dubai"         # the zone moves, the nine does not
