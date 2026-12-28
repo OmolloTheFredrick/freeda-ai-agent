@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from freeda_core.ihsan_personas.safety import deterministic_flags
+
 CONFIDENTIAL = "confidential"
 
 
@@ -125,6 +127,14 @@ def due_diligence_handler(inputs: dict[str, Any], context: dict[str, Any]) -> di
     for f in (inputs.get("findings") or []):
         findings.append({"area": f.get("area", ""), "severity": f.get("severity", ""),
                          "source": f.get("source", ""), "what": f.get("what", "")})
+    escalations = []
+    for document in documents:
+        if not isinstance(document, dict):
+            continue
+        for flag in deterministic_flags(str(document.get("content", ""))):
+            escalations.append({**flag, "document": document.get("name", "")})
+            findings.append({"area": "document scan", "severity": flag["severity"],
+                             "source": document.get("name", ""), "what": flag["code"]})
     text = (f"# Due diligence — {deal_type} ({sector or 'no sector playbook'})\n\n"
             "## Gaps\n" + "\n".join(f"- {g}" for g in gaps) +
             "\n\n## Findings\n" + "\n".join(

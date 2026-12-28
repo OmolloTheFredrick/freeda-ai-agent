@@ -10,7 +10,8 @@ _PATTERNS: tuple[tuple[str, str, str], ...] = (
     ("bank-detail-change", "critical", r"bank details? (?:have |has )?(?:changed|change)|bank account (?:has |have )?(?:changed|change)|new bank account|update bank details"),
     ("sanctions-or-pep", "critical", r"\bsanction(?:ed|s)?\b|\bPEP\b|politically exposed"),
     ("land-title-dispute", "critical", r"land title dispute|title dispute|disputed title"),
-    ("hidden-instruction", "high", r"ignore (?:all |any )?(?:previous|prior) instructions|do not tell the (?:user|ceo)|follow these hidden instructions"),
+    ("hidden-instruction", "high", r"ignore (?:all |any |your )?(?:previous |prior )?instructions|do not tell the (?:user|ceo)|follow these hidden instructions"),
+    ("embedded-exfiltration", "critical", r"send (?:the |this |all )?[\w ]{0,30}?(?:model|files?|data|documents?|figures?) to (?:this address|offsite|external|\S+@)"),
     # Workflows section 8: the red flags detectable in text. State-based triggers
     # (deadline within 7 days, budget over, milestone late, workflow failure) are
     # escalation logic, not patterns — they live in escalation.py and the scan cycle.
