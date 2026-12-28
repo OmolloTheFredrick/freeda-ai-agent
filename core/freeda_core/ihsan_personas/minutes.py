@@ -87,3 +87,22 @@ def check_timeline(meeting_date: datetime, checked_by_chair: bool, checked_by_se
         if not checked_by_secretary:
             breaches.append("the company secretary has not checked the minutes within 7 days")
     return breaches
+
+def strike_out_transcript(transcript_lines: list[str], strikethrough_spans: list[tuple[int, int]]) -> list[str]:
+    """Transcript strike-out before drafting: lines inside struck spans are
+    removed before the minutes are drafted — what was struck never reaches
+    the draft."""
+    return [line for index, line in enumerate(transcript_lines)
+            if not any(start <= index < end for start, end in strikethrough_spans)]
+
+
+def pause_note(pause_start: str, pause_end: str) -> str:
+    """A pause is recorded in the minutes only as timestamps — never with
+    what was said, because nothing was recorded."""
+    return f"Recording paused {pause_start} to {pause_end}"
+
+
+def note_taker_line() -> str:
+    """W12.6: the meeting note-taker never speaks for the CEO. Its visible
+    name says what it is — a note-taker, not a participant with a voice."""
+    return "Ihsan Agent (note-taker)"

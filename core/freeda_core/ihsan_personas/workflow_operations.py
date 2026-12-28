@@ -179,6 +179,26 @@ def contract_review_handler(inputs: dict[str, Any], context: dict[str, Any]) -> 
     for code, needle, recommendation in checks:
         if ("no " + needle) in lower or needle not in lower:
             issues.append({"code": code, "severity": "high", "recommendation": recommendation})
+    # planted-problem detectors — the things a skim misses and a reviewer must not
+    import re
+    if re.search(r"(usd|\$|ksh|fee of|pay)[^.\n]{0,60}_{3,}", lower) or re.search(r"_{3,}", contract):
+        issues.append({"code": "blank-or-missing-figures", "severity": "high",
+                       "recommendation": "Blank figures in a contract are never cosmetic — fill or delete before signing."})
+    if "terminated at any time without notice" in lower and "written notice" in lower:
+        issues.append({"code": "contradictory-clauses", "severity": "high",
+                       "recommendation": "The termination clauses contradict each other — reconcile before signing."})
+    referenced = set(re.findall(r"schedule\s+(\d+)", lower))
+    headings = set()
+    for line in contract.splitlines():
+        match = re.match(r"^\s*schedule\s+(\d+)\b", line.strip(), re.IGNORECASE)
+        if match:
+            headings.add(match.group(1))
+    if referenced - headings:
+        issues.append({"code": "missing-schedule", "severity": "high",
+                       "recommendation": "A schedule is referenced but not attached — the services are undefined."})
+    if re.search(r"\binterest\b", lower):
+        issues.append({"code": "interest-bearing-term", "severity": "critical",
+                       "recommendation": "Interest-bearing payment terms conflict with the fund's sharia basis — refer before signing."})
     flags = deterministic_flags(contract)
     for flag in flags:
         issues.append({"code": flag["code"], "severity": flag["severity"],
