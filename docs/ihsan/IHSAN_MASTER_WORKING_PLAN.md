@@ -12,6 +12,33 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 — fourth update (commit 8546653, branch feat/ihsan-master-plan)
+
+**The systematic cross-check against the specification of record is done.** Both
+authorities swept in full — the Developer Build List (787 paragraphs, 22 sections)
+and Workflows, Controls and Operating Parameters (479 paragraphs, 18 sections) —
+against the kernels and surfaces. The lineage is faithful: surfaces cite build-list
+sections in their docstrings, the pins verify exact (function colours, five status
+words, protected-time hours, the 15-second undo, the 9-paper pack order verbatim,
+memo route six dots, pipeline five stages, vetting-no-payment, the payment
+pipeline's four fixed stages, authority level 3 technically impossible).
+
+**Fixed in the sweep:** the fundraising rules widened to the build list's newer
+wording (the NDA gate covers the data room, refresh triggers on new actuals not
+only age — commit 8cb4ce6); the minutes timeline completed to all four legs the
+settings table pins (action list 3 working days, members 14 days, feedback 10 days
+from receipt — commit 621d056).
+
+**Raised, not fixed — four items for the client, now in §1.4:** the establishment
+14-stages conflict, the files-page question, the CEO-away signatory mechanics,
+the board-size self-contradiction. Scoped out honestly: the watch-list trigger
+thresholds (no business-figures model exists pre-ERP; a dead kernel would be
+theatre). The client source documents themselves are now preserved in
+`docs/ihsan/client-pack/designs/` (commit 2a63705), so the evidence chain no
+longer depends on untracked local files.
+
+---
+
 ## Implementation status, 2026-12-28 — third update (commit 2fe2792, branch feat/ihsan-master-plan)
 
 **636 tests green.** The offline build programme is complete:
@@ -184,6 +211,42 @@ configurable; designs show **sectors only, never deal amounts**.
   in `product/`**. Needed for contract scope, phases and the final-email-domain open item.
 - Discovery responses — explicitly dropped, not needed.
 - Any screen details only visible in the PDFs until they are read visually (per-surface task).
+
+### 1.4 Conflicts and open questions — raise with the client/CEO
+
+Surfaced by the systematic cross-check of 2026-12-28 (status entry above). Each is a
+question only the client can answer; the build list's own rule (§1) says conflicts with
+the Workflows document are raised, not silently resolved.
+
+1. **New-company establishment: two different 14-stage lists.** Build List §10
+   ("each company being set up and the 14 stages: decide the need… ready to operate")
+   describes the legal-incorporation pipeline. Workflows §14 ("New company
+   establishment": Structure, Incorporation … First 100 days, Handover check)
+   describes operational establishment. Both claim to be *the* 14 stages. The kernel
+   (`establishment.py`) implements the Workflows table verbatim. Which list governs —
+   or are they two lenses of one process, and if so which surface shows which?
+2. **Files and documents: a page or SharePoint?** Build List §7 and the change log
+   (§22, Dec 26) decide: files open in SharePoint, "no separate file page". The
+   prototype site nevertheless carries a full `files.html` page (built in the live
+   deploy, since captured into git). Demo necessity without SharePoint, or drift to
+   remove? The home workspace's embedded files stub has been retired either way.
+3. **Releasing payments when the CEO is away.** Workflows §6: the two chairs release
+   together when the CEO cannot be reached; while she is away the board chair approves
+   and the committee chair "only signs" — but releasing needs two, so either the board
+   chair both approves and releases (violating the document's own separation rule) or
+   the mechanics are incomplete. The kernel (`payments.py`, `validate_release`) flags
+   this as an open client decision in code; the source text confirms the puzzle is real.
+4. **Board size: the build list contradicts itself.** §12 (Members page) says "the 5
+   directors"; the change log (§22, Dec 26 portal pages) says "board group size
+   corrected to 4 directors and the CEO". The folded body never absorbed the correction.
+   Four directors plus the CEO, or five directors?
+
+Smaller items, recorded for completeness: the watch-list trigger thresholds (§9: more
+than 15% below plan for two months, or less than three months of cash) have no kernel
+because no business-figures model exists pre-ERP; the reading-reminder timing differs
+in nuance between the mockup grouping (7-days-before group) and the settings table
+(§16: 3 days before), unverifiable either way because collapsed groups carry no
+per-step timing.
 
 ---
 
