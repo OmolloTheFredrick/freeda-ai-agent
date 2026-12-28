@@ -51,7 +51,7 @@ function reportProgress(force) {
 }
 window.addEventListener('pagehide', () => reportProgress(true));
 function busy(msg) { const b = $('busy'); b.hidden = !msg; if (msg) $('busytxt').textContent = msg; }
-function showError(msg) { $('empty').hidden = false; $('empty').firstElementChild.innerHTML = '⚠ ' + esc(msg); busy(''); }
+function showError(msg) { $('empty').hidden = false; $('empty').firstElementChild.innerHTML = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + esc(msg); busy(''); }
 function fmtN(n) { if (n == null) return ''; if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K'; return String(n); }
 
 // ---- loading
@@ -120,7 +120,7 @@ function renderMovies(entries) {
   if (!movieEntries.length) { grid.innerHTML = ''; return; }
   grid.innerHTML = movieEntries.map((m, i) => {
     const poster = m.poster || m.backdrop || '';
-    const rating = (typeof m.rating === 'number') ? '  ★' + m.rating.toFixed(1) : '';
+    const rating = (typeof m.rating === 'number') ? '  '+`<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>` + m.rating.toFixed(1) : '';
     const kind = (m.type === 'tv') ? 'Series' : 'Movie';
     return '<button class="mcard" type="button" data-i="' + i + '">' +
       '<span class="p">' + (poster ? '<img src="' + esc(poster) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
@@ -136,7 +136,7 @@ function renderMovies(entries) {
 function movieFail(msg) {
   if (!movieMode) return false;
   showMovies(true);
-  setMovieStatus('⚠ ' + (msg || 'That title could not be played.') + ' — try another result');
+  setMovieStatus('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + (msg || 'That title could not be played.') + ' — try another result');
   return true;
 }
 async function searchMovies(q) {
@@ -232,8 +232,8 @@ $('more').addEventListener('click', (ev) => {
   ev.stopPropagation(); const m = $('menu');
   m.innerHTML = (cur ? '<div data-m="open">Open in browser</div><div data-m="copy">Copy link</div><div class="sep"></div>' : '') +
     (cur ? '<div data-m="qadd">Add to shared ' + mediaKind + ' queue</div><div data-m="padd">Add to ' + mediaKind + ' playlist…</div><div data-m="pplay">Play a ' + mediaKind + ' playlist…</div><div class="sep"></div>' : '') +
-    '<div data-m="loop">' + (P.loop ? '✓ ' : '') + 'Loop video</div>' +
-    '<div data-m="auto">' + (P.autoplay ? '✓ ' : '') + 'Autoplay next</div>' +
+    '<div data-m="loop">' + (P.loop ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> ' : '') + 'Loop video</div>' +
+    '<div data-m="auto">' + (P.autoplay ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> ' : '') + 'Autoplay next</div>' +
     '<div data-m="max">' + (maxed ? 'Leave max mode' : 'Max mode') + '</div>' +
     '<div data-m="fs">' + (full ? 'Leave full screen' : 'Full screen') + '</div>';
   m.style.right = '16px'; m.style.top = (stage.getBoundingClientRect().bottom + 46) + 'px';

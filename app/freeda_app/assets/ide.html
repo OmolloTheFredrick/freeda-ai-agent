@@ -179,7 +179,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
 <div id="win">
   <header>
     <div id="tabs"></div><div id="drag" class="pywebview-drag-region"></div>
-    <button class="hb" id="run">▶ Run</button><button class="hb on" id="tg" title="Git panel (⌘G)">⎇ git</button><button class="hb on" id="tf">Freeda</button><button id="cl" title="Close">✕</button>
+    <button class="hb" id="run"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-0.125em"><path d="M7 4.5v15l13-7.5-13-7.5z"/></svg> Run</button><button class="hb on" id="tg" title="Git panel (⌘G)">⎇ git</button><button class="hb on" id="tf">Freeda</button><button id="cl" title="Close"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </header>
   <div id="body">
     <aside id="side" data-s="files">
@@ -194,7 +194,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
       <div id="gtabs"><button data-g="changes" class="on">Changes</button><button data-g="graph">Graph</button><button data-g="branches">Branches</button><button data-g="trees">Worktrees</button></div>
       <div id="gai"></div><div id="gbody"></div>
       <div id="gcommit"><textarea id="gmsg" rows="3" placeholder="Commit message (⌘↵ to commit)" spellcheck="false"></textarea>
-        <div class="gca"><button class="gb ai" id="gai1" title="Write a message from the changes">✦ Write message</button><button class="gb ai" id="gai2" title="Review the changes before you commit">✦ Review</button></div><button class="gb pri wide" id="gcom">Commit</button></div>
+        <div class="gca"><button class="gb ai" id="gai1" title="Write a message from the changes"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Write message</button><button class="gb ai" id="gai2" title="Review the changes before you commit"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Review</button></div><button class="gb pri wide" id="gcom">Commit</button></div>
       <div id="gnote"></div><div class="grip" id="ggrip"></div>
     </aside>
     <main id="ed">
@@ -202,7 +202,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
       <section id="term"><div id="tgrip"></div>
         <div class="th"><div id="ptabs"><button data-p="term" class="on">Terminal</button><button data-p="out">Output</button></div><span class="sp"></span>
           <span id="tacts"><button class="tb" id="tnew" title="New terminal (Ctrl+`)">＋</button><button class="tb" id="tsplit" title="Split terminal">⫿</button><button class="tb" id="tkill" title="Kill terminal">⌫</button></span>
-          <button class="tb" id="tclr" title="Clear">⊘</button><button class="tb" id="tmaxb" title="Maximise panel">⤢</button><button class="tb" id="thide" title="Hide panel (⌘J)">✕</button></div>
+          <button class="tb" id="tclr" title="Clear">⊘</button><button class="tb" id="tmaxb" title="Maximise panel">⤢</button><button class="tb" id="thide" title="Hide panel (⌘J)"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
         <div id="tbody"><div id="tout"></div><div id="tview"><div id="tstack"></div><div id="tlist"></div></div></div>
       </section>
     </main>
@@ -213,7 +213,7 @@ footer .sp{flex:1}footer i{display:inline-block;width:6px;height:6px;border-radi
       <div id="ctx"></div>
       <div id="msgs"></div>
       <div id="chips"><button class="q">Explain this</button><button class="q">Find bugs</button><button class="q">Add docstrings</button><button class="q">Write tests</button></div>
-      <div id="dock"><input id="q" placeholder="Ask about this code, or tell it what to change…" autocomplete="off" spellcheck="false"><button id="go">➜</button></div>
+      <div id="dock"><input id="q" placeholder="Ask about this code, or tell it what to change…" autocomplete="off" spellcheck="false"><button id="go"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg></button></div>
     </aside>
   </div>
   <footer><span id="sf">–</span><span id="fbr" class="fbr"></span><span class="sp"></span><span id="sp">Ln 1, Col 1</span><span id="sl">Python</span><span>Spaces: 4</span><span id="fm"><i></i>–</span></footer>
@@ -277,7 +277,7 @@ function open(p){if(!files[p]){const a=api();
  if(!tabs.includes(p))tabs.push(p);cur=p;const f=files[p];ta.value=f.text;ta.readOnly=!!f.virtual;$('sl').textContent=langName(p,f);
  $('sf').textContent=root+' / '+(f.virtual?(f.title||p):p);ta.scrollTop=0;paint();renderTabs();if(!f.virtual)revealFile(p);renderSide();ta.focus()}
 function closeTab(p){if(files[p]&&files[p].virtual)delete files[p];tabs=tabs.filter(t=>t!==p);if(cur===p){cur='';if(tabs.length)open(tabs[tabs.length-1]);else{ta.value='';hlEl.innerHTML='';ln.textContent='';renderTabs()}}else renderTabs()}
-function renderTabs(){$('tabs').innerHTML=tabs.map(p=>'<button class="tab'+(p===cur?' on':'')+(files[p]&&files[p].dirty?' dirty':'')+'" data-p="'+esc(p)+'"><i class="d"></i>'+esc(tabTitle(p))+'<span class="x" data-x="'+esc(p)+'">✕</span></button>').join('');
+function renderTabs(){$('tabs').innerHTML=tabs.map(p=>'<button class="tab'+(p===cur?' on':'')+(files[p]&&files[p].dirty?' dirty':'')+'" data-p="'+esc(p)+'"><i class="d"></i>'+esc(tabTitle(p))+'<span class="x" data-x="'+esc(p)+'"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button>').join('');
  $('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=e=>{if(e.target.dataset.x)closeTab(e.target.dataset.x);else open(b.dataset.p)})}
 function save(){const f=files[cur];if(!f||f.virtual)return;const a=api();
  const ok=()=>{f.dirty=false;renderTabs();gSoon();log('Saved '+cur,'ok')};a?a.write(cur,f.text).then(r=>r.error?log(r.error,'er'):ok()):ok()}
@@ -392,7 +392,7 @@ function renderTerms(){const st=$('tstack'),all=Object.values(T);const g=groups.
  if(!all.length)st.insertAdjacentHTML('beforeend','<div id="tempty">No terminals open.<br><button id="tfirst">＋ New terminal</button> &nbsp;·&nbsp; Ctrl+`</div>');
  const f=$('tfirst');if(f)f.onclick=()=>newTerm(false);
  document.body.classList.toggle('multi',all.length>1);
- $('tlist').innerHTML=groups.map(gr=>gr.map((t,i)=>'<div class="ti'+(t===at?' on':'')+(t.dead?' dead':'')+'" data-k="'+t.k+'"><span class="gl">'+(gr.length<2?'›':i===0?'┌':i===gr.length-1?'└':'├')+'</span><span class="nm">'+esc(t.title)+' '+t.k+'</span><span class="k" data-kill="'+t.k+'" title="Kill">✕</span></div>').join('')).join('');
+ $('tlist').innerHTML=groups.map(gr=>gr.map((t,i)=>'<div class="ti'+(t===at?' on':'')+(t.dead?' dead':'')+'" data-k="'+t.k+'"><span class="gl">'+(gr.length<2?'›':i===0?'┌':i===gr.length-1?'└':'├')+'</span><span class="nm">'+esc(t.title)+' '+t.k+'</span><span class="k" data-kill="'+t.k+'" title="Kill"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>').join('')).join('');
  $('tlist').querySelectorAll('.ti').forEach(e=>e.onclick=ev=>{const t=T[e.dataset.k];if(!t)return;if(ev.target.dataset.kill){killTerm(t);return}at=t;renderTerms();t.xt?t.xt.focus():0});
  requestAnimationFrame(fitAll)}
 function killTerm(t){if(!t)return;const a=api();if(a&&t.sid&&!t.dead)a.term_kill(t.sid);
@@ -438,9 +438,9 @@ function md(src){let out='',last=0,m;const re=/```([\w+#.-]*)[^\n]*\n([\s\S]*?)(
   out+='<div class="cb"><div class="cbh"><span>'+esc(lang||'code')+'</span><button data-cb="copy" data-i="'+(CODES.length-1)+'">Copy</button><button data-cb="ins" data-i="'+(CODES.length-1)+'">Insert</button><button data-cb="rep" data-i="'+(CODES.length-1)+'" title="Replace the selection (or insert at the cursor)">Apply</button></div><pre>'+(L?hl(code,L):esc(code))+'</pre></div>';last=re.lastIndex}
  return out+text(src.slice(last).replace(/^\n+/,''))}
 $('msgs').addEventListener('click',e=>{const b=e.target.closest('button[data-cb]');if(b){const code=CODES[+b.dataset.i];if(code==null)return;
-  if(b.dataset.cb==='copy'){copyText(code);b.textContent='Copied ✓'}
+  if(b.dataset.cb==='copy'){copyText(code);b.innerHTML='Copied '+`<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>`}
   else if(!cur){b.textContent='Open a file first'}
-  else{const s0=ta.selectionStart,s1=b.dataset.cb==='rep'?ta.selectionEnd:ta.selectionStart;ta.focus();ta.setRangeText(code,s0,s1,'end');ta.dispatchEvent(new Event('input'));b.textContent=b.dataset.cb==='rep'?'Applied ✓':'Inserted ✓'}
+  else{const s0=ta.selectionStart,s1=b.dataset.cb==='rep'?ta.selectionEnd:ta.selectionStart;ta.focus();ta.setRangeText(code,s0,s1,'end');ta.dispatchEvent(new Event('input'));b.innerHTML=b.dataset.cb==='rep'?'Applied <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>':'Inserted <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>'}
   setTimeout(()=>b.textContent={copy:'Copy',ins:'Insert',rep:'Apply'}[b.dataset.cb],1600);return}
  const tc=e.target.closest('.tc');if(tc)tc.classList.toggle('open')});
 function copyText(t){if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).catch(()=>fallbackCopy(t));else fallbackCopy(t)}
@@ -464,7 +464,7 @@ function chatEvent(p){if(p.turn<turnId)return;turnId=p.turn;if(!turn)newTurn();c
  else if(p.type==='tool_end'){const x=t.tools[p.id||p.name];if(x){x.n.classList.add(p.error?'er':'ok');x.o.textContent=p.result||'(no output)'}if(/^(edit|write|patch|multiedit)/i.test(p.name||'')){reloadOpen();reloadList();gSoon()}}
  else if(p.type==='session'){ocSession=p.id||'';ctx()}
  else if(p.type==='notice'){const n=document.createElement('div');n.className='note';n.textContent='↻ '+(p.error||'')+' — trying the next model';addNode(n)}
- else if(p.type==='error'){const n=document.createElement('div');n.className=p.stopped?'stopped':'err';n.textContent=p.stopped?'Stopped.':'⚠ '+(p.error||'error');addNode(n)}
+ else if(p.type==='error'){const n=document.createElement('div');n.className=p.stopped?'stopped':'err';n.innerHTML=p.stopped?'Stopped.':'<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> '+(p.error||'error');addNode(n)}
  else if(p.type==='done'){if(t.raf){cancelAnimationFrame(t.raf);paintSeg()}t.dots.remove();if(!t.el.textContent.trim()&&!t.el.querySelector('.cb'))t.el.innerHTML='<span class="stopped">(no reply)</span>';
   turn=null;setBusy(false);gSoon();setF('speaking','Done');setTimeout(()=>{if(!cbusy)setF('idle',BE().label+' · ready')},1200)}
  stick(was)}
@@ -572,14 +572,14 @@ function renderChanges(){const st=G.st,staged=st.files.filter(f=>f.x&&f.x!=='.'&
  $('gai2').disabled=!st.changed;$('gai1').disabled=!st.changed;
  return h}
 function renderGraph(){let h='';
- if(G.detail){const d=G.detail;h+='<div class="gcd"><div class="gch"><b>'+d.short+'</b><span>'+gkE(d.author)+' · '+gkRel(d.ts)+' ago</span><button class="tb" data-a="close-detail" title="Close">✕</button></div><div class="gcm">'+gkE(d.message)+'</div>'
+ if(G.detail){const d=G.detail;h+='<div class="gcd"><div class="gch"><b>'+d.short+'</b><span>'+gkE(d.author)+' · '+gkRel(d.ts)+' ago</span><button class="tb" data-a="close-detail" title="Close"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div class="gcm">'+gkE(d.message)+'</div>'
   +d.files.slice(0,60).map(f=>'<div class="gf" data-a="cdiff" data-p="'+gkE(f.path)+'" data-sha="'+d.sha+'"><span class="gs '+f.status+'">'+f.status+'</span><span class="gn">'+gkE(baseName(f.path))+'</span><span class="gp">'+gkE(gDir(f.path))+'</span>'+(f.add==null?'':'<span class="fs"><span class="a">+'+f.add+'</span><span class="d">−'+f.del+'</span></span>')+'</div>').join('')
-  +'<div class="gca"><button class="gb ai" data-a="explain" data-sha="'+d.sha+'"'+(G.aibusy==='explain'?' disabled':'')+'>✦ Explain this commit</button></div></div>'}
+  +'<div class="gca"><button class="gb ai" data-a="explain" data-sha="'+d.sha+'"'+(G.aibusy==='explain'?' disabled':'')+'><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Explain this commit</button></div></div>'}
  const c=G.log||[];
  h+=c.length?gkGraphHTML(c,gkE,{author:false,maxRefs:1,sha:false})+(c.length>=G.limit?'<div class="gca" style="padding:8px 10px"><button class="gb" data-a="more">Show more history</button></div>':''):'<div class="gempty">No commits yet. Stage your files and make the first one in the Changes tab.</div>';
  return h}
 function renderBranches(){const b=G.br||{local:[],remote:[]};
- return'<div class="gca" style="padding:6px 8px 0"><input id="gnb" placeholder="New branch from here…" spellcheck="false" autocomplete="off"><button class="gb ai" data-a="prdesc"'+(G.aibusy==='prdesc'?' disabled':'')+' title="Describe this branch for a pull request">✦ Describe</button></div>'+gkBranchesHTML(b,{max:40})}
+ return'<div class="gca" style="padding:6px 8px 0"><input id="gnb" placeholder="New branch from here…" spellcheck="false" autocomplete="off"><button class="gb ai" data-a="prdesc"'+(G.aibusy==='prdesc'?' disabled':'')+' title="Describe this branch for a pull request"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Describe</button></div>'+gkBranchesHTML(b,{max:40})}
 function renderTrees(){return'<div style="padding:6px 6px 0">'+gkWorktreesHTML(G.wt||{worktrees:[]})+'</div><div class="gempty">Click a worktree to open it here. Freeda’s own coding tasks live under <code>freeda-code/</code>.</div>'}
 function renderGit(){if(!HASGIT)return;const st=G.st;document.body.dataset.g=G.tab;
  const head=$('gbr'),body=$('gbody');
@@ -591,7 +591,7 @@ function renderGit(){if(!HASGIT)return;const st=G.st;document.body.dataset.g=G.t
  const top=body.scrollTop;
  body.innerHTML=G.tab==='changes'?renderChanges():G.tab==='graph'?renderGraph():G.tab==='branches'?renderBranches():renderTrees();body.scrollTop=top;
  if(G.tab==='graph'&&G.sel)document.querySelectorAll('#gbody .gkr').forEach(x=>x.classList.toggle('on',x.dataset.sha===G.sel));
- $('gai').innerHTML=G.ai?'<div class="aic"><div class="aih"><span>✦ '+gkE(G.ai.title)+'</span><button data-a="copy-ai">Copy</button><button data-a="close-ai">✕</button></div><div class="aib">'+gkAIHTML(G.ai.text)+'</div></div>':''}
+ $('gai').innerHTML=G.ai?'<div class="aic"><div class="aih"><span><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> '+gkE(G.ai.title)+'</span><button data-a="copy-ai">Copy</button><button data-a="close-ai"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div class="aib">'+gkAIHTML(G.ai.text)+'</div></div>':''}
 async function openDiff(path,staged,sha){const r=await gcall('git_diff',path,!!staged,sha||'');if(!r.ok){gnote(r.error||'Could not read that diff',1);return}
  const key='git:'+(sha?sha.slice(0,7):staged?'staged':'wt')+':'+path;
  files[key]={text:(r.text||'(no differences)')+(r.truncated?'\n… (truncated)':''),lang:'diff',dirty:false,virtual:true,title:'± '+baseName(path)+(sha?' @'+sha.slice(0,7):staged?' (staged)':'')};
@@ -624,9 +624,9 @@ $('gbody').addEventListener('keydown',async e=>{if(e.target.id!=='gnb'||e.key!==
 document.querySelectorAll('#gtabs button').forEach(b=>b.onclick=()=>gTab(b.dataset.g));
 $('grefresh').onclick=()=>gRefresh();
 $('gfetch').onclick=async()=>{const b=$('gfetch');b.classList.add('spin');const r=await gcall('git_fetch');b.classList.remove('spin');gnote(r.ok?'Fetched all remotes':(r.error||'Fetch failed'),!r.ok);gRefresh()};
-async function aiMessage(){const b=$('gai1');b.disabled=true;b.textContent='✦ Writing…';const r=await gcall('git_ai','commit_message');b.textContent='✦ Write message';b.disabled=false;
+async function aiMessage(){const b=$('gai1');b.disabled=true;b.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Writing…';const r=await gcall('git_ai','commit_message');b.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Write message';b.disabled=false;
  if(!r.ok){gnote(r.error||'Freeda could not write a message',1);return}$('gmsg').value=r.text;$('gmsg').focus();if(r.fallback)gnote('The model did not answer, so this is a basic draft',1)}
-async function aiReview(){const b=$('gai2');b.disabled=true;b.textContent='✦ Reviewing…';const r=await gcall('git_ai','review_changes');b.textContent='✦ Review';b.disabled=false;
+async function aiReview(){const b=$('gai2');b.disabled=true;b.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Reviewing…';const r=await gcall('git_ai','review_changes');b.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Review';b.disabled=false;
  if(!r.ok){gnote(r.error||'Freeda could not review these changes',1);return}G.ai={title:'Review of '+(r.scope||'your')+' changes'+(r.truncated?' (long diff, partly reviewed)':''),text:r.text};renderGit()}
 async function doCommit(){const msg=$('gmsg').value.trim(),st=G.st;if(!msg){gnote('Write a commit message first',1);$('gmsg').focus();return}
  if(st&&!st.staged){if(!st.changed){gnote('There is nothing to commit',1);return}const s=await gcall('git_stage',null);if(!s.ok){gnote(s.error,1);return}}

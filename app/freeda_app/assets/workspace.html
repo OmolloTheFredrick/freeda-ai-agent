@@ -3805,7 +3805,7 @@ async function mockRun(text) {
   await sleep(700); if (!alive()) return;
   const slash = text.match(/^\/(\w+)/), t = slash && TOOLS.find(x => x.cmd === '/' + slash[1]);
   const plan = mode === 'code'
-    ? { name: 'opencode_run', args: { task: text, model: 'local/Qwen3.5-9B-MLX-4bit' }, result: '$ opencode run …\n✓ read local_qwen_client.py\n✓ patched get_tools()\n3 files changed', ms: 4210 }
+    ? { name: 'opencode_run', args: { task: text, model: 'local/Qwen3.5-9B-MLX-4bit' }, result: '$ opencode run …\n<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> read local_qwen_client.py\n<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> patched get_tools()\n3 files changed', ms: 4210 }
     : mode === 'chat' ? null
     : { name: (t || TOOLS.find(x => x.modes.includes(mode) && x.name === 'jcode_search')).name, args: { query: text.replace(/^\/\w+\s*/, '') || 'select_tools' }, result: { matches: 2, top: 'local_qwen_client.py:241' }, ms: 180 + Math.floor(Math.random() * 300) };
   if (plan) {
@@ -3954,7 +3954,7 @@ function renderUsage() {
   }
   const tab = (k, label, n) => '<button type="button" data-tab="' + k + '" class="' + (US.tab === k ? 'on' : '') + '">' + label + (n != null ? ' <span class="text-[#5f86ab]">' + n + '</span>' : '') + '</button>';
   out.push('<div class="us-tabs">' + tab('sessions', 'Sessions', d.sessions.length) + tab('models', 'Models', d.models.length) + tab('turns', 'Turns') +
-    (US.session ? '<span class="chip2"><span>' + esc(US.session.title || US.session.id) + '</span><button type="button" title="Show all sessions" data-clear="1">✕</button></span>' : '') + '</div>');
+    (US.session ? '<span class="chip2"><span>' + esc(US.session.title || US.session.id) + '</span><button type="button" title="Show all sessions" data-clear="1"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></span>' : '') + '</div>');
   out.push('<div>' + (US.tab === 'models' ? usModels(d) : US.tab === 'turns' ? usTurns(d) : usSessions(d)) + '</div>');
   $('usBody').innerHTML = out.join('');
 }

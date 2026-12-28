@@ -192,16 +192,16 @@ function row(t, i, kind) {
   const tg = tagsOf(t).slice(0, 2).map(x => '<span class="tg" data-tag="' + esc(x) + '">' + esc(x) + '</span>').join(', ');
   const ix = act ? '<span class="eq' + (playing() ? ' on' : '') + '"><i></i><i></i><i></i></span>' : (kind === 'results' ? '' : (i + 1));
   const tail = kind === 'results' ? '<button class="add" data-add="' + i + '" title="Add to queue">+</button>'
-                                  : '<button class="rm" data-rm="' + i + '" title="Remove">✕</button>';
+                                  : '<button class="rm" data-rm="' + i + '" title="Remove"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>';
   return '<div class="trk' + (act ? ' act' : '') + '" data-i="' + i + '"><div class="ix">' + ix + '</div>' +
     '<div class="tm"><div class="t1">' + esc(t.title) + '</div><div class="t2">' + esc(t.artist) + (tg ? (t.artist ? ' · ' : '') + tg : '') + '</div></div>' +
     '<div class="d">' + (t.duration ? fmt(t.duration) : '') + '</div>' + tail +
     '<button class="more" data-more="' + i + '" title="More">' + ICONS.dots + '</button></div>';
 }
 function plRow(p, i) {
-  return '<div class="trk" data-pl="' + i + '"><div class="ix">' + (p.name === 'Liked' ? '♥' : '♪') + '</div>' +
+  return '<div class="trk" data-pl="' + i + '"><div class="ix">' + (p.name === 'Liked' ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>' : '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>') + '</div>' +
     '<div class="tm"><div class="t1">' + esc(p.name) + '</div><div class="t2">' + p.count + (p.count === 1 ? ' song' : ' songs') + '</div></div>' +
-    '<div class="d"></div><button class="add" data-plplay="' + i + '" title="Add all to the queue and play">▶</button><span></span></div>';
+    '<div class="d"></div><button class="add" data-plplay="' + i + '" title="Add all to the queue and play"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-0.125em"><path d="M7 4.5v15l13-7.5-13-7.5z"/></svg></button><span></span></div>';
 }
 const entryAt = (i) => mode === 'results' ? results[i] : mode === 'pl' ? plEntries[i] : S.queue[i];
 const tabs = (on) => '<span data-tab="queue"' + (on === 'queue' ? ' class="on"' : '') + '>Now Playing</span>' +
@@ -276,7 +276,7 @@ async function refreshLists() {
 }
 async function addToPlaylist(name, e) {
   const r = await api().playlist_add(name, slim(e));
-  if (r.error) { toast('⚠ ' + r.error); return; }
+  if (r.error) { toast('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + r.error); return; }
   lib = r.playlists || lib;
   if (name === 'Liked' && !S.liked.includes(e.url)) { S.liked = S.liked.concat([e.url]); setHeart(); }
   toast('Saved to ' + name);
@@ -286,7 +286,7 @@ async function newPlaylist(e) {
   const name = await dialog('New playlist', 'Shared with Freeda on every device.', true, 'Create');
   if (!name) return;
   const r = await api().playlist_create(name);
-  if (r.error) { toast('⚠ ' + r.error); return; }
+  if (r.error) { toast('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + r.error); return; }
   lib = r.playlists || lib;
   if (e) await addToPlaylist(name, e); else toast('Created ' + name);
   if (mode === 'lists') render();
@@ -319,10 +319,10 @@ async function openSongMenu(e, from, x, y, extra) {
   let h = '';
   if (e) {
     if (!lib.length) await loadLibrary();
-    h += '<div data-m="info">✨ Song info</div>';
+    h += '<div data-m="info"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Song info</div>';
     if (from !== 'queue') h += '<div data-m="playnow">Play now</div><div data-m="queue">Add to queue</div>';
     h += '<div class="sep"></div><div class="hd">Add to playlist</div>';
-    lib.forEach((p, k) => { if (!(from === 'pl' && p.name === plName)) h += '<div data-m="pl" data-k="' + k + '">' + (p.name === 'Liked' ? '♥ ' : '♪ ') + esc(p.name) + '</div>'; });
+    lib.forEach((p, k) => { if (!(from === 'pl' && p.name === plName)) h += '<div data-m="pl" data-k="' + k + '">' + (p.name === 'Liked' ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> ' : '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> ') + esc(p.name) + '</div>'; });
     h += '<div data-m="newpl">+ New playlist…</div>';
     if (from === 'queue') h += '<div class="sep"></div><div data-m="remove">Remove from queue</div>';
     if (from === 'pl') h += '<div class="sep"></div><div data-m="unsave">Remove from ' + esc(plName) + '</div>';
@@ -346,7 +346,7 @@ async function showInfo(e, refresh) {
   try { r = await api().info(slim(e), !!refresh); } catch (er) { r = {error: String(er)}; }
   if (infoFor !== e || $('info').hidden) return;
   if (!r || r.error) {
-    $('ibody').innerHTML = '<div class="iload">⚠ ' + esc((r && r.error) || 'No answer') + '<br><button class="pbtn" data-iretry="1">Try again</button></div>';
+    $('ibody').innerHTML = '<div class="iload"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + esc((r && r.error) || 'No answer') + '<br><button class="pbtn" data-iretry="1">Try again</button></div>';
     return;
   }
   $('ibody').innerHTML = infoHtml(r.info, r);
@@ -374,7 +374,7 @@ function infoHtml(i, r) {
     (f.producer || []).map(v => chip('producer', v)).join('') + (f.album || []).map(v => chip('album', v)).join('') +
     (f.year || []).map(v => chip('year', v)).join('');
   const chips = (f.decade || []).map(v => chip('decade', v)).join('') +
-    (f.genre || []).map(v => chip('genre', v)).join('') + (f.mood || []).map(v => chip('mood', v, '☾')).join('') +
+    (f.genre || []).map(v => chip('genre', v)).join('') + (f.mood || []).map(v => chip('mood', v, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>')).join('') +
     (f.country || []).map(v => chip('country', v, '⌖')).join('') + (f.language || []).map(v => chip('language', v, '“')).join('');
   const sec = (t, body) => body ? '<div class="sec"><div class="sh">' + t + '</div>' + body + '</div>' : '';
   const para = (x) => x ? '<p>' + esc(x) + '</p>' : '';
@@ -394,7 +394,7 @@ function infoHtml(i, r) {
   const facts = (i.facts || []).length ? '<ul>' + i.facts.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '';
   simList = i.similar || [];
   const sim = simList.map((x, k) => '<div class="simr"><div class="simmeta"><span class="simtitle">' + esc(x.title) +
-    '</span><span class="dim">' + esc(x.artist) + '</span></div><button class="simact" data-sim-play="' + k + '" title="Play now">▶</button>' +
+    '</span><span class="dim">' + esc(x.artist) + '</span></div><button class="simact" data-sim-play="' + k + '" title="Play now"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-0.125em"><path d="M7 4.5v15l13-7.5-13-7.5z"/></svg></button>' +
     '<button class="simact" data-sim-add="' + k + '" title="Add to queue">+</button></div>').join('');
   const lk = (g) => (r.links || []).filter(l => l.group === g && !/lyrics/i.test(l.label)).map(l => '<span class="lnk" data-href="' + esc(l.url) + '" title="' +
     esc(l.url) + '">' + esc(l.label) + '</span>').join('');
@@ -427,7 +427,7 @@ async function showGenre(tag, kind) {
   box.scrollIntoView({block: 'nearest'});
   let r; try { r = await api().genre(tag, infoFor ? infoFor.url : '', kind); } catch (e) { r = {error: String(e)}; }
   if (genreFor !== tag || genreKind !== kind || !$('igen')) return;
-  if (!r || r.error) { box.innerHTML = '<div class="gh">⚠ ' + esc((r && r.error) || 'No answer') + '</div>'; return; }
+  if (!r || r.error) { box.innerHTML = '<div class="gh"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + esc((r && r.error) || 'No answer') + '</div>'; return; }
   genreEntries = r.entries || [];
   const n = genreEntries.length, what = KIND_WORD[kind] ? KIND_WORD[kind](r.tag) : 'more ' + r.tag;
   box.innerHTML = '<div class="gh"><span>' + (n ? n + ' ' + esc(what) + ' in your library' : 'Nothing else ' +
@@ -462,7 +462,7 @@ $('ibody').addEventListener('click', async (ev) => {
     const r = await api().search(x.title + ' ' + x.artist);
     if (r.error || !r.entries.length) throw new Error(r.error || 'Not found');
     addEntries([r.entries[0]], playNow); toast((playNow ? 'Playing ' : 'Queued ') + r.entries[0].title);
-  } catch (e) { toast('⚠ ' + (e.message || e)); }
+  } catch (e) { toast('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + (e.message || e)); }
 });
 $('infob').addEventListener('click', () => showInfo(cur()));
 $('art').addEventListener('click', () => showInfo(cur()));
@@ -479,7 +479,7 @@ $('askbar').addEventListener('submit', async (ev) => {
   const q = $('askq').value.trim(); if (!q) return;
   const out = $('askout'), go = $('askgo');
   out.hidden = false; out.innerHTML = '<span class="dim">Thinking…</span>'; go.disabled = true;
-  const x = '<span class="x" data-askx="1">✕</span>';
+  const x = '<span class="x" data-askx="1"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>';
   try {
     const t = cur();
     const r = await api().ask(q, t ? slim(t) : null);
@@ -489,7 +489,7 @@ $('askbar').addEventListener('submit', async (ev) => {
     if ((r.actions || []).length) await pollShared();
     if (r.play) { const i = S.queue.findIndex(e => e.url === r.play.url); if (i >= 0) playIndex(i); else addEntries([r.play], true); }
     if (mode === 'lists' || mode === 'pl') refreshLists();
-  } catch (e) { out.innerHTML = x + '⚠ ' + esc(e.message || e); }
+  } catch (e) { out.innerHTML = x + '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + esc(e.message || e); }
   go.disabled = false;
 });
 $('askout').addEventListener('click', (ev) => { if (ev.target.closest('[data-askx]')) $('askout').hidden = true; });
@@ -572,7 +572,7 @@ async function playIndex(i, o) {
     if (t !== token) return;
     if (e && e.name === 'AbortError') return;
     if (e && e.name === 'NotAllowedError') { setStatus('Press play to start'); renderTransport(); return; }
-    fails++; setStatus('⚠ ' + (e.message || e), true);
+    fails++; setStatus('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + (e.message || e), true);
     if (fails <= 3 && S.index < S.queue.length - 1) setTimeout(() => { if (t === token) next(true); }, 1400);
   }
   sync();
@@ -637,7 +637,7 @@ $('addbar').addEventListener('submit', async (ev) => {
       const r = await api().search(q); if (r.error) throw new Error(r.error);
       results = r.entries; resultsFor = q; mode = 'results'; listOpen = true; render();
     }
-  } catch (e) { toast('⚠ ' + (e.message || e)); }
+  } catch (e) { toast('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + (e.message || e)); }
   go.disabled = false; go.textContent = 'Go';
 });
 function showAddBar(show) {
@@ -748,7 +748,7 @@ a.addEventListener('seeked', () => reportProgress(true));
 a.addEventListener('error', () => {
   const t = cur(); if (!t || !a.getAttribute('src')) return;
   if (retried !== t.url) { retried = t.url; setStatus('Refreshing stream…'); playIndex(S.index, {fresh: true, at: a.currentTime, fromHistory: true}); }
-  else setStatus('⚠ Could not play this track', true);
+  else setStatus('<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> Could not play this track', true);
 });
 
 // ---- menu

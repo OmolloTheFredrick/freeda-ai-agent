@@ -56,7 +56,7 @@ footer button{font-size:10.5px;color:var(--dim)}footer button:hover{color:var(--
 </style></head>
 <body>
 <div id="win">
-  <header><div id="tabs"></div><button id="add" title="New tab (Cmd+T)">＋</button><div id="drag" class="pywebview-drag-region"></div><canvas id="oc" width="60" height="60"></canvas><button id="mn" class="wb" title="Minimize">–</button><button id="cl" class="wb" title="Close">✕</button></header>
+  <header><div id="tabs"></div><button id="add" title="New tab (Cmd+T)">＋</button><div id="drag" class="pywebview-drag-region"></div><canvas id="oc" width="60" height="60"></canvas><button id="mn" class="wb" title="Minimize">–</button><button id="cl" class="wb" title="Close"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></header>
   <div id="views"></div>
   <footer><span id="fcwd">~</span><span id="fbr"></span><span id="frc"></span><span class="sp"></span><button id="fbk" title="Who answers ? questions (use terminal|opencode)">Freeda · Terminal</button><button id="fmode" title="Freeda's mode">mode</button><span id="fsh">zsh</span><span><i></i><span id="fst">ready</span></span></footer>
 </div>
@@ -131,7 +131,7 @@ function mdRender(src){const out=[],lines=String(src).split('\n');let i=0,list=n
  while(i<lines.length){const l=lines[i];const f=l.match(/^\s*```\s*([\w+-]*)/);
   if(f){close();const lang=f[1]||'';const body=[];i++;while(i<lines.length&&!/^\s*```/.test(lines[i]))body.push(lines[i++]);i++;
    const code=body.join('\n');out.push('<pre><code>'+esc(code)+'</code></pre>');
-   if(SHELL_LANG.test(lang)&&code.trim())out.push('<div class="cb" data-code="'+escA(code)+'"><button class="go" data-a="run">▶ Run</button><button data-a="ins">Insert</button><button data-a="cp">Copy</button></div>');
+   if(SHELL_LANG.test(lang)&&code.trim())out.push('<div class="cb" data-code="'+escA(code)+'"><button class="go" data-a="run"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-0.125em"><path d="M7 4.5v15l13-7.5-13-7.5z"/></svg> Run</button><button data-a="ins">Insert</button><button data-a="cp">Copy</button></div>');
    else if(code.trim())out.push('<div class="cb" data-code="'+escA(code)+'"><button data-a="cp">Copy</button></div>');continue}
   const h=l.match(/^(#{1,4})\s+(.*)/);if(h){close();out.push('<h'+h[1].length+'>'+inl(h[2])+'</h'+h[1].length+'>');i++;continue}
   const ul=l.match(/^\s*[-*+]\s+(.*)/),ol=l.match(/^\s*\d+[.)]\s+(.*)/);
@@ -142,7 +142,7 @@ function mdRender(src){const out=[],lines=String(src).split('\n');let i=0,list=n
 /* ---------- tabs ---------- */
 function mk(info){const v=document.createElement('div');v.className='view';
  const t={id:info.id,cwd:info.cwd,branch:info.branch||'',view:v,hi:-1,draft:'',run:false,asking:false,rc:0,title:short(info.cwd).split('/').pop()||'~',recent:'',scr:null,cmd:'',full:null,stick:true};
- v.innerHTML='<div class="out"></div><div class="row"><span class="pr"></span><input class="in" spellcheck="false" autocomplete="off" autocapitalize="off"></div><div class="full"><div class="xt"></div><div class="fb"><span class="fn"></span><button>✕ end</button></div></div>';
+ v.innerHTML='<div class="out"></div><div class="row"><span class="pr"></span><input class="in" spellcheck="false" autocomplete="off" autocapitalize="off"></div><div class="full"><div class="xt"></div><div class="fb"><span class="fn"></span><button><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> end</button></div></div>';
  t.out=v.querySelector('.out');t.pr=v.querySelector('.pr');t.in=v.querySelector('.in');t.fullEl=v.querySelector('.full');
  t.fullEl.querySelector('button').onclick=()=>{const a=api();if(a&&t.full&&t.full.tid)a.full_kill(t.full.tid);else endFull(t,-1)};
  v.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a){e.preventDefault();const p=api();if(p)p.open_url(a.getAttribute('href'));return}
@@ -157,7 +157,7 @@ function select(id){cur=tabs.find(t=>t.id===id)||cur;tabs.forEach(t=>t.view.clas
 function focusCur(){if(!cur)return;if(cur.full&&cur.full.xt)cur.full.xt.focus();else cur.in.focus()}
 function closeTab(id){const t=tabs.find(x=>x.id===id);if(!t)return;const a=api();if(a)a.close_session(id);if(t.full&&t.full.xt)t.full.xt.dispose();t.view.remove();tabs=tabs.filter(x=>x!==t);
  if(!tabs.length){cur=null;return newTab()}if(cur===t)select(tabs[tabs.length-1].id);else renderTabs()}
-function renderTabs(){$('tabs').innerHTML=tabs.map(t=>'<button class="tab'+(t===cur?' on':'')+(t.run||t.full?' run':'')+(t.asking?' ask':'')+'" data-i="'+t.id+'" title="'+escA(t.cwd)+'"><i class="d"></i><span class="t">'+esc(t.title)+'</span><span class="x" data-x="'+t.id+'">✕</span></button>').join('');
+function renderTabs(){$('tabs').innerHTML=tabs.map(t=>'<button class="tab'+(t===cur?' on':'')+(t.run||t.full?' run':'')+(t.asking?' ask':'')+'" data-i="'+t.id+'" title="'+escA(t.cwd)+'"><i class="d"></i><span class="t">'+esc(t.title)+'</span><span class="x" data-x="'+t.id+'"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></button>').join('');
  $('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=e=>e.target.dataset.x?closeTab(e.target.dataset.x):select(b.dataset.i))}
 function status(){if(!cur)return;$('fcwd').textContent=short(cur.cwd);$('fbr').textContent=cur.branch?'⎇ '+cur.branch:'';
  $('frc').textContent=cur.rc?'exit '+cur.rc:'';$('frc').style.color='#fca5a5';
@@ -212,7 +212,7 @@ function fin(t,p){const scr=t.scr,el=scr?scr.el:null;if(p.err&&scr)scr.write('\x
  t.run=false;t.scr=null;t.rc=p.rc||0;if(p.cwd)t.cwd=p.cwd;if(p.branch!==undefined)t.branch=p.branch||'';t.title=short(t.cwd).split('/').pop()||'~';t.view.classList.remove('busy');
  if(t.rc||(p.ms||0)>3000){const meta=document.createElement('div');meta.className='meta';
   if(t.rc)meta.innerHTML='<span class="rc">exit '+t.rc+'</span>';if((p.ms||0)>3000)meta.innerHTML+='<span>'+(p.ms/1000).toFixed(1)+'s</span>';
-  if(t.rc&&t.rc!==130){const b=document.createElement('button');b.className='fx';b.textContent='✦ Explain this error';const cmd=t.cmd;
+  if(t.rc&&t.rc!==130){const b=document.createElement('button');b.className='fx';b.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg> Explain this error';const cmd=t.cmd;
    b.onclick=()=>{b.remove();askFreeda(t,'Why did `'+cmd+'` fail (exit '+p.rc+') and how do I fix it?')};meta.appendChild(b)}
   t.out.appendChild(meta)}
  prompt(t);renderTabs();status();scroll(t);if(t===cur)t.in.focus()}
@@ -259,8 +259,8 @@ function chatEv(t,p){const ans=t.ans;if(!ans)return;if(p.turn!=null&&ans.turn!=n
  else if(p.type==='brain_model'||p.type==='brain_switch'){const w=ans.el.querySelector('.w span');if(w&&p.label)w.textContent=(BK[backend]||backend)+' · '+p.label}
  else if(p.type==='text'){segNode(ans).text+=p.text||'';ans.text+=p.text||'';ans.dots.textContent='';if(!ans.raf)ans.raf=requestAnimationFrame(()=>paintSeg(ans))}
  else if(p.type==='reasoning'){if(!p.text)return;if(!ans.rs){ans.rs=document.createElement('details');ans.rs.innerHTML='<summary>Thinking…</summary><div></div>';ans.bd.appendChild(ans.rs);ans.seg=null}ans.rs.lastChild.textContent+=p.text}
- else if(p.type==='tool_start'){const c=document.createElement('span');c.className='tl run';c.textContent='⚙ '+p.name;if(p.args)c.title=typeof p.args==='string'?p.args:JSON.stringify(p.args).slice(0,600);ans.bd.appendChild(c);ans.tools[p.id||p.name]=c;ans.seg=null;ans.rs=null}
- else if(p.type==='tool_end'){const c=ans.tools[p.id||p.name];if(c){c.classList.remove('run');if(p.error)c.classList.add('bad');c.textContent=(p.error?'✕ ':'✓ ')+p.name;if(p.result)c.title=String(p.result).slice(0,600)}}
+ else if(p.type==='tool_start'){const c=document.createElement('span');c.className='tl run';c.innerHTML='<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> '+p.name;if(p.args)c.title=typeof p.args==='string'?p.args:JSON.stringify(p.args).slice(0,600);ans.bd.appendChild(c);ans.tools[p.id||p.name]=c;ans.seg=null;ans.rs=null}
+ else if(p.type==='tool_end'){const c=ans.tools[p.id||p.name];if(c){c.classList.remove('run');if(p.error)c.classList.add('bad');c.innerHTML=(p.error?'<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> ':'<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> ')+p.name;if(p.result)c.title=String(p.result).slice(0,600)}}
  else if(p.type==='notice'){const n=document.createElement('div');n.className='nt';n.textContent='↻ '+(p.label||p.detail||p.error||'');ans.bd.appendChild(n);ans.seg=null}
  else if(p.type==='error'){const n=document.createElement('div');n.className='er';n.textContent=p.stopped?'stopped':p.error;ans.bd.appendChild(n);if(!p.stopped&&!ans.text)ans.el.classList.add('err');ans.seg=null}
  else if(p.type==='done'){if(ans.raf){cancelAnimationFrame(ans.raf);paintSeg(ans)}ans.dots.remove();t.ans=null;t.asking=false;t.view.classList.remove('ask');

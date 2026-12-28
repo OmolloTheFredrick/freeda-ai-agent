@@ -1415,7 +1415,7 @@
                   <p class="text-[11px] uppercase tracking-wider text-[#7f8ca8]">About this role</p>
                   <h3 id="careerRoleModalTitle" class="text-[17px] font-semibold text-[#f8fafc] truncate">Role</h3>
                 </div>
-                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer">✕</button>
+                <button id="careerRoleClose" type="button" aria-label="Close" class="w-8 h-8 rounded-md border border-[#243261] text-[#cbd5e1] hover:bg-[#152047] cursor-pointer"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
               </div>
               <div class="px-5 pt-2 border-b border-[#1e294f]">
                 <div role="tablist" class="flex gap-1">
@@ -2404,7 +2404,7 @@
             ring.classList.add('border-sky-400', 'animate-pulse');
           }
           setTimeout(function () {
-            btn.textContent = 'Done ✓';
+            btn.innerHTML = 'Done <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>';
             btn.className = 'plan-approve-btn px-2.5 py-1 text-xs font-medium text-emerald-300 bg-emerald-500/15';
             if (ring) {
               ring.classList.remove('animate-pulse', 'border-sky-400');
@@ -2495,7 +2495,7 @@
 
       if (confirmAppointmentBtn) {
         confirmAppointmentBtn.addEventListener('click', function () {
-          confirmAppointmentBtn.textContent = 'Confirmed ✓';
+          confirmAppointmentBtn.innerHTML = 'Confirmed '+`<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>`;
           confirmAppointmentBtn.disabled = true;
           confirmAppointmentBtn.className = 'px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 text-xs font-medium';
         });
@@ -2937,7 +2937,7 @@
           const actionsRow = btn.parentElement;
           if (actionsRow) {
             actionsRow.innerHTML = action === 'approved'
-              ? '<span class="w-full py-2 px-4 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium text-center">Approved &amp; Executed ✓</span>'
+              ? '<span class="w-full py-2 px-4 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-medium text-center">Approved &amp; Executed <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg></span>'
               : '<span class="w-full py-2 px-4 rounded-md bg-rose-500/15 border border-rose-400/30 text-rose-300 text-xs font-medium text-center">Denied</span>';
           }
         });
@@ -3008,7 +3008,7 @@
           const btnGroup = btn.parentElement;
           if (btnGroup) {
             btnGroup.innerHTML = decision === 'approved'
-              ? '<span class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-medium">Ratified ✓</span>'
+              ? '<span class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-medium">Ratified <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg></span>'
               : '<span class="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-400 text-[11px]">Dismissed</span>';
           }
         });
