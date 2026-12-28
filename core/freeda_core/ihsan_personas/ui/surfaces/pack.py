@@ -65,10 +65,14 @@ def render_pack_list(papers: list[Paper]) -> str:
     return f'<ol class="pack" data-paper-count="9">{"".join(rows)}</ol>'
 
 
-def render_paper_view(paper: Paper, position: int) -> str:
+def render_paper_view(paper: Paper, position: int, member_name: str = "") -> str:
     """Inside a paper: prev/next follow the agenda; the comment box carries
-    the visibility choice, defaulting to Only me."""
+    the visibility choice, defaulting to Only me. Every view is watermarked
+    with the member's name — the spec's rule, because a leaked copy should
+    name its source."""
     paper.validate()
+    watermark = (f'<div class="watermark" data-watermark="true" aria-hidden="true">{escape(member_name)}</div>'
+                 if member_name else "")
     prev_link = (f'<a href="#paper" data-nav="previous">Previous paper</a>' if position > 0 else "")
     next_link = (f'<a href="#paper" data-nav="next">Next paper</a>' if position < len(PACK_ORDER) - 1 else "")
     options = "".join(
@@ -84,12 +88,22 @@ def render_paper_view(paper: Paper, position: int) -> str:
 <body data-surface="pack-paper">
 <nav class="paper-nav">{prev_link}{next_link}</nav>
 <main data-paper="{escape(paper.key)}">
+{watermark}
 <h1>{escape(paper.title)}</h1>
 <span data-purpose="{escape(paper.purpose)}">{escape(paper.purpose)}</span>
 {offline_note}
 {comment_box}
 </main>
 </body></html>"""
+
+
+def validate_paper_view_html(html: str, member_name: str = "") -> list[str]:
+    violations: list[str] = []
+    if member_name and escape(member_name) not in html:
+        violations.append("the view is not watermarked — a leaked copy would name nobody")
+    if 'data-watermark="true"' not in html and member_name:
+        violations.append("the watermark is not structural")
+    return violations
 
 
 def validate_pack_html(html: str) -> list[str]:
