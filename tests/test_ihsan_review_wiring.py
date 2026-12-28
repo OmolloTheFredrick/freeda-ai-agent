@@ -145,3 +145,116 @@ def test_demo_items_carry_real_draft_text(tmp_path):
     assert len(items["demo-payment"].draft_text) > 100     # a real artifact, not a teaser
     assert "never touches the bank" in items["demo-payment"].draft_text
     assert items["demo-deadline"].draft_text == ""          # deadlines honestly carry none
+
+
+def demo():
+    """A freshly seeded demo loop in a throwaway state root."""
+    import tempfile
+    return build_demo_loop(tempfile.mkdtemp(), TODAY), TODAY
+
+
+# ---- the phone visual pass: the mockups' anatomy, pinned ----
+
+def mobile_html(loop, today):
+    from freeda_core.ihsan_personas.ui.surfaces.mobile_workspace import render_mobile_home
+    scan = loop.tick(today)
+    return render_mobile_home(scan)
+
+
+def test_phone_rows_carry_the_mockups_anatomy():
+    """Phone design screen 1: a rounded icon chip, the relative timing line
+    in words — never an ISO date — and the chevron that says the row opens."""
+    loop, today = demo()
+    html = mobile_html(loop, today)
+    assert 'class="mchip"' in html
+    assert "mchev" in html
+    assert "Due today" in html  # the fisheries memo is due on the seeded day
+    assert "2026-12-28" not in html  # ISO dates are not the phone's words
+
+
+def test_phone_greeting_subline_combines_overdue_and_today():
+    """'1 is overdue · 7 today' — the red line under the greeting counts both."""
+    from datetime import timedelta
+    from freeda_core.ihsan_personas.items import Item
+    loop, today = demo()
+    loop.add_item(Item(item_id="demo-overdue", function="investments", type_label="deadline",
+                       title="IC pack late", needs_ceo=True, due=today - timedelta(days=1)))
+    html = mobile_html(loop, today)
+    assert "1 is overdue" in html
+    assert "today" in html.split("is overdue")[1][:20]
+
+
+def test_review_header_never_leaks_the_function_slug():
+    """'My-Office' with a hyphen is a slug; the header shows 'My office'."""
+    loop, today = demo()
+    from freeda_core.ihsan_personas.ui.surfaces.review import render_review_page
+    item = next(i for i in loop.items() if i.item_id == "demo-payment")
+    html = render_review_page(item)
+    assert "my-office" not in html.lower().replace("my office", "")
+    assert "My office" in html
+
+
+def test_review_provenance_names_the_preparer_and_consulted():
+    """The mockup's line: 'Prepared by the EA · consulted: the Chief of Staff'.
+    The payment seed carries the consultation, and the line shows both."""
+    loop, today = demo()
+    from freeda_core.ihsan_personas.ui.surfaces.review import render_review_page
+    item = next(i for i in loop.items() if i.item_id == "demo-payment")
+    html = render_review_page(item)
+    assert "Prepared by the EA" in html
+    assert "consulted: the Chief of Staff" in html
+
+
+def test_consequence_bar_names_the_recipient_only_when_the_draft_does():
+    """The dark bar derives its outcome from the draft's own To line. The
+    message draft names the audit chair; the payment draft names nobody,
+    and a payment is not 'sent' — so it carries no bar rather than a wrong one."""
+    from freeda_core.ihsan_personas.ui.surfaces.review import render_review_page
+    # the mockup's own example: a document request, type approval, the draft
+    # naming its recipient on the To line
+    request = Item(item_id="doc-req", function="investments", type_label="approval",
+                   title="Send document request to [partner]", needs_ceo=True,
+                   draft_text="To: [Name], [Partner]\nSubject: Documents for our review\n\nDear [Name],")
+    html = render_review_page(request)
+    assert "consequence-bar" in html
+    assert "sent to [Name], [Partner]" in html
+    loop, today = demo()
+    payment = next(i for i in loop.items() if i.item_id == "demo-payment")
+    payment_html = render_review_page(payment)
+    assert "consequence-bar" not in payment_html
+
+
+def test_approve_is_the_full_width_primary():
+    """The mockup's button anatomy: one dark full-width Approve and send,
+    the other three as secondary row buttons — Reject in red."""
+    loop, today = demo()
+    from freeda_core.ihsan_personas.ui.surfaces.review import render_review_page
+    item = next(i for i in loop.items() if i.item_id == "demo-payment")
+    html = render_review_page(item)
+    assert "approve-primary" in html
+    assert "secondary-reject" in html
+
+
+def test_more_screen_is_phone_native_and_linked():
+    """The mockup's More: no laptop chrome, the fixed bottom bar, rows that
+    link where a page exists — and Files stays a door out, never a page inside."""
+    from freeda_core.ihsan_personas.ui.server import compose_more
+    from freeda_core.ihsan_personas.ui.surfaces.more import validate_more_html
+    loop, today = demo()
+    html = compose_more(loop, today)
+    assert validate_more_html(html) == []
+    assert 'class="mbar"' in html  # the phone's bottom bar
+    assert "Agent workspace" not in html  # never the laptop chrome
+    assert 'href="/ia"' in html and 'href="/cos"' in html and 'href="/ea"' in html
+    assert 'href="/portal"' in html
+    assert "need you" in html
+    assert "Everything else, as on the laptop." in html
+
+
+def test_more_portal_unread_is_derived_not_assumed():
+    """The audit chair's message is the one unread board message — the pill
+    counts it because it exists, not because a number was written down."""
+    from freeda_core.ihsan_personas.ui.server import compose_more
+    loop, today = demo()
+    html = compose_more(loop, today)
+    assert "1 unread" in html

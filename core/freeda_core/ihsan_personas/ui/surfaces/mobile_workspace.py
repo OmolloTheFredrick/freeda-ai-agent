@@ -23,18 +23,36 @@ def render_mobile_home(scan) -> str:
     counts = scan.counts
     total = scan.ceo_badge_count
 
+    def relative_when(item) -> tuple[str, bool]:
+        """The design's second line in the phone's own words — 'Overdue 1 day',
+        'Due today', 'Due Tuesday'. The model is day-level, so the phrasing is
+        day-level; hours would invent precision the data does not carry.
+        Returns (text, urgent) — urgent lines render red as the design draws them."""
+        if not item.due:
+            return "", False
+        gap = (item.due - scan.on).days
+        if gap < 0:
+            days = -gap
+            return f"Overdue {days} day{'s' if days != 1 else ''}", True
+        if gap == 0:
+            return "Due today", effective_urgency(item, scan.on) == CRITICAL
+        if gap == 1:
+            return "Due tomorrow", False
+        if gap < 7:
+            return f"Due {item.due.strftime('%A')}", False
+        return f"Due {item.due.strftime('%B %-d')}", False
+
     def row(item):
-        urgency = effective_urgency(item, scan.on)
         colour = {"investments": "#0f6f58", "governance": "#f0a020", "my-office": "#1d5fb0"}[item.function]
-        when = ""
-        if item.due:
-            when = item.due.isoformat()
-        if urgency == CRITICAL and item.due and item.due < scan.on:
-            when = f"Overdue · {when}"
-        type_icon = icon(TYPE_ICONS[item.type_label], 11) if item.type_label in TYPE_ICONS else ""
+        when, urgent = relative_when(item)
+        type_icon = icon(TYPE_ICONS[item.type_label], 12) if item.type_label in TYPE_ICONS else ""
+        detail = when or item.type_label
+        cls = "mwhen mred" if urgent else "mwhen"
         return (f'<a class="mitem" style="--c:{colour}" href="/review/{escape(item.item_id)}">'
-                f'<b>{escape(item.title)}</b><small>{type_icon} {escape(item.type_label)}'
-                + (f' · {escape(when)}' if when else "") + "</small></a>")
+                f'<span class="mchip">{type_icon}</span>'
+                f'<span class="mmain"><b>{escape(item.title)}</b>'
+                f'<small class="{cls}">{escape(detail)}</small></span>'
+                f'<span class="mchev">&#8250;</span></a>')
 
     overdue = [i for i in items if i.due and i.due < scan.on]
     today = [i for i in items if i.due == scan.on]
@@ -45,7 +63,13 @@ def render_mobile_home(scan) -> str:
             return ""
         return f'<p class="mgroup">{label} · {len(group_items)}</p>' + "".join(row(i) for i in group_items)
 
-    overdue_line = f'<b class="mred">{len(overdue)} is overdue</b>' if overdue else ""
+    # the design's red subline under the greeting: '1 is overdue · 7 today'
+    parts = []
+    if overdue:
+        parts.append(f"{len(overdue)} {'is' if len(overdue) == 1 else 'are'} overdue")
+    if today:
+        parts.append(f"{len(today)} today")
+    overdue_line = f'<b class="mred">{" · ".join(parts)}</b>' if parts else ""
     area_cards = "".join(
         f'<div style="background:{colour}">{label}<br><br>{counts.get(key, {}).get("needs-ceo", 0)} need you</div>'
         for key, colour, label in [

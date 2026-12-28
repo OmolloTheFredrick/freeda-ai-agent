@@ -18,5 +18,34 @@ a{color:#1b5fa8;font-weight:600;text-decoration:none}
 .mbar a.mspeak{font-size:20px;padding:4px 0 6px;color:var(--n)}
 .mbar a.mspeak small{display:block;font-size:10px}
 
-a.mitem { text-decoration: none; color: inherit; display: block; }
+a.mitem { text-decoration: none; color: inherit; }
 .mremind { margin: 16px 4px 8px; font-size: 13px; color: #5a6572; }
+
+/* the phone mockup's item anatomy: rounded icon chip, title, relative line, chevron */
+a.mitem,.mitem{display:flex;align-items:center;gap:10px}
+.mchip{flex:0 0 auto;width:30px;height:30px;border-radius:8px;background:#f0f3f9;color:#5b6478;display:flex;align-items:center;justify-content:center}
+.mmain{flex:1;min-width:0}
+.mmain small{display:block}
+.mwhen{color:#5b6478;font-size:12.5px}
+.mwhen.mred{color:#c0261d;font-weight:600}
+.mchev{color:#b6bdca;font-size:18px;font-weight:400}
+
+/* the central Speak as the mockup draws it: a raised dark circle over the bar */
+.mbar a.mspeak{position:relative}
+.mbar a.mspeak svg{display:none}
+.mspeak{--speak-size:56px}
+a.mspeak::before{content:"";display:block;width:var(--speak-size);height:var(--speak-size);border-radius:50%;
+  background:#111827 url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg>') center/26px no-repeat;
+  margin:-28px auto 2px;box-shadow:0 2px 8px rgba(17,24,39,.35)}
+a.mspeak small{display:block;font-size:10px;color:var(--n)}
+
+/* the More screen: rows with dots, pills and chevrons */
+.moremhead{margin:6px 0 0;font-size:26px}
+.moresub{color:#5b6478;margin:2px 0 14px}
+.mrow{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e3e7ef;border-radius:10px;
+  padding:13px 12px;margin:6px 0;color:inherit;text-decoration:none;font-weight:600}
+.swatch{flex:0 0 auto;width:10px;height:10px;border-radius:3px}
+.swatch.none{visibility:hidden}
+.mrowlabel{flex:1}
+.mpill{background:#f0f3f9;color:#414a5c;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}
+.moreutils{margin-top:14px}

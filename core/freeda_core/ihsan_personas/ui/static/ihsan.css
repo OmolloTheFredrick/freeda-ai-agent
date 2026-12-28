@@ -475,7 +475,7 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 /* the review panel — see before you approve */
 .review-head { padding: 18px 22px 0; }
 .review-back { color: #1d5fb0; text-decoration: none; font-size: 14px; }
-.review-type { color: #5a6572; font-size: 13px; margin: 4px 0 0; text-transform: capitalize; }
+.review-type { color: #5a6572; font-size: 13px; margin: 4px 0 0; }
 .draft-card { max-width: 720px; margin: 18px auto; background: #fff; border: 1px solid #e2e6ea;
   border-radius: 10px; padding: 22px 26px; }
 .draft-full-text { white-space: pre-wrap; font-size: 15px; line-height: 1.55; margin: 14px 0;
@@ -542,3 +542,17 @@ body[data-page="/"] .chrome-content > main > .right-column {
   body[data-page="/"] .chrome-content > main { grid-template-columns: 1fr; }
   body[data-page="/"] .chrome-content > main > .right-column { grid-column: 1; grid-row: auto; }
 }
+
+/* the review panel as the mockups draw it: consequence bar, full-width primary */
+.consequence-bar { background: #141a2b; color: #fff; border-radius: 8px; padding: 10px 14px;
+  font-size: 13.5px; margin: 14px 0 10px; }
+.approve-primary { display: block; width: 100%; background: #141a2b; color: #fff; border: none;
+  border-radius: 8px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; margin-bottom: 10px; }
+.approve-primary:hover { background: #232c44; }
+.draft-card .approve-primary, .draft-card .approve-primary[data-action="approve"] { background: #141a2b; color: #fff;
+  border-color: #141a2b; }
+.draft-card .card-actions { display: flex; gap: 10px; }
+.draft-card .card-actions .card-action { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #cfd6e2;
+  background: #fff; color: #141a2b; font-weight: 600; cursor: pointer; font-size: 13.5px; }
+.draft-card .card-actions .secondary-reject { color: #c0261d; }
+.review-provenance { color: #5b6478; font-size: 13px; margin: 2px 0 0; }

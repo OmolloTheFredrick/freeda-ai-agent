@@ -23,6 +23,29 @@ BUTTON_LABELS = {
     "remind-me-later": "Remind me later",
 }
 
+# the phone mockup's header lines: the function in its display words — never
+# the slug — and the persona who prepared the draft, since in this system the
+# function's own persona is who prepares. Consulted names come from the item.
+FUNCTION_DISPLAY = {"investments": "Investments", "governance": "Governance and operations",
+                    "my-office": "My office"}
+FUNCTION_PERSONA = {"investments": "the Investment Analyst", "governance": "the Chief of Staff",
+                    "my-office": "the EA"}
+
+
+def consequence_line(item: Item) -> str:
+    """The dark bar above the buttons in the phone mockup: 'After you approve:
+    Sent to [partner].' What happens is derived from the draft itself — its
+    To line names the recipient. A draft without a named recipient renders no
+    bar: 'sent' would be the wrong word for a payment or a minute, and the
+    surface does not guess outcomes the item does not state."""
+    for line in item.draft_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("To:") or stripped.startswith("To "):
+            recipient = stripped[3:].strip().rstrip(",") if stripped.startswith("To:") else stripped[3:].strip().rstrip(",")
+            if recipient:
+                return f"After you approve: sent to {recipient}."
+    return ""
+
 
 def render_draft_card(item: Item, draft_text: str, *, undo_left: int | None = None,
                       include_approve: bool = True) -> str:
@@ -46,11 +69,27 @@ def render_draft_card(item: Item, draft_text: str, *, undo_left: int | None = No
             f'<span class="undo-countdown" data-undo-left="{undo_left}">'
             f'{undo_left}s left to undo</span></div>')
     else:
-        buttons = "".join(
-            f'<button class="card-action" data-action="{action}">{label}</button>'
-            for action, label in labels.items())
-        actions_html = (f'<div class="card-actions">{buttons}</div>'
-                        f'<p class="undo-note">You have {UNDO_SECONDS} seconds to undo after approving.</p>')
+        primary = ""
+        secondary_labels = labels.items()
+        if include_approve:
+            primary = (f'<button class="card-action approve-primary" data-action="approve">'
+                       f'{labels["approve"]}</button>')
+            secondary_labels = ((k, v) for k, v in labels.items() if k != "approve")
+        secondary = "".join(
+            f'<button class="card-action secondary-{action}" data-action="{action}">{label}</button>'
+            for action, label in secondary_labels)
+        # the mockup's dark bar names what approving does before she decides —
+        # only when the draft itself names the outcome
+        outcome = consequence_line(item) if include_approve else ""
+        consequence = f'<p class="consequence-bar">{escape(outcome)}</p>' if outcome else ""
+        # the undo note belongs only where approving is actually offered —
+        # a deadline or a message carries no approve button, so the note
+        # would promise an undo that can never be needed
+        undo_note = (f'<p class="undo-note">You have {UNDO_SECONDS} seconds to undo after approving.</p>'
+                     if include_approve else "")
+        actions_html = (f'{consequence}{primary}'
+                        f'<div class="card-actions">{secondary}</div>'
+                        f'{undo_note}')
     if draft_text:
         body = f'<div class="draft-full-text">{escape(draft_text)}</div>'
     else:
@@ -91,14 +130,21 @@ def render_review_page(item: Item, *, undo_left: int | None = None) -> str:
     include_approve = item.type_label == "approval"
     card = render_draft_card(item, item.draft_text, undo_left=undo_left,
                              include_approve=include_approve)
-    type_line = f'{item.type_label} · {item.function}'
+    type_line = f'{item.type_label.capitalize()} · {FUNCTION_DISPLAY.get(item.function, item.function)}'
+    # the mockup's provenance line — who prepared, who was consulted. The
+    # persona is derivable from the function (its own persona prepares its
+    # drafts); consulted names render only when the item carries them.
+    provenance = f'Prepared by {FUNCTION_PERSONA.get(item.function, item.function)}'
+    if item.consulted:
+        provenance += f' · consulted: {", ".join(item.consulted)}'
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ihsan — Review</title><link rel="stylesheet" href="/static/ihsan.css">
 <link rel="stylesheet" href="/static/mobile.css"></head>
 <body data-surface="review-panel">
 <header class="review-head"><a class="review-back" href="/">&#8592; Home</a>
-<h1>Review</h1><p class="review-type">{escape(type_line)}</p></header>
+<h1>Review</h1><p class="review-type">{escape(type_line)}</p>
+<p class="review-provenance">{escape(provenance)}</p></header>
 <main>{card}</main>
 <script src="/static/ihsan.js"></script>
 </body></html>"""
