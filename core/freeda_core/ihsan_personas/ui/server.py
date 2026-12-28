@@ -54,11 +54,6 @@ def compose_function_pages(loop: DailyLoop, today: date) -> dict:
     return {"ea": render_ea_tasks(scan), "ia": render_ia_tasks(scan), "cos": render_cos_tasks(scan)}
 
 
-def compose_phone(loop: DailyLoop, today: date) -> str:
-    from .surfaces.phone import render_phone_home
-    return render_phone_home(loop.tick(today))
-
-
 def compose_more(loop: DailyLoop, today: date) -> str:
     from .surfaces.more import render_more
     scan = loop.tick(today)
@@ -188,7 +183,6 @@ ROUTES = {
     "/ea": lambda loop, today: compose_function_pages(loop, today)["ea"],
     "/ia": lambda loop, today: compose_function_pages(loop, today)["ia"],
     "/cos": lambda loop, today: compose_function_pages(loop, today)["cos"],
-    "/phone": compose_phone,
     "/more": compose_more,
     "/calendar": compose_calendar,
     "/pipeline": compose_pipeline,

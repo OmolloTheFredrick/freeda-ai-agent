@@ -68,3 +68,22 @@ def test_the_band_contract():
     full = ["where-you-are", "title", "one-line-description", "what-is-this", "updated-ago"]
     assert validate_band(full) == []
     assert validate_band(["title"]) != []
+
+
+def test_done_green_is_the_mockups_exact_token():
+    # verified against the mockup :root blocks (IA/CoS/EA all agree):
+    # --ok #176b45 on --okl #dcf3e6 — dark green text on a light green ground,
+    # never the CSS keyword 'green' and never white on saturated colour
+    from freeda_core.ihsan_personas.ui.design_system import OUTCOME_RENDERING, STATUS_RENDERING
+    assert STATUS_RENDERING["done"] == {"colour": "#dcf3e6", "text": "#176b45"}
+    assert OUTCOME_RENDERING == {"colour": "#dcf3e6", "text": "#176b45"}
+    # and the done green is not the investments function green — they differ in the mockups
+    assert STATUS_RENDERING["done"]["text"] != "#1e7a4d"
+
+
+def test_the_live_css_wears_the_status_green_for_done_states():
+    css = open("core/freeda_core/ihsan_personas/ui/static/ihsan.css").read()
+    assert ".step-done .step-marker { background: #176b45; }" in css
+    assert ".step-done .step-name { color: #176b45; }" in css
+    # the function green stays where it belongs — investments-function contexts only
+    assert ".step-done .step-marker { background: #1e7a4d; }" not in css

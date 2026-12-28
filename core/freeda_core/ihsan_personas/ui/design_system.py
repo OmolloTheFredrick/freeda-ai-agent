@@ -47,11 +47,15 @@ STATUS_RENDERING = {
     "not-started": {"colour": "#B3B3B3", "text": "#5E5E5E"},
     "in-progress": {"colour": "#B3B3B3", "text": "#5E5E5E"},
     "waiting-on": {"colour": "#B3B3B3", "text": "#5E5E5E"},
-    "done": {"colour": "green", "text": "#FFFFFF"},
-    "late": {"colour": "red", "text": "#FFFFFF"},
+    "done": {"colour": "#dcf3e6", "text": "#176b45"},
+    "late": {"colour": "#fde6e3", "text": "#c0261d"},
 }
+# the greens and reds above are the mockups' exact tokens (--ok #176b45 on --okl
+# #dcf3e6, --red #c0261d on --redl #fde6e3): a status pill is dark text on a
+# light ground, never white on saturated colour — and the done green is NOT the
+# investments function green, they are different colours in the mockups
 # outcome labels show in green like Done — but they are outcomes, not progress
-OUTCOME_RENDERING = {"colour": "green", "text": "#FFFFFF"}
+OUTCOME_RENDERING = {"colour": "#dcf3e6", "text": "#176b45"}
 
 # -- the menu contract ----------------------------------------------------------
 
