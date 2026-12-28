@@ -12,6 +12,42 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 — third update (commit 2fe2792, branch feat/ihsan-master-plan)
+
+**636 tests green.** The offline build programme is complete:
+
+- **Handlers: 62/67 — everything not ERP-gated is built.** Wave-1 (20) plus the
+  wave-2 batches: EA tail (translation, travel, contacts, minutes wiring,
+  communications, meeting logistics/follow-up, quick answers, document editing,
+  invitations, cover/gifts), the IC report, the CoS core (payments-to-approve,
+  procurement with arithmetic splitting detection, sharia referrals,
+  contract drafting from templates only, related-party log, audit preparation,
+  governance framework), and the remainder (reading tracker, endowment
+  reporting, people/HR, policy+SOP libraries, portfolio follow-up, restructure
+  tracker; IA impact, valuation/post-investment review, watch-list recovery).
+  The five missing — budget-reforecast, financial-controls spot-checks,
+  new-company establishment, operational-gap review, tax-review support —
+  read from a finance system the client has not yet chosen. Building them now
+  would mean inventing an interface for an unknown ERP.
+- **The fixture programme complete for every machine-checkable register row.**
+  IA rows 1–3 landed with the model-analysis layer (partner/independent gap
+  analysis, sector structural requirements, capacity side-by-side). Real
+  defects the fixtures caught in already-committed code: due diligence not
+  scanning document content, the exfiltration-instruction pattern missing the
+  spec's own attack shape, contract review finding none of four planted
+  problems, stalled deals absent from the weekly pipeline report.
+- **Process incidents, recorded honestly:** two commits went in with failing
+  tests when shell chains masked pytest exit codes (piping through tail;
+  heredocs inside && chains). Both fixed within the session; the discipline
+  now is no pipes and no heredocs in commit-gating chains.
+
+**What remains is not code-shaped:** the ERP-gated five handlers; W11 live
+integrations (tenant access, the client's ERP choice, vendors); the W15
+trial with humans. Offline volume optionally remaining: the EA/CoS subpage
+tail and the PDF visual-read passes.
+
+---
+
 ## Implementation status, 2026-12-28 — second update (commit 751c960, branch feat/ihsan-master-plan)
 
 **607 tests green** across 65 ihsan test files (was 410 across 35 in the first entry
