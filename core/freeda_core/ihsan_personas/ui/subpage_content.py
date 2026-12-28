@@ -11,6 +11,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from ..board_logistics import CHECKLISTS, MeetingChecklist
 from ..establishment import STAGES, EstablishmentTracker
 from .surfaces.stepper import render_stepper
 
@@ -71,4 +72,71 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
     """Path -> real content html, for every subpage that has a kernel today."""
     return {
         "/p/governance/companies/new-companies": new_companies_content(state_root, today),
+        "/p/my-office/board-committee-meetings/in-person-board-meetings":
+            board_checklist_content(state_root, "in-person"),
+        "/p/my-office/board-committee-meetings/online-board-meetings":
+            board_checklist_content(state_root, "online"),
+        "/p/my-office/board-committee-meetings/committee-quarterly-meetings":
+            board_checklist_content(state_root, "committee"),
     }
+
+
+CHECKLIST_STATE_FILE = "board_checklists.json"
+
+
+def _load_checklists(state_root: Path) -> dict[str, MeetingChecklist]:
+    path = state_root / CHECKLIST_STATE_FILE
+    if not path.exists():
+        # the spec's example state: the Q1 in-person board at 13 of 30 —
+        # the first four phases done, the logistics note sent, the drafts
+        # with the three chairs in progress; the others not started
+        q1 = MeetingChecklist(kind="in-person", meeting="Q1 board, January 19")
+        early = [step for phase, steps in CHECKLISTS["in-person"][:4] for step in steps]
+        for step in early:
+            q1.mark(step, "done")
+        q1.mark("Logistics note sent to members", "done")  # the thirteenth
+        q1.mark("Draft agenda and papers to the three chairs", "in-progress")
+        q1.mark("CEO report", "in-progress")
+        checklists = {"in-person": q1,
+                      "online": MeetingChecklist(kind="online", meeting="Q2 board, [date]"),
+                      "committee": MeetingChecklist(kind="committee", meeting="Q2 quarterly meetings, [dates]")}
+        _save_checklists(state_root, checklists)
+        return checklists
+    raw = json.loads(path.read_text())
+    checklists = {}
+    for kind, entry in raw.items():
+        cl = MeetingChecklist(kind=kind, meeting=entry["meeting"])
+        for state, saved in zip(cl.steps, entry["steps"]):
+            state.state = saved["state"]
+        checklists[kind] = cl
+    return checklists
+
+
+def _save_checklists(state_root: Path, checklists: dict[str, MeetingChecklist]) -> None:
+    state_root.mkdir(parents=True, exist_ok=True)
+    payload = {kind: {"meeting": cl.meeting,
+                      "steps": [{"state": s.state} for s in cl.steps]}
+               for kind, cl in checklists.items()}
+    (state_root / CHECKLIST_STATE_FILE).write_text(json.dumps(payload, indent=2))
+
+
+def render_checklist(cl: MeetingChecklist) -> str:
+    """The phased checklist as the mockup draws it: phase groups in order,
+    done steps ticked, in-progress marked, the count line honest."""
+    status = cl.status()
+    parts = [f'<section class="subpage-content checklist" data-kind="{cl.kind}">',
+             f'<p class="stepper-label">{cl.meeting} — {status["done"]} of {status["of"]} steps done</p>']
+    for phase, steps in CHECKLISTS[cl.kind]:
+        rows = []
+        for step in steps:
+            state = next(s.state for s in cl.steps if s.step == step and s.phase == phase)
+            mark = {"done": "&#10003;", "in-progress": "&#9696;", "not-started": "&#9675;"}[state]
+            rows.append(f'<li class="check-step check-{state}" data-state="{state}">'
+                        f'<span class="check-mark">{mark}</span> {step}</li>')
+        parts.append(f'<div class="check-phase"><h4>{phase}</h4><ul>{"".join(rows)}</ul></div>')
+    parts.append("</section>")
+    return "".join(parts)
+
+
+def board_checklist_content(state_root: Path, kind: str) -> str:
+    return render_checklist(_load_checklists(state_root)[kind])
