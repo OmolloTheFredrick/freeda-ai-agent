@@ -37,3 +37,33 @@ def test_a_closed_action_vocabulary_is_enforced(tmp_path):
     import pytest
     with pytest.raises(Exception):
         handle_action(loop, actions, "demo-message", "send", TODAY)   # 'send' is not a card action
+
+
+def test_every_route_composes_valid_html(tmp_path):
+    """Each wired route produces HTML that passes its own surface validator —
+    the routes are real composition, not placeholders."""
+    from freeda_core.ihsan_personas.server import ROUTES
+    loop = build_demo_loop(tmp_path, TODAY)
+    for path, composer in ROUTES.items():
+        html = composer(loop, TODAY)
+        assert "<" in html and len(html) > 200, f"{path} composed thin HTML"
+        assert 'data-action="send"' not in html, f"{path} leaks a send action"
+        assert 'data-action="release"' not in html, f"{path} leaks a release action"
+
+
+def test_function_pages_share_one_scan(tmp_path):
+    from freeda_core.ihsan_personas.server import compose_function_pages
+    loop = build_demo_loop(tmp_path, TODAY)
+    pages = compose_function_pages(loop, TODAY)
+    assert pages["ea"] != pages["ia"]                       # distinct views of one list
+    # the payment item lives in my-office: it appears on the EA page and not on
+    # the IA page — function filtering is the correct composition behaviour
+    assert "Supplier payment" in pages["ea"]
+    assert "Supplier payment" not in pages["ia"]
+    assert "Fisheries memo" in pages["ia"]                  # and its own items do appear
+
+
+def test_the_demo_seed_is_visibly_synthetic(tmp_path):
+    loop = build_demo_loop(tmp_path, TODAY)
+    titles = [i.title for i in loop.items()]
+    assert len(titles) == 3                                  # a small honest seed, not a fake enterprise

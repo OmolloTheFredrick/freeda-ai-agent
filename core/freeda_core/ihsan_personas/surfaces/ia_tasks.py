@@ -79,6 +79,7 @@ def render_ia_tasks(scan: ScanResult, extras: IAExtras | None = None) -> str:
 
     critical = [i for i in items if effective_urgency(i, scan.on) == CRITICAL]
     important = [i for i in items if effective_urgency(i, scan.on) == IMPORTANT]
+    routine = [i for i in items if effective_urgency(i, scan.on) not in (CRITICAL, IMPORTANT)]
 
     def rows(group):
         return "".join(f'<li data-type="{i.type_label}">{escape(i.title)}</li>' for i in group)
@@ -88,6 +89,9 @@ def render_ia_tasks(scan: ScanResult, extras: IAExtras | None = None) -> str:
          if critical else '<section data-group="critical" class="empty">Nothing critical today</section>')
         + (f'<section data-group="important"><h2>Important ({len(important)})</h2><ul>{rows(important)}</ul></section>'
            if important else '<section data-group="important" class="empty">Nothing important today</section>')
+        + (f'<section data-group="routine" data-state="folded">'
+           f'<p>{len(routine)} routine <button class="show">Show</button></p>'
+           f'<ul class="routine-rows">{rows(routine)}</ul></section>')
     )
 
     hundred = "".join(

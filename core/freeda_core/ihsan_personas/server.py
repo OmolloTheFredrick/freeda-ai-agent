@@ -42,6 +42,90 @@ def handle_action(loop: DailyLoop, actions: CardActions, item_id: str, action: s
     return {"outcome": getattr(result, "outcome", str(result)), "item": item_id, "action": action}
 
 
+
+def compose_function_pages(loop: DailyLoop, today: date) -> dict:
+    """The three function pages from the same scan — one list, three views."""
+    from .surfaces.ea_tasks import render_ea_tasks
+    from .surfaces.ia_tasks import render_ia_tasks
+    from .surfaces.cos_tasks import render_cos_tasks
+    scan = loop.tick(today)
+    return {"ea": render_ea_tasks(scan), "ia": render_ia_tasks(scan), "cos": render_cos_tasks(scan)}
+
+
+def compose_phone(loop: DailyLoop, today: date) -> str:
+    from .surfaces.phone import render_phone_home
+    return render_phone_home(loop.tick(today))
+
+
+def compose_more(loop: DailyLoop, today: date) -> str:
+    from .surfaces.more import render_more
+    scan = loop.tick(today)
+    counts = {f: c["needs-ceo"] for f, c in scan.counts.items()}
+    return render_more(counts)
+
+
+def compose_calendar(loop: DailyLoop, today: date) -> str:
+    from .surfaces.calendar import Meeting, render_calendar
+    meetings = [
+        Meeting(title="IC preparation", day=today, time="10:00", function="investments"),
+        Meeting(title="Audit committee chair call", day=today, time="14:00", function="governance",
+                other_side_time="09:00 in London"),
+    ]
+    return render_calendar(meetings, today, [], viewer_is_ceo=True)
+
+
+def compose_pipeline(loop: DailyLoop, today: date) -> str:
+    from .surfaces.pipeline import render_pipeline
+    from .surfaces.project import ProjectData
+    projects = [
+        ProjectData(name="Fisheries JV", stage="Screening", last_movement=today, on=today,
+                    summary="Cold-chain fisheries pilot, Kismayo"),
+        ProjectData(name="Water utility", stage="Due diligence",
+                    last_movement=date.fromisoformat("2026-12-01"), on=today,
+                    summary="Peri-urban water distribution"),
+    ]
+    return render_pipeline(projects, declined=[{"name": "Mining concession", "reason": "excluded sector"}])
+
+
+def compose_settings(loop: DailyLoop, today: date) -> str:
+    from .settings import CEO_ALONE, CEO_AND_ADESO_IT, Setting, SettingsStore
+    from .surfaces.settings import render_settings
+    store = SettingsStore()
+    store.add(Setting(key="briefing-time", section="Your day",
+                      what_it_does="When the morning briefing arrives", value="09:00",
+                      permission=CEO_ALONE))
+    store.add(Setting(key="undo-window", section="Approvals and safety",
+                      what_it_does="Seconds to undo a send", value=15, permission=CEO_AND_ADESO_IT))
+    store.add(Setting(key="ask-me-first", section="Approvals and safety",
+                      what_it_does="Everything to another person needs approval", value=True,
+                      permission=CEO_AND_ADESO_IT, locked=True,
+                      lock_reason="until the authorisation matrix is approved"))
+    return render_settings(store)
+
+
+def compose_activity_log(loop: DailyLoop, today: date) -> str:
+    from .surfaces.activity_log import render_activity_log
+    entries = {str(today): [
+        {"kind": "Drafted", "what": "reply to the audit chair", "by": "agent", "detail": "waits in the review panel"},
+        {"kind": "Approved", "what": "meeting time Thursday", "by": "ceo", "detail": ""},
+        {"kind": "Chased", "what": "vetting evidence — supplier", "by": "agent", "detail": "second reminder"},
+    ]}
+    return render_activity_log(entries)
+
+
+ROUTES = {
+    "/ea": lambda loop, today: compose_function_pages(loop, today)["ea"],
+    "/ia": lambda loop, today: compose_function_pages(loop, today)["ia"],
+    "/cos": lambda loop, today: compose_function_pages(loop, today)["cos"],
+    "/phone": compose_phone,
+    "/more": compose_more,
+    "/calendar": compose_calendar,
+    "/pipeline": compose_pipeline,
+    "/settings": compose_settings,
+    "/activity-log": compose_activity_log,
+}
+
+
 def make_handler(loop: DailyLoop, actions: CardActions, today: date):
     class ShellHandler(BaseHTTPRequestHandler):
         def _send_html(self, html: str) -> None:
@@ -53,8 +137,11 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+            page = ROUTES.get(self.path)
             if self.path in ("/", "/home"):
                 self._send_html(compose_home(loop, today))
+            elif page is not None:
+                self._send_html(BANNER + page(loop, today))
             else:
                 self.send_error(404)
 
