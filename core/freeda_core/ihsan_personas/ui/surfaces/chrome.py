@@ -97,17 +97,15 @@ def sidebar(current: str, counts: dict[str, int] | None = None, total: int = 0) 
             f'{sec_badge}</summary>')
         for entry_label, subpages in MENU[function]:
             if not subpages:
-                # single pages: the tasks pages have routes; the rest are
-                # plain rows until their pages exist — no dead links
-                if entry_label.endswith("tasks"):
-                    href = task_routes[function]
-                    active = "nav-current" if current == href else ""
-                    rows.append(f'<a class="nav-row nav-entry {active}" href="{href}">{escape(entry_label)}</a>')
-                else:
-                    rows.append(f'<span class="nav-row nav-entry nav-plain">{escape(entry_label)}</span>')
+                # every entry is a page — the menu never dead-ends
+                href = (task_routes[function] if entry_label.endswith("tasks")
+                        else f"/p/{function}/{slugify(entry_label)}")
+                active = "nav-current" if current == href else ""
+                rows.append(f'<a class="nav-row nav-entry {active}" href="{href}">{escape(entry_label)}</a>')
                 continue
-            in_entry = any(current == f"/p/{function}/{slugify(entry_label)}/{slugify(sub)}"
-                           for sub in subpages)
+            in_entry = (current == f"/p/{function}/{slugify(entry_label)}"
+                        or any(current == f"/p/{function}/{slugify(entry_label)}/{slugify(sub)}"
+                               for sub in subpages))
             entry_opened = " open" if in_entry else ""
             rows.append(f'<details class="nav-subtree"{entry_opened}>'
                         f'<summary class="nav-row nav-entry">{escape(entry_label)}'
@@ -140,17 +138,21 @@ def breadcrumb(current: str) -> str:
         crumbs.append(f"<span>{escape(SECTION_TITLES[names[current]])}</span>")
     elif current.startswith("/p/"):
         parts = current.strip("/").split("/")
-        if len(parts) == 4:
-            _, function, entry_slug, sub_slug = parts
+        if len(parts) in (3, 4):
+            _, function, entry_slug = parts[:3]
+            sub_slug = parts[3] if len(parts) == 4 else ""
             title = SECTION_TITLES.get(function, function)
             task = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}.get(function, "/")
             crumbs.append(f'<a href="{task}">{escape(title)}</a>')
             for entry_label, subpages in MENU.get(function, []):
                 if slugify(entry_label) == entry_slug:
-                    crumbs.append(f"<span>{escape(entry_label)}</span>")
-                    for sub in subpages:
-                        if slugify(sub) == sub_slug:
-                            crumbs.append(f"<strong>{escape(sub)}</strong>")
+                    if sub_slug:
+                        crumbs.append(f"<span>{escape(entry_label)}</span>")
+                        for sub in subpages:
+                            if slugify(sub) == sub_slug:
+                                crumbs.append(f"<strong>{escape(sub)}</strong>")
+                    else:
+                        crumbs.append(f"<strong>{escape(entry_label)}</strong>")
     elif current in ("/settings", "/activity-log", "/more"):
         crumbs.append(f"<span>{escape(current.strip('/').replace('-', ' ').title())}</span>")
     if len(crumbs) == 1:

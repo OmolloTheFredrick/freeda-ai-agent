@@ -104,3 +104,19 @@ document.addEventListener('input', (event) => {
     row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
   });
 });
+
+// the activity log's search — search only, no filters, and it searches:
+// entries that do not match hide; a day left empty folds itself away
+document.addEventListener('input', (event) => {
+  if (!event.target.matches('[data-role="search-only"]')) return;
+  const query = event.target.value.toLowerCase();
+  document.querySelectorAll('.log-day').forEach((day) => {
+    let visible = 0;
+    day.querySelectorAll('li').forEach((row) => {
+      const show = row.textContent.toLowerCase().includes(query);
+      row.style.display = show ? '' : 'none';
+      if (show) visible += 1;
+    });
+    day.style.display = visible ? '' : 'none';
+  });
+});

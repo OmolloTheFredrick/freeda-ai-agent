@@ -88,7 +88,12 @@ def subpage_registry() -> dict[str, dict]:
     for function, entries in MENU.items():
         for label, subpages in entries:
             if not subpages:
-                continue                      # single pages already have their own routes
+                # single pages: the tasks entries have their own routes; the rest
+                # are honest pages in their own right — the menu never dead-ends
+                if not label.endswith("tasks"):
+                    path = f"/p/{function}/{slugify(label)}"
+                    routes[path] = {"function": function, "entry": label, "subpage": ""}
+                continue
             for sub in subpages:
                 path = f"/p/{function}/{slugify(label)}/{slugify(sub)}"
                 routes[path] = {"function": function, "entry": label, "subpage": sub}

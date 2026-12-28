@@ -157,14 +157,29 @@ def perform_settings_change(payload: dict) -> dict:
     return {"changed": line["setting"], "before": line["before"], "after": line["after"]}
 
 
-def compose_activity_log(loop: DailyLoop, today: date) -> str:
-    from .surfaces.activity_log import render_activity_log
+def activity_entries(today: date) -> dict[str, list]:
+    from datetime import timedelta
     entries = {str(today): [
-        {"kind": "Drafted", "what": "reply to the audit chair", "by": "agent", "detail": "waits in the review panel"},
-        {"kind": "Approved", "what": "meeting time Thursday", "by": "ceo", "detail": ""},
-        {"kind": "Chased", "what": "vetting evidence — supplier", "by": "agent", "detail": "second reminder"},
+        {"kind": "Drafted", "what": "reply to the audit chair", "by": "agent", "detail": "waits in the review panel", "time": "09:14"},
+        {"kind": "Approved", "what": "meeting time Thursday", "by": "ceo", "detail": "", "time": "08:52"},
+        {"kind": "Chased", "what": "vetting evidence — supplier", "by": "agent", "detail": "second reminder", "time": "08:31"},
     ]}
-    return render_activity_log(entries)
+    # earlier days exist in the demo so the log behaves like a log — a week
+    # of them, plus two beyond it so "Show earlier days" has something to show
+    for back in range(1, 10):
+        day = str(today - timedelta(days=back))
+        entries[day] = [
+            {"kind": "Filed", "what": f"board paper — day {back} back", "by": "agent",
+             "detail": "", "time": "17:02"},
+            {"kind": "Sent", "what": "chase to the ministry", "by": "agent",
+             "detail": "", "time": "11:40"},
+        ]
+    return entries
+
+
+def compose_activity_log(loop: DailyLoop, today: date, show_all: bool = False) -> str:
+    from .surfaces.activity_log import render_activity_log
+    return render_activity_log(activity_entries(today), show_all=show_all)
 
 
 SUBPAGES = subpage_registry()
@@ -198,11 +213,26 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             if self.path.startswith("/static/"):
                 self._send_static(self.path)
                 return
-            page = ROUTES.get(self.path)
             scan = loop.tick(today)
             counts = {f: c["needs-ceo"] for f, c in scan.counts.items()}
             total = scan.ceo_badge_count
             label = today.strftime("%A, %B %-d")
+            if self.path == "/activity-log/export":
+                from .surfaces.activity_log import export_text
+                body = export_text(activity_entries(today)).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", "attachment; filename=activity-log.txt")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/activity-log?all=1":
+                self._send_html(chromify(BANNER + compose_activity_log(loop, today, show_all=True),
+                                         "/activity-log", counts=counts, total=total,
+                                         today_label=label))
+                return
+            page = ROUTES.get(self.path)
             if self.path in ("/", "/home"):
                 self._send_html(chromify(compose_home(loop, today), "/", counts=counts,
                                          total=total, today_label=label))
@@ -221,7 +251,7 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                 from .subpage_content import enrichments
                 extra = enrichments(loop.root, today).get(self.path, "")
                 primary = PRIMARY_ACTIONS.get(self.path, "")
-                frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"], area_items,
+                frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"] or meta["entry"], area_items,
                                              content_html=extra, primary_action=primary)
                 self._send_html(chromify(BANNER + frame, self.path, counts=counts,
                                          total=total, today_label=label))

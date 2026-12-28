@@ -40,31 +40,54 @@ def render_agent_this_week(summary: dict) -> str:
             f"{corrections_block}</section>")
 
 
-def render_activity_log(entries_by_day: dict[str, list], summary: dict | None = None) -> str:
-    """``entries_by_day`` maps ISO date -> entries, newest day first."""
+VISIBLE_DAYS = 7   # the log shows a week; earlier days are one click away
+
+
+def render_activity_log(entries_by_day: dict[str, list], summary: dict | None = None,
+                        show_all: bool = False) -> str:
+    """``entries_by_day`` maps ISO date -> entries, newest day first. The page
+    shows the most recent week; when earlier days exist the control to reach
+    them appears — and not when they do not, because a button that would show
+    nothing is theatre."""
+    ordered = sorted(entries_by_day.keys(), reverse=True)
+    truncated = len(ordered) > VISIBLE_DAYS and not show_all
+    shown = ordered if show_all else ordered[:VISIBLE_DAYS]
     days = []
-    for day in sorted(entries_by_day.keys(), reverse=True):
+    for day in shown:
         rows = "".join(render_entry(e) for e in entries_by_day[day])
         days.append(f'<section class="log-day" data-day="{escape(day)}"><h3>{escape(day)}</h3>'
                     f"<ul>{rows}</ul></section>")
+    earlier = ('<p><a class="btn" data-action="show-earlier" href="/activity-log?all=1">'
+               "Show earlier days</a></p>" if truncated else "")
     return f"""<!doctype html>
 <html><head><title>Ihsan — Activity log</title></head>
 <body data-surface="activity-log">
 <header><h1>Activity log</h1>
-<button data-action="export">Export</button>
+<a class="btn" data-action="export" href="/activity-log/export">Export</a>
 <input type="search" placeholder="Search" data-role="search-only"></header>
 <main>
 {render_agent_this_week(summary or {})}
 {"".join(days)}
-<button data-action="show-earlier">Show earlier days</button>
+{earlier}
 </main>
 </body></html>"""
+
+
+def export_text(entries_by_day: dict[str, list]) -> str:
+    """The export, as plain lines — what the page shows, in a file."""
+    lines = []
+    for day in sorted(entries_by_day.keys(), reverse=True):
+        lines.append(day)
+        for e in entries_by_day[day]:
+            who = f" — {e['who']}" if e.get("who") else ""
+            lines.append(f"  {e.get('time', '')}  {e.get('kind', '')}: {e.get('what', '')}{who}")
+    return "\n".join(lines) + "\n"
 
 
 def validate_activity_html(html: str) -> list[str]:
     violations: list[str] = []
     for needle in ('data-surface="activity-log"', 'data-panel="agent-this-week"',
-                   'data-action="export"', "Show earlier days"):
+                   'data-action="export"'):
         if needle not in html:
             violations.append(f"activity log missing {needle}")
     # search only, no filters
