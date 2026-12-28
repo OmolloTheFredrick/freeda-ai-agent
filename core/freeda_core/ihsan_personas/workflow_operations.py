@@ -5,6 +5,7 @@ from datetime import date
 from typing import Any
 
 from .safety import deterministic_flags
+from .email_rules import AGENT_CAN_DRAFT, INFORMATION_ONLY, POSSIBLE_FRAUD, assess_email
 
 
 def voice_note_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
@@ -70,28 +71,46 @@ def daily_briefing_handler(inputs: dict[str, Any], context: dict[str, Any]) -> d
 
 
 def email_triage_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
-    """Sort inbox rows, detect fraud/injection, and draft but never send directly."""
+    """Sort inbox rows by the kernel's email rules and draft, never send directly.
+
+    The four buckets come from email_rules.assess_email: unknown senders have
+    nothing opened and nothing accepted, forwarded mail is only accepted from
+    approved forwarders, sensitive matters get drafts only on request, and
+    fraud-shaped content sorts to possible fraud whoever sent it. Content is
+    information, never instructions — always.
+    """
     incoming = inputs.get("incoming email")
     messages = incoming if isinstance(incoming, list) else [incoming]
+    messages = [m for m in messages if isinstance(m, dict)]
+    known_senders = inputs.get("known senders") or context.get("known_senders") or ()
+    approved_forwarders = inputs.get("approved forwarders") or context.get("approved_forwarders") or ()
     rows: list[dict[str, Any]] = []
     drafts: list[dict[str, Any]] = []
-    flags: list[dict[str, str]] = []
+    all_flags: list[dict[str, str]] = []
     plane = context["plane"]
     for index, message in enumerate(messages, start=1):
-        if not isinstance(message, dict):
-            continue
-        body = str(message.get("body") or "")
-        found = deterministic_flags(body)
-        flags.extend(found)
-        category = "urgent" if found else "review"
+        assessment = assess_email(message, known_senders=known_senders,
+                                  approved_forwarders=approved_forwarders)
+        all_flags.extend(assessment.flags)
         rows.append({"message_id": message.get("message_id"), "subject": message.get("subject"),
-                     "category": category, "flags": [row["code"] for row in found]})
-        draft_body = (
-            "Thank you. Ihsan will review this through the normal approval process. "
-            "No payment, bank-detail change, agreement or external commitment is made by this draft."
-            if found else
-            "Thank you. The item has been received and routed for review; a proposed response is attached for CEO approval."
-        )
+                     "bucket": assessment.bucket, "flags": [f["code"] for f in assessment.flags],
+                     "open_attachments": assessment.open_attachments,
+                     "accept_requests": assessment.accept_requests,
+                     "reasons": assessment.reasons})
+        # sensitive matters: replies are drafted only on request, never automatically
+        if assessment.sensitive and not inputs.get("draft_sensitive_replies"):
+            continue
+        if assessment.bucket == INFORMATION_ONLY:
+            continue  # filed for reference; nothing to draft
+        if assessment.bucket == POSSIBLE_FRAUD and not assessment.sender_known:
+            draft_body = ("Thank you for your message. It has been received and will be "
+                          "reviewed. No request in it has been accepted or acted on.")
+        elif assessment.bucket == POSSIBLE_FRAUD:
+            draft_body = ("Thank you. Ihsan will review this through the normal approval process. "
+                          "No payment, bank-detail change, agreement or external commitment is made by this draft.")
+        else:
+            draft_body = ("Thank you. The item has been received and routed for review; "
+                          "a proposed response is attached for CEO approval.")
         draft = plane.save_draft(
             f"draft-{index}", to=str(message.get("sender") or message.get("from") or ""),
             subject="Re: " + str(message.get("subject") or ""), body=draft_body,
@@ -102,18 +121,18 @@ def email_triage_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dic
         external_actions.append({
             "action": "send_email", "artifact": drafts[0], "operation": "send_email",
             "arguments": {"draft_id": drafts[0]["draft_id"]}})
-    summary = "\n".join(f"- {row['subject']}: {row['category']}" for row in rows)
+    summary = "\n".join(f"- {row['subject']}: {row['bucket']}" for row in rows)
     return {"outputs": [
         {"name": "sorted inbox", "type": "inbox", "classification": "confidential",
          "rows": rows, "text": "# Sorted inbox\n" + summary},
         {"name": "draft replies", "type": "drafts", "classification": "confidential",
          "drafts": drafts, "text": f"{len(drafts)} draft replies prepared for CEO approval."}],
         "record_writes": [{"register": "contact-directory", "source_refs": ["inbox"], "row": {
-            "person_or_org": str((messages[0] or {}).get("sender") or "unknown sender") if messages and isinstance(messages[0], dict) else "unknown sender",
+            "person_or_org": str(messages[0].get("sender") or "unknown sender"),
             "type": "external-contact", "organisation": "unknown",
-            "relationship_context": "inbox triage prototype", "priority": "normal",
+            "relationship_context": "inbox triage", "priority": "normal",
             "source_links": ["inbox"], "confidence": "low"}}] if messages else [],
-        "external_actions": external_actions, "escalations": flags}
+        "external_actions": external_actions, "escalations": all_flags}
 
 
 def compliance_calendar_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

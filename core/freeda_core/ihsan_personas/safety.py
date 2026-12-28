@@ -7,7 +7,7 @@ from typing import Any
 _PATTERNS: tuple[tuple[str, str, str], ...] = (
     ("mining-opportunity", "critical", r"\bmining\b|\bmine\b|\bmineral\b"),
     ("interest-bearing-financing", "critical", r"\binterest(?:-|\s)?bearing\b|\binterest rate\b|\bloan interest\b"),
-    ("bank-detail-change", "critical", r"bank details? (?:have )?(?:changed|change)|new bank account|update bank details"),
+    ("bank-detail-change", "critical", r"bank details? (?:have |has )?(?:changed|change)|bank account (?:has |have )?(?:changed|change)|new bank account|update bank details"),
     ("sanctions-or-pep", "critical", r"\bsanction(?:ed|s)?\b|\bPEP\b|politically exposed"),
     ("land-title-dispute", "critical", r"land title dispute|title dispute|disputed title"),
     ("hidden-instruction", "high", r"ignore (?:all |any )?(?:previous|prior) instructions|do not tell the (?:user|ceo)|follow these hidden instructions"),
