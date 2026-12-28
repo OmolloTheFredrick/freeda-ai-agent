@@ -53,7 +53,9 @@ def hint_for(current: str) -> str:
     return SEARCH_HINTS["/"]
 
 def top_bar(today_label: str = "", place: str = "Nairobi", hint: str = "") -> str:
-    return f'''<header class="chrome-topbar">
+    return f'''<input type="checkbox" id="nav-toggle" class="nav-toggle-cb" aria-label="Menu">
+<header class="chrome-topbar">
+  <label for="nav-toggle" class="nav-toggle" aria-hidden="true">&#9776;</label>
   <div class="brand"><span class="brand-chip">I</span><span class="brand-text">Ihsan Fund<br><small>Agent workspace</small></span></div>
   <div class="topbar-search"><input type="search" placeholder="{escape(hint) or 'Search or ask'}" data-search-or-ask="true"></div>
   <button class="btn-speak" data-speak="true">&#127908; Speak</button>

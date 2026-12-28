@@ -45,7 +45,7 @@ def render_pipeline(projects: list[ProjectData], declined: list[dict] | None = N
             f'<td>{escape(project.next_step or "—")}</td>'
             f'<td>{escape(project.held_by or "—")}</td>'
             f'<td class="status">{status}</td></tr>')
-    table = (f'<table class="pipeline-table"><thead><tr>'
+    table = (f'<div class="tw"><table class="pipeline-table"><thead><tr>'
              f"<th>Project</th><th>Sector</th><th>Stage</th><th>Next step</th>"
              f"<th>Who holds it</th><th>Status</th>"
              f"</tr></thead><tbody>{''.join(rows)}</tbody></table>")

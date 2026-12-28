@@ -398,3 +398,31 @@ def test_elsewhere_links_are_real_routes(fresh_settings, tmp_path):
     html = compose_settings(loop, date(2026, 12, 28))
     assert 'href="/calendar"' in html and 'href="/portal/members"' in html
     assert 'data-open' not in html                           # no dead data-open indirection
+
+
+# ---- responsiveness is structural, not cosmetic
+def test_the_nav_toggle_is_present_and_css_only(tmp_path):
+    from freeda_core.ihsan_personas.ui.server import build_demo_loop, compose_home
+    from freeda_core.ihsan_personas.ui.surfaces.chrome import chromify
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    html = chromify(compose_home(loop, date(2026, 12, 28)), "/")
+    assert 'id="nav-toggle"' in html and 'for="nav-toggle"' in html
+    css = open("core/freeda_core/ihsan_personas/ui/static/ihsan.css").read()
+    assert ".nav-toggle-cb:checked" in css              # the open state is pure css
+    assert css.count("@media") >= 3                     # real breakpoints exist
+
+
+def test_tables_scroll_instead_of_crushing():
+    css = open("core/freeda_core/ihsan_personas/ui/static/ihsan.css").read()
+    assert "overflow-x" in css and "min-width" in css
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as td:
+        from freeda_core.ihsan_personas.ui.server import build_demo_loop, compose_pipeline
+        loop = build_demo_loop(Path(td), date(2026, 12, 24))
+        assert 'class="tw"' in compose_pipeline(loop, date(2026, 12, 24))
+
+
+def test_the_portal_has_narrow_rules_too():
+    css = open("core/freeda_core/ihsan_personas/ui/static/portal.css").read()
+    assert "@media(max-width:520px)" in css and ".tw" in css

@@ -419,3 +419,49 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 .p.r{background:#fbe4e4;color:#a11818}
 .p.ok{background:#e3f3e6;color:#17693a}
 .p.pu{background:#ece7fb;color:#4b2fae}
+
+/* ---- responsive: the same pages, narrower windows ----
+   under 900 the sidebar leaves the flow and slides over the content when
+   the hamburger asks it to; under 640 the cards stack and the type relaxes.
+   the toggle is a checkbox — no script, nothing to break offline. */
+.nav-toggle-cb { display: none; }
+.nav-toggle {
+  display: none; color: #fff; font-size: 19px; cursor: pointer;
+  padding: 4px 10px; margin-right: 6px; user-select: none;
+}
+
+@media (max-width: 900px) {
+  .nav-toggle { display: block; }
+  .chrome-sidebar {
+    position: fixed; top: 54px; left: 0; bottom: 0; z-index: 40;
+    transform: translateX(-100%); transition: transform .18s ease-out;
+    overflow-y: auto; box-shadow: 2px 0 18px rgba(10, 20, 40, .18);
+  }
+  .nav-toggle-cb:checked ~ .chrome-body .chrome-sidebar { transform: none; }
+  .chrome-content { padding: 14px 14px 40px; }
+  .topbar-search input { font-size: 13px; }
+  .stg { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .colour-cards { grid-template-columns: 1fr; }
+  .key-numbers { grid-template-columns: 1fr; }
+  .right-column { grid-template-columns: 1fr; }
+  .subpage-grid, .card-grid { grid-template-columns: 1fr !important; }
+  .stg { grid-template-columns: repeat(2, 1fr); }
+  .chrome-content { padding: 12px 10px 40px; }
+  p.greeting, .greeting-card p { font-size: 18px; }
+  .chrome-topbar { flex-wrap: wrap; }
+  .date-place { display: none; }                 /* the date yields its room to the search */
+  .stepper { overflow-x: auto; }
+}
+
+/* tables scroll sideways instead of crushing their columns */
+.tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tw table, .chrome-content .pipeline-table { min-width: 640px; }
+
+/* the checklist and settings rows stack their parts */
+@media (max-width: 640px) {
+  .setting-row { flex-wrap: wrap; }
+  .setting-row .current-value, .setting-row .who-can-change { flex-basis: 100%; }
+}

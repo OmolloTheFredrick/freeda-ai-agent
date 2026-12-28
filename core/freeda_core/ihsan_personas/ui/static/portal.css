@@ -44,3 +44,16 @@ body.highlight-armed .ln{cursor:crosshair}
 /* the sleeping button and the small answer buttons of the conflict question */
 .b:disabled{opacity:.45;cursor:not-allowed}
 .b.sm{padding:4px 10px;font-size:12.5px}
+
+/* the portal beyond the first breakpoint: tables scroll, rows unwrap */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tw table{min-width:560px}
+@media(max-width:520px){
+  .row{flex-wrap:wrap}
+  .row .mu{flex-basis:100%;margin-top:2px}
+  .hero{padding:16px 18px}
+  .hero h1{font-size:20px}
+  main{padding:14px 10px 64px}
+  .card{padding:14px}
+  .two2{grid-template-columns:1fr}
+}
