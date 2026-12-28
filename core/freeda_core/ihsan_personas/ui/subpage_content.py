@@ -181,6 +181,44 @@ TERMINATED_DEALS = (
 )
 
 
+def trip_requests_content(queue, today) -> str:
+    """The CEO's own trip-requests page: her requests with their standing —
+    in the chair's queue, approved, rejected — and the chair's actions on them
+    reported back the same day, as the spec requires. The chair's power over
+    her requests is never invisible to her: this page is where she sees it."""
+    rows = []
+    acted = {a.request_id: a for a in queue.actions if not a.undone}
+    undone = {a.request_id: a for a in queue.actions if a.undone}
+    for item in queue.items:
+        r = item.request
+        action = acted.get(r.request_id)
+        if action:
+            past = {"approve": "approved", "reject": "rejected", "edit": "edited"}[action.action]
+            standing = f"{past} by the board chair"
+        elif r.request_id in undone:
+            standing = "in the chair's queue — an action was undone inside the 15 seconds"
+        else:
+            standing = "in the chair's queue, checked, waiting"
+        checks = "".join(f"<li>{c}</li>" for c in item.checks)
+        rows.append(f'<div class="card"><h3>Trip request, {r.destination}</h3>'
+                    f"<p>{r.purpose}. {r.dates}. {r.estimate}.</p>"
+                    f"<p><b>{standing}</b> — submitted {item.submitted}.</p>"
+                    f'<ul class="rows">{checks}</ul></div>')
+    log_lines = queue.ceo_report(today)
+    log_html = ""
+    if log_lines:
+        lines = "".join(f"<li>{line['request_id']}: {line['action']}, at {line['at'][11:16]}</li>"
+                        for line in log_lines)
+        log_html = ('<div class="card"><h3>From the chair, today</h3>'
+                    f"<ul>{lines}</ul></div>")
+    return ('<section class="subpage-content" data-content="trip-requests">'
+            "<p>The CEO never approves her own — every request here routes to the board chair, "
+            "and what the chair does with it is reported back the same day.</p>"
+            + ("".join(rows) if rows else
+               '<p class="empty-note">No trip requests — the page fills when one is made, not before.</p>')
+            + log_html + "</section>")
+
+
 def terminated_content(state_root: Path) -> str:
     """The Terminated page: every project that has ended, with the lessons
     column the design requires — the lessons are not decoration, they are

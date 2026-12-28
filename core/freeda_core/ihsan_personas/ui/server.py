@@ -244,6 +244,9 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                               if i.function == meta["function"]]
                 from .subpage_content import enrichments
                 extra = enrichments(loop.root, today).get(self.path, "")
+                if self.path == "/p/my-office/travel-expenses/trip-requests":
+                    from .subpage_content import trip_requests_content
+                    extra = trip_requests_content(portal_records()["chair_queue"], today) + extra
                 primary = PRIMARY_ACTIONS.get(self.path, "")
                 frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"] or meta["entry"], area_items,
                                              content_html=extra, primary_action=primary)
@@ -437,6 +440,18 @@ def perform_portal_action(path: str, payload: dict) -> dict:
         return {"saved": comment.comment_id,
                 "deletion": ("deleted 30 days after the meeting" if private
                              else "kept 7 years")}
+    if path == "/portal/api/chair-undo":
+        queue = records["chair_queue"]
+        request_id = str(payload.get("request", ""))
+        open_actions = [a for a in queue.actions
+                        if a.request_id == request_id and not a.undone]
+        if not open_actions:
+            return {"refused": "nothing to undo — no action stands against this request"}
+        try:
+            queue.undo(open_actions[-1], dt.now())
+        except Exception as refusal:
+            return {"refused": str(refusal)}
+        return {"undone": request_id}
     if path == "/portal/api/chair-action":
         action = str(payload.get("action", ""))
         request_id = str(payload.get("request", ""))
@@ -481,8 +496,10 @@ def render_portal_page(path: str) -> str:
         if not open_items:
             from .surfaces.portal import portal_chrome
             done = acted[list(acted)[-1]] if acted else None
-            detail = (f'<p class="note">You {done.action}d it — recorded with what you saw and '
-                      'when, reported to the CEO today.</p>' if done else "")
+            detail = (f'<p class="note">You {dict(approve='approved', reject='rejected', edit='edited')[done.action]} it — recorded with what you saw and '
+                      'when, reported to the CEO today.</p>'
+                      f'<p><button class="btn-light" data-chair-undo="{done.request_id}">'
+                      "Undo — within 15 seconds</button></p>" if done else "")
             return portal_chrome(demo_member(chair=True),
                                  '<h1>Nothing waiting</h1><div class="card"><p>The queue is empty — '
                                  'the honest state, not a placeholder.</p></div>' + detail,

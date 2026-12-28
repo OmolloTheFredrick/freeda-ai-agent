@@ -56,6 +56,19 @@ document.addEventListener('click', async (event) => {
     const result = await portalPost('/portal/api/chair-action',
       {action: chair.dataset.chairAction, request: chair.dataset.request});
     if (!result.refused) window.location.reload();
+    return;
+  }
+  // the 15 seconds are the kernel's, not the button's: the press always posts,
+  // and when they have passed the refusal says so — that answer is the mechanism
+  const undo = event.target.closest('[data-chair-undo]');
+  if (undo) {
+    const result = await portalPost('/portal/api/chair-undo', {request: undo.dataset.chairUndo});
+    if (result.refused) {
+      undo.insertAdjacentText('afterend', ' ' + result.refused);
+      undo.remove();
+      return;
+    }
+    window.location.reload();
   }
 });
 
