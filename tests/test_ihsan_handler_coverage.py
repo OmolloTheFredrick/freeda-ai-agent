@@ -35,7 +35,7 @@ def test_wave_1_ia_core_is_covered(tmp_path):
 def test_the_coverage_gap_is_counted_not_hidden(tmp_path):
     # the exact gap as of 2026-12-28: shrink it, don't let it grow silently
     missing = all_skill_ids() - registered_skill_ids(tmp_path)
-    assert len(missing) <= 41, (
+    assert len(missing) <= 34, (
         f"handler coverage regressed: {sorted(missing)}")
     # and the wave-1 EA handlers stay registered
     have = registered_skill_ids(tmp_path)
