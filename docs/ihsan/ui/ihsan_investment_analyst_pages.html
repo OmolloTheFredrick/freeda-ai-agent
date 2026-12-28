@@ -102,7 +102,7 @@ var HINT={tasks:'Compare two deals',pipeline:'Which deals are stalled?',project:
 var NAVG=[['p','Projects',1,[['pipeline','In pipeline'],['active','Active investments'],['hold','On hold'],['terminated','Terminated']]],['f','Performance and impact',1,[['performance','Business performance'],['impact','Impact'],['value','Portfolio value']]],['c','Capital raising',0,[['cr','Overview'],['prospects','Prospects'],['agreements','Agreements and pledges'],['reporting','Reporting to funders'],['documents','Fundraising documents']]]];
 var OTHER={dashboard:'Dashboard',needs:'Needs you',gov:'Governance and operations (Chief of Staff)',office:'My office (EA)',files:'Files and documents',log:'Activity log',settings:'Settings'};
 
-function nav(pg){var sec=SEC[pg],h='<a href="/" class="'+(pg==='dashboard'?'on':'')+'">Dashboard</a><a href="#needs" class="'+(pg==='needs'?'on':'')+'"><span>Needs you</span><span class="bd">16</span></a>'+
+function nav(pg){var sec=SEC[pg],h='<a href="/" class="'+(pg==='dashboard'?'on':'')+'">Dashboard</a><a href="/#needs" class="'+(pg==='needs'?'on':'')+'"><span>Needs you</span><span class="bd">16</span></a>'+
  '<div class="gh" style="margin-top:8px"><span><i class="sq" style="background:#0f6f58"></i>Investments (Investment Analyst)</span><span class="ar">▼</span></div>'+
  '<a href="#tasks" class="'+(pg==='tasks'?'on':'')+'">Investment Analyst tasks</a>';
  NAVG.forEach(function(g){var open=sec===g[0];h+='<a href="#'+g[3][0][0]+'" style="'+(open?'font-weight:600':'')+'"><span>'+g[1]+'</span><span style="display:flex;align-items:center">'+(g[2]?'<span class="ct">1</span>':'')+'<span class="ar">'+(open?'▼':'▶')+'</span></span></a>';

@@ -121,7 +121,7 @@ var TREE=[['Calendar',1,[['cal-week','This week'],['cal-approve','Meeting times 
 var OTHER={dashboard:'Dashboard',needs:'Needs you',gov:'Governance and operations (Chief of Staff)',files:'Files and documents',log:'Activity log',settings:'Settings'};
 var IA='ihsan_investment_analyst_pages.html#tasks';
 function nav(pg){var sec=(pg.indexOf('-')>0?pg.split('-')[0]:'x'),a=function(r,t,x){return '<a href="#'+r+'" class="'+(pg===r?'on':'')+'" style="'+(x||'')+'">'+t+'</a>'};
- var h='<a href="/" class="'+(pg==='dashboard'?'on':'')+'">Dashboard</a>'+'<a href="#needs" class="'+(pg==='needs'?'on':'')+'"><span>Needs you</span><span class="bd">16</span></a>'+
+ var h='<a href="/" class="'+(pg==='dashboard'?'on':'')+'">Dashboard</a>'+'<a href="/#needs" class="'+(pg==='needs'?'on':'')+'"><span>Needs you</span><span class="bd">16</span></a>'+
  '<a href="'+IA+'" style="margin-top:8px;font-weight:600"><span><i class="sq" style="background:#0f6f58"></i>Investments (Investment Analyst)<i class="dot"></i></span><span class="ar">▶</span></a>'+
  '<a href="#gov" class="'+(pg==='gov'?'on':'')+'" style="font-weight:600"><span><i class="sq" style="background:#f0a020"></i>Governance and operations (Chief of Staff)<i class="dot"></i></span><span class="ar">▶</span></a>'+
  '<div class="gh" style="margin-top:2px"><span><i class="sq" style="background:#1d5fb0"></i>My office (EA)</span><span class="ar">▼</span></div>'+a('tasks','Executive Assistant tasks');
