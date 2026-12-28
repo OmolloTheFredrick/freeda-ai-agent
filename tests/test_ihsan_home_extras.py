@@ -25,7 +25,7 @@ def item(iid, needs_ceo=True, urgency="important", **kw):
 def test_the_greeting_counts_need_you_and_critical():
     scan = scan_with([item("a"), item("b", urgency="critical"), item("c", needs_ceo=False)])
     html = render_home(scan, HomeExtras(now=time(9, 0)))
-    assert "Good morning. 2 things need you, 1 of them critical" in html
+    assert "Good morning. 2 things need you, 2 of them today" in html
 
 
 def test_greeting_follows_the_time_of_day():

@@ -18,26 +18,52 @@ from ..escalation import effective_urgency
 from ..scan_cycle import ScanResult
 
 
+CARD_ROUTES = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}
+
+
 def _card(function: str, counts: dict[str, int]) -> str:
-    spec = FUNCTIONS[function]
+    """One colour card as the design draws it: the function's colour, its name,
+    how many need her, and the critical count as a chip on the colour — never
+    a white strip shouting inside the card."""
+    route = CARD_ROUTES[function]
+    critical = counts["critical"]
+    chip = (f'<span class="critical-chip">{critical} critical</span>' if critical
+            else '<span class="critical-chip none">0 critical</span>')
     return (
-        f'<div class="card" data-function="{function}" '
-        f'style="background:{spec["colour"]};color:{spec["text"]}">'
-        f'<h3>{escape(function.replace("-", " ").title())}</h3>'
-        f'<p class="needs-ceo">{counts["needs-ceo"]} need you</p>'
-        f'<p class="critical" style="color:red;background:white">{counts["critical"]} critical</p>'
-        f"</div>"
+        f'<a class="colour-card" data-function="{function}" href="{route}">'
+        f'<span class="card-title">{escape(function.replace("-", " ").title())}</span>'
+        f'<span class="need-count">{counts["needs-ceo"]} need you</span>'
+        f'<span class="card-foot">{chip}<span class="open-link">Open &#8594;</span></span>'
+        f"</a>"
     )
 
 
+# the action word each type label earns — the design's fixed vocabulary
+ACTION_WORDS = {"approval": "Review", "decision": "Decide", "alert": "Open",
+                "deadline": "Open", "message": "Open"}
+
+
 def _item_row(item, today) -> str:
+    """One item as the design draws it: colour strip by function, type chip,
+    bold title, when it is due, and one button to act — never two."""
     urgency = effective_urgency(item, today)
-    due = item.due.isoformat() if item.due else ""
+    if item.due and item.due < today:
+        when = f'<span class="item-when overdue">Overdue</span>'
+    elif item.due == today:
+        when = '<span class="item-when overdue">Now</span>'
+    elif item.due:
+        when = f'<span class="item-when">{escape(item.due.isoformat())}</span>'
+    else:
+        when = '<span class="item-when"></span>'
+    action = ACTION_WORDS.get(item.type_label, "Open")
+    action_key = "open-review" if action == "Review" else action.lower()
     return (
-        f'<li class="item" data-urgency="{urgency}" data-type="{item.type_label}">'
-        f'<span class="type-label">{escape(item.type_label)}</span> '
-        f'<span class="title">{escape(item.title)}</span> '
-        f'<span class="due">{escape(due)}</span>'
+        f'<li class="item item-{item.function}" data-item="{escape(item.item_id)}"'
+        f' data-urgency="{urgency}" data-type="{item.type_label}" data-function="{item.function}">'
+        f'<span class="type-chip">{escape(item.type_label)}</span>'
+        f'<span class="item-body"><span class="item-title">{escape(item.title)}</span></span>'
+        f'{when}'
+        f'<button class="btn-act" data-action="{action_key}" data-item="{escape(item.item_id)}">{action}</button>'
         f"</li>"
     )
 
@@ -119,8 +145,12 @@ def render_home(scan: ScanResult, extras: HomeExtras | None = None) -> str:
     groups = scan.needs_you
     total = sum(scan.counts[f]["needs-ceo"] for f in scan.counts)
     critical = sum(scan.counts[f]["critical"] for f in scan.counts)
+    overdue_count = len(groups.overdue)
     greeting = (f"Good {greeting_word(extras.now)}. {total} things need you"
-                + (f", {critical} of them critical" if critical else ""))
+                + (f", {sum(1 for i in groups.today if i.needs_ceo)} of them today"
+                   if any(i.needs_ceo for i in groups.today) else "")
+                + (f', <span class="overdue-note">{overdue_count} '
+                   f'{"is" if overdue_count == 1 else "are"} overdue</span>' if overdue_count else ""))
     cards = "".join(
         _card(function, scan.counts[function])
         for function in ("investments", "governance", "my-office")

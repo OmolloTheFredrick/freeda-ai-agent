@@ -19,6 +19,7 @@ from pathlib import Path
 from .interactions import CardActions
 from .items import Item
 from .daily_loop import DailyLoop
+from .surfaces.chrome import chromify
 from .surfaces.home import render_home
 
 BANNER = ('<div class="prototype-banner" style="background:#8a6d1d;color:#fff;padding:4px 8px;'
@@ -137,13 +138,36 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             self.wfile.write(body)
 
         def do_GET(self) -> None:  # noqa: N802 - stdlib naming
+            if self.path.startswith("/static/"):
+                self._send_static(self.path)
+                return
             page = ROUTES.get(self.path)
+            scan = loop.tick(today)
+            counts = {f: c["needs-ceo"] for f, c in scan.counts.items()}
+            total = scan.ceo_badge_count
+            label = today.strftime("%A, %B %-d")
             if self.path in ("/", "/home"):
-                self._send_html(compose_home(loop, today))
+                self._send_html(chromify(compose_home(loop, today), "/", counts=counts,
+                                         total=total, today_label=label))
             elif page is not None:
-                self._send_html(BANNER + page(loop, today))
+                self._send_html(chromify(BANNER + page(loop, today), self.path, counts=counts,
+                                         total=total, today_label=label))
             else:
                 self.send_error(404)
+
+        def _send_static(self, path: str) -> None:
+            name = path.rsplit("/", 1)[-1]
+            asset = Path(__file__).parent / "static" / name
+            if not asset.exists() or name not in ("ihsan.css", "ihsan.js"):
+                self.send_error(404)
+                return
+            body = asset.read_bytes()
+            self.send_response(200)
+            kind = "text/css" if name.endswith(".css") else "application/javascript"
+            self.send_header("Content-Type", f"{kind}; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib naming
             if self.path == "/action":
