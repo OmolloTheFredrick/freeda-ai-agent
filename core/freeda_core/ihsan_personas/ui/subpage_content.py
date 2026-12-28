@@ -74,6 +74,7 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
     """Path -> real content html, for every subpage that has a kernel today."""
     return {
         "/p/governance/companies/new-companies": new_companies_content(state_root, today),
+        "/p/investments/projects/terminated": terminated_content(state_root),
         "/p/my-office/board-committee-meetings/in-person-board-meetings":
             board_checklist_content(state_root, "in-person"),
         "/p/my-office/board-committee-meetings/online-board-meetings":
@@ -161,6 +162,48 @@ def render_process_stepper(steps, states, label, colour):
     return render_stepper(
         [{"name": step, "state": states.get(step, "not-started")} for step in steps],
         colour=colour, label=label)
+
+
+# the demo's terminated deals — every one keeps its full file and a short
+# lessons-learned note, which the agent uses when it screens new deals. The
+# fisheries lesson is the one the screening gate reads.
+TERMINATED_DEALS = (
+    {"project": "Red Sea Fisheries JV", "sector": "fisheries", "how_it_ended": "closed",
+     "when": "March 2025", "result": "Loss of USD 140,000",
+     "lessons": "cold-chain cost overruns killed the margin — independent cost evidence "
+                "before the model, not after"},
+    {"project": "Kismayo cold-store pilot", "sector": "fisheries", "how_it_ended": "completed",
+     "when": "October 2024", "result": "Delivered as planned",
+     "lessons": "the partner's existing customer contracts were what made it bankable"},
+    {"project": "Gedo feedlot", "sector": "livestock", "how_it_ended": "sold",
+     "when": "June 2025", "result": "Return of 11% against 14% planned",
+     "lessons": "feed-price volatility needs a stress case, not a footnote"},
+)
+
+
+def terminated_content(state_root: Path) -> str:
+    """The Terminated page: every project that has ended, with the lessons
+    column the design requires — the lessons are not decoration, they are
+    what the screening gate reads before a new deal in the same sector may
+    proceed."""
+    rows = []
+    for deal in TERMINATED_DEALS:
+        rows.append("<tr>"
+                    f"<td><b>{deal['project']}</b></td>"
+                    f"<td>{deal['sector']}</td>"
+                    f"<td>{deal['how_it_ended']}</td>"
+                    f"<td>{deal['when']}</td>"
+                    f"<td>{deal['result']}</td>"
+                    f"<td class=\"lessons\">{deal['lessons']}</td>"
+                    "</tr>")
+    return ('<section class="subpage-content" data-content="terminated">'
+            "<p>Every project that has ended: completed, sold, exited or closed.</p>"
+            '<div class="tw"><table><thead><tr><th>Project</th><th>Sector</th>'
+            "<th>How it ended</th><th>When</th><th>Result</th><th>Lessons</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table></div>"
+            '<p class="rule-note">Each keeps its full file and a short lessons-learned note, '
+            "which the agent uses when it screens new deals.</p>"
+            "</section>")
 
 
 def procurement_content(state_root: Path) -> str:
