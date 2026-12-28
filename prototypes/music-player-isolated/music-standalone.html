@@ -241,7 +241,7 @@ function fmt(s, pad) {
 function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function fillRange(el, p, b) { el.style.setProperty('--p', p + '%'); if (b !== undefined) el.style.setProperty('--b', b + '%'); }
 let toastT;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
+function toast(msg, icon) { const t = $('toast'); t.textContent = ''; if (icon) { const sp = document.createElement('span'); sp.innerHTML = icon + ' '; t.appendChild(sp); } t.appendChild(document.createTextNode(msg)); t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2200); }
 function typing(ev) { const t = ev.target; return t && (t.tagName === 'INPUT' && t.type === 'text'); }
 function api() { return window.pywebview && window.pywebview.api; }
 
@@ -299,7 +299,7 @@ function setTimes(c, d) { $('cur').textContent = fmt(c); $('dur').textContent = 
 const seeks = [$('seek'), $('mseek')];
 function syncSeek(val, p) { for (const el of seeks) { el.value = val; fillRange(el, p); } }
 
-function setStatus(msg, err) { const s = $('st'); s.textContent = msg || ''; s.className = err ? 'err' : ''; }
+function setStatus(msg, err, icon) { const s = $('st'); s.textContent = ''; if (icon) { const sp = document.createElement('span'); sp.innerHTML = icon + ' '; s.appendChild(sp); } s.appendChild(document.createTextNode(msg || '')); s.className = err ? 'err' : ''; }
 
 function showTrack(t) {
   $('tt').textContent = t ? (t.title || 'Untitled') : 'Nothing playing';
@@ -332,7 +332,7 @@ function row(t, i, isResult) {
   const act = !isResult && i === S.index;
   const ix = act ? '<span class="eq' + (playing() ? ' on' : '') + '"><i></i><i></i><i></i></span>' : (isResult ? '' : (i + 1));
   const tail = isResult ? '<button class="add" data-add="' + i + '" title="Add to queue">+</button>'
-                        : '<button class="rm" data-rm="' + i + '" title="Remove">✕</button>';
+                        : '<button class="rm" data-rm="' + i + '" title="Remove"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>';
   return '<div class="trk' + (act ? ' act' : '') + '" data-i="' + i + '"><div class="ix">' + ix + '</div>' +
     '<div class="tm"><div class="t1">' + esc(t.title) + '</div><div class="t2">' + esc(t.artist) + '</div></div>' +
     '<div class="d">' + (t.duration ? fmt(t.duration) : '') + '</div>' + tail + '</div>';
@@ -394,7 +394,7 @@ async function playIndex(i, o) {
     if (t !== token) return;
     if (e && e.name === 'AbortError') return;
     if (e && e.name === 'NotAllowedError') { setStatus('Press play to start'); renderTransport(); return; }
-    fails++; setStatus('⚠ ' + (e.message || e), true);
+    fails++; setStatus((e.message || e), true, ICON);
     if (fails <= 3 && S.index < S.queue.length - 1) setTimeout(() => { if (t === token) next(true); }, 1400);
   }
   sync();
@@ -459,7 +459,7 @@ $('addbar').addEventListener('submit', async (ev) => {
       const r = await api().search(q); if (r.error) throw new Error(r.error);
       results = r.entries; resultsFor = q; mode = 'results'; listOpen = true; render();
     }
-  } catch (e) { toast('⚠ ' + (e.message || e)); }
+  } catch (e) { toast((e.message || e), ICON); }
   go.disabled = false; go.textContent = 'Go';
 });
 function showAddBar(show) {
@@ -530,7 +530,7 @@ a.addEventListener('ended', () => {
 a.addEventListener('error', () => {
   const t = cur(); if (!t || !a.getAttribute('src')) return;
   if (retried !== t.url) { retried = t.url; setStatus('Refreshing stream…'); playIndex(S.index, {fresh: true, at: a.currentTime, fromHistory: true}); }
-  else setStatus('⚠ Could not play this track', true);
+  else setStatus('Could not play this track', true, ICON);
 });
 
 // ---- menu

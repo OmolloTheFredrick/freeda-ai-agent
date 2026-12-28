@@ -362,7 +362,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       <Pressable focusable accessibilityRole="button" accessibilityLabel={`Play ${item.title}`}
         onPress={() => play(item)}
         style={({ focused }) => [styles.rowMain, focused && styles.rowFocused]}>
-        <Text style={[styles.rowIndex, active && styles.rowIndexActive]}>{active ? '▶' : at + 1}</Text>
+        <Text style={[styles.rowIndex, active && styles.rowIndexActive]}>{active ? <Ionicons name="play" size={12} color="#eaf4ff" /> : at + 1}</Text>
         {item.thumb ? <Image source={{ uri: item.thumb }} style={styles.rowThumb} /> : (
           <View style={[styles.rowThumb, styles.rowThumbEmpty]}>
             <Ionicons name={musicMode ? 'musical-note' : 'videocam'} size={14} color="#7d94b5" />
@@ -375,7 +375,7 @@ export function MediaLibrary({ kind, onPlay, onClose }: Props) {
       </Pressable>
       <Pressable focusable accessibilityRole="button" accessibilityLabel={`Remove ${item.title}`}
         onPress={onRemove} style={({ focused }) => [styles.removeButton, focused && styles.removeFocused]}>
-        <Text style={styles.removeLabel}>✕</Text>
+        <Ionicons name="close" size={14} color="#f0b9b9" />
       </Pressable>
     </View>
   );

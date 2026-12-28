@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { PlayGlyph } from './PlayGlyph';
@@ -182,7 +183,7 @@ export default function RadioWidget({ streamUrl, stationName, loading, error, on
             onPress={close}
             accessibilityLabel="Close player"
           >
-            <Text style={styles.closeIcon}>✕</Text>
+            <Ionicons name="close" size={16} color="#eaf1ff" />
           </TouchableOpacity>
         </View>
       </View>

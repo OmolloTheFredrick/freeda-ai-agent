@@ -46,7 +46,7 @@ export const APPS: AppEntry[] = [
     desc: 'Video player',
     categories: ['media'],
     launchUrl: 'freedavideo://open',
-    badge: '▶',
+    badge: 'V',
     accent: '#38BDF8',
   },
   {
@@ -64,7 +64,7 @@ export const APPS: AppEntry[] = [
     desc: 'Music player',
     categories: ['media'],
     launchUrl: 'freedamusic://open',
-    badge: '♫',
+    badge: 'MU',
     accent: '#F472B6',
   },
   {
@@ -82,7 +82,7 @@ export const APPS: AppEntry[] = [
     desc: 'Watch videos',
     categories: ['media'],
     package: 'com.google.android.youtube.tv',
-    badge: '▶',
+    badge: 'Y',
     accent: '#FF0033',
   },
   {

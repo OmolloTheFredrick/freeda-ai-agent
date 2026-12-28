@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { SharedVideoItem } from './mediaGateway';
@@ -72,7 +73,7 @@ export function QueuePanel({
                     style={({ focused }) => [styles.rowMain, focused && styles.rowFocused]}
                   >
                     <Text style={[styles.rowIndex, active && styles.rowIndexActive]}>
-                      {active ? (playing ? '❚❚' : '▶') : at + 1}
+                      {active ? <Ionicons name={playing ? 'pause' : 'play'} size={12} color="#eaf4ff" /> : at + 1}
                     </Text>
                     <View style={styles.rowText}>
                       <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
@@ -81,7 +82,7 @@ export function QueuePanel({
                   </Pressable>
                   <Pressable focusable accessibilityRole="button" accessibilityLabel={`Remove ${item.title}`}
                     onPress={() => onRemove(item)} style={({ focused }) => [styles.removeButton, focused && styles.removeFocused]}>
-                    <Text style={styles.removeLabel}>✕</Text>
+                    <Ionicons name="close" size={14} color="#f0b9b9" />
                   </Pressable>
                 </View>
               );

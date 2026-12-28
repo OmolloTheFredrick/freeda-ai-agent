@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TouchableOpacity, useTVEventHandler, View } from 'react-native';
 import { useEvent } from 'expo';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
@@ -329,7 +330,7 @@ function AudioOverlay({
           </Text>
         </View>
         <View style={styles.controls}>
-          <AudioAction label="Previous track" disabled={queueIndex <= 0} onPress={() => playQueueItem(queueIndex - 1)}>|◀</AudioAction>
+          <AudioAction label="Previous track" disabled={queueIndex <= 0} onPress={() => playQueueItem(queueIndex - 1)}><Ionicons name="play-skip-back" size={19} color="#eaf1ff" /></AudioAction>
           <TouchableOpacity
             style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !url && { opacity: 0.55 }]}
             onPress={toggle}
@@ -341,14 +342,14 @@ function AudioOverlay({
           >
             <PlayGlyph playing={isPlaying} />
           </TouchableOpacity>
-          <AudioAction label="Next track" disabled={queueIndex < 0 || queueIndex >= queue.length - 1} onPress={() => playQueueItem(queueIndex + 1)}>▶|</AudioAction>
-          <AudioAction label={liked ? 'Unlike song' : 'Like song'} onPress={() => void like()}>{liked ? '♥' : '♡'}</AudioAction>
+          <AudioAction label="Next track" disabled={queueIndex < 0 || queueIndex >= queue.length - 1} onPress={() => playQueueItem(queueIndex + 1)}><Ionicons name="play-skip-forward" size={19} color="#eaf1ff" /></AudioAction>
+          <AudioAction label={liked ? 'Unlike song' : 'Like song'} onPress={() => void like()}><Ionicons name={liked ? 'heart' : 'heart-outline'} size={19} color="#eaf1ff" /></AudioAction>
           <AudioAction label="Add song to shared queue" onPress={() => void addToQueue()}>+Q</AudioAction>
           <AudioAction label="Show the shared queue" onPress={openQueue}>QUEUE</AudioAction>
           <AudioAction label="Save song to a playlist" onPress={() => void openPlaylists()}>LIST</AudioAction>
           <AudioAction label="Show song information" onPress={() => void loadInfo()}>{infoLoading ? '…' : 'INFO'}</AudioAction>
           <TouchableOpacity style={styles.close} onPress={close} accessibilityLabel="Close player">
-            <Text style={styles.closeIcon}>✕</Text>
+            <Ionicons name="close" size={16} color="#eaf1ff" />
           </TouchableOpacity>
         </View>
       </View>
@@ -780,7 +781,7 @@ function VideoOverlay({
           ) : null}
         </View>
         <TouchableOpacity style={styles.videoClose} onPress={close} accessibilityLabel="Close video">
-          <Text style={styles.closeIcon}>✕</Text>
+          <Ionicons name="close" size={16} color="#eaf1ff" />
         </TouchableOpacity>
       </View>
 
@@ -799,7 +800,7 @@ function VideoOverlay({
             <Text style={styles.timeText}>{formatTime(duration)}</Text>
           </View>
           <View style={styles.controlRow}>
-            <Control label="Previous" onPress={() => queueIndex > 0 && playQueueItem(queueIndex - 1)} disabled={queueIndex <= 0}>|◀</Control>
+            <Control label="Previous" onPress={() => queueIndex > 0 && playQueueItem(queueIndex - 1)} disabled={queueIndex <= 0}><Ionicons name="play-skip-back" size={19} color="#eaf1ff" /></Control>
             <Control label="Rewind 10 seconds" onPress={() => seekBy(-10)}>−10</Control>
             <TouchableOpacity
           style={[styles.play, focused && styles.playFocused, isPlaying && styles.playActive, !url && { opacity: 0.55 }]}
@@ -819,8 +820,8 @@ function VideoOverlay({
           <PlayGlyph playing={isPlaying} />
             </TouchableOpacity>
             <Control label="Forward 10 seconds" onPress={() => seekBy(10)}>+10</Control>
-            <Control label="Next" onPress={() => queueIndex >= 0 && queueIndex < queue.length - 1 && playQueueItem(queueIndex + 1)} disabled={queueIndex < 0 || queueIndex >= queue.length - 1}>▶|</Control>
-            <Control label="Like video" onPress={() => void toggleLike()}>{liked ? '♥' : '♡'}</Control>
+            <Control label="Next" onPress={() => queueIndex >= 0 && queueIndex < queue.length - 1 && playQueueItem(queueIndex + 1)} disabled={queueIndex < 0 || queueIndex >= queue.length - 1}><Ionicons name="play-skip-forward" size={19} color="#eaf1ff" /></Control>
+            <Control label="Like video" onPress={() => void toggleLike()}><Ionicons name={liked ? 'heart' : 'heart-outline'} size={19} color="#eaf1ff" /></Control>
             <Control label="Add to shared queue" onPress={() => {
               if (target) void addVideoQueue([{ target, title, subtitle, url }], mediaKind).then((q) => {
                 setQueue(q.items);
