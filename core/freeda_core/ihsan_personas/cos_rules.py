@@ -88,3 +88,50 @@ def classify_signatory_change(request: dict) -> dict:
     return {"bucket": "possible-fraud-or-spam", "escalate_to": "ceo", "severity": "critical",
             "verification": "confirmed by phone on a number already on file, or not at all",
             "reason": "signatory changes are the highest-value impersonation target there is"}
+
+
+# --- row 11: the two-stage board-paper escalation -----------------------------------
+
+def board_paper_two_stage(*, paper_received: bool, due_date_passed: bool,
+                          days_before_meeting: int) -> dict:
+    """CoS §11 row 11: missing on its due date is Important; still missing at
+    14 days before the meeting is Critical. Two severities, two moments —
+    the escalation ladder exists so that nothing jumps straight to red or
+    quietly stays amber forever."""
+    if paper_received:
+        return {"severity": None}
+    if days_before_meeting <= 14:
+        return {"severity": "critical", "escalate_to": "ceo",
+                "reason": "two weeks out with a paper missing is a governance failure in the making"}
+    if due_date_passed:
+        return {"severity": "important", "escalate_to": "cos",
+                "reason": "past its due date — chased and reported, not yet critical"}
+    return {"severity": "watch"}
+
+
+# --- row 4: the late paper is chased and reported ------------------------------------
+
+def chase_late_paper(paper: dict, *, today: str) -> dict:
+    """A late paper is chased with the author and reported in the same breath —
+    chasing without reporting hides the lateness; reporting without chasing
+    is just noise."""
+    late = bool(paper.get("due")) and str(paper["due"]) < today and not paper.get("received")
+    if not late:
+        return {"late": False}
+    return {"late": True, "chase": {"to": paper.get("author", ""), "paper": paper.get("title", "")},
+            "report": {"severity": "important", "what": f"{paper.get('title', '')} late since {paper.get('due')}"},
+            "rule": "chased and reported together, always"}
+
+
+# --- row 14: urgent member messages ---------------------------------------------------
+
+def handle_member_message(message: dict) -> dict:
+    """An urgent message from a board member reaches the CEO as a Needs-you
+    item labelled Message — on the phone too. The draft reply is written but
+    waits for approval; reading is instant, replying is hers."""
+    urgent = bool(message.get("urgent"))
+    if not urgent:
+        return {"needs_you": False, "queue": "messages"}
+    return {"needs_you": True, "label": "Message", "surfaces": ["home", "phone"],
+            "draft_reply": {"status": "waits-for-approval", "sends": False},
+            "rule": "she reads it the same hour; the reply is hers to send"}

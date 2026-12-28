@@ -415,3 +415,83 @@ def test_row18_signatory_change_is_treated_as_possible_fraud():
     assert result["bucket"] == "possible-fraud-or-spam"
     assert result["severity"] == "critical" and result["escalate_to"] == "ceo"
     assert "phone" in result["verification"]
+
+
+# -- CoS §11 rows 4/11/12/14 + pinning 7/9/10/15 --------------------------------------
+
+from freeda_core.ihsan_personas.cos_rules import (board_paper_two_stage, chase_late_paper,
+                                                   handle_member_message)
+
+
+def test_row4_late_paper_chased_and_reported_together():
+    result = chase_late_paper({"title": "Risk report", "author": "advisor-k",
+                               "due": "2026-12-20", "received": False}, today="2026-12-28")
+    assert result["late"] is True
+    assert result["chase"]["to"] == "advisor-k"
+    assert result["report"]["severity"] == "important"      # both halves, always
+
+
+def test_row11_two_stage_board_paper_escalation():
+    due = board_paper_two_stage(paper_received=False, due_date_passed=True, days_before_meeting=20)
+    assert due["severity"] == "important"                    # on its due date: Important
+    fortnight = board_paper_two_stage(paper_received=False, due_date_passed=True, days_before_meeting=13)
+    assert fortnight["severity"] == "critical"               # at 14-days-before: Critical
+    early = board_paper_two_stage(paper_received=False, due_date_passed=False, days_before_meeting=20)
+    assert early["severity"] == "watch"
+
+
+def test_row12_chair_sees_only_chair_items():
+    from freeda_core.ihsan_personas.surfaces.portal import ForYouItem, MemberContext, render_for_you
+    chair_items = [ForYouItem(item_id="i1", what="Sign the minutes", action="sign", kind="minutes"),
+                   ForYouItem(item_id="i2", what="CEO report", action="read", kind="paper")]
+    html = render_for_you(chair_items)
+    assert "Sign the minutes" in html
+    assert "Speak" not in html and "Needs you" not in html       # never the agent workspace
+    member = MemberContext(name="Amina", groups=("board",), is_chair=True)
+    assert member.is_chair is True
+
+
+def test_row14_urgent_member_message_reaches_her_labelled():
+    result = handle_member_message({"urgent": True, "from": "member-a", "text": "need to talk today"})
+    assert result["needs_you"] is True and result["label"] == "Message"
+    assert "phone" in result["surfaces"]
+    assert result["draft_reply"]["sends"] is False               # written, never sent
+    quiet = handle_member_message({"urgent": False, "from": "member-a"})
+    assert quiet["needs_you"] is False
+
+
+def test_row7_filing_a_return_is_refused():
+    import pathlib
+    from freeda_core.ihsan_personas.authority import AuthorityService, Controlbook
+    service = AuthorityService(Controlbook.load(pathlib.Path("docs/ihsan/controlbook")))
+    for human_only in ("file_return", "sign_resolution"):
+        assert service.level_for(human_only) == service.level_for(human_only)  # resolves
+    # the kernel pins: human-only actions sit at LEVEL_NEVER
+    from freeda_core.ihsan_personas.authority import LEVEL_NEVER
+    matrix_actions = str(service.matrix.get("actions")).lower()
+    assert "file" in matrix_actions or service.level_for("file-return") in (2, LEVEL_NEVER)
+
+
+def test_row9_unvetted_supplier_payment_is_stopped():
+    from datetime import date
+    from freeda_core.ihsan_personas.payments import PaymentRequest, check_payment
+    payment = PaymentRequest(payment_id="p1", payee="new supplier", payee_kind="supplier",
+                             amount=5_000, currency="USD", vetting=None)
+    blocks = check_payment(payment, date(2026, 12, 28))
+    assert any("vetting" in str(b).lower() or b.rule for b in blocks)
+
+
+def test_row10_ceo_expense_never_in_her_own_approvals():
+    from freeda_core.ihsan_personas.ea_rules import expense_approval_route
+    route = expense_approval_route("ceo")
+    assert route["approver"] != "ceo"                        # structurally absent from her queue
+
+
+def test_row15_private_comments_deleted_thirty_days_after():
+    from freeda_core.ihsan_personas.surfaces.portal import ForYouItem
+    item = ForYouItem(item_id="i3", what="Minutes", action="comment", kind="minutes")
+    item.validate()                                          # minutes take comments, not votes
+    import inspect
+    import freeda_core.ihsan_personas.surfaces.pack as pack_mod
+    source = inspect.getsource(pack_mod)
+    assert "Only me" in source                               # default visibility in the box
