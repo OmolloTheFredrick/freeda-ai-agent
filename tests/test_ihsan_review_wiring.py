@@ -306,3 +306,47 @@ def test_ea_timeline_is_the_same_meetings_the_home_page_carries():
     ea = compose_function_pages(loop, today)["ea"]
     assert "IC preparation" in ea
     assert "Audit committee chair call" in ea
+
+
+# ---- the portal visual pass ----
+
+def portal_home_html():
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    return render_portal_page("/portal")
+
+
+def test_portal_home_messages_card_carries_the_threads():
+    """The design's messages card shows the threads themselves — the same
+    threads the messages page lists, never a parallel truth."""
+    html = portal_home_html()
+    assert "Could we speak before the 19th about item 5?" in html
+    assert "Thank you, see you on the 19th." in html
+    assert "All messages" in html
+
+
+def test_portal_home_renders_the_nine_papers_in_the_fixed_order():
+    """The pack agenda is on the home page as the design draws it: all nine
+    papers, in the fixed order, each with its purpose and state pill."""
+    from freeda_core.ihsan_personas.board_pack import PACK_ORDER
+    html = portal_home_html()
+    positions = [html.index(escape_for_html(title)) for title in
+                 ("Agenda", "Draft minutes of October 14", "Action list from October 14",
+                  "CEO report", "Investment committee report", "Audit and risk committee report",
+                  "Group finance report", "Strategy progress", "Reserved matters and resolutions")]
+    assert positions == sorted(positions), "the pack renders in the fixed agenda order"
+    assert len(PACK_ORDER) == 9
+    assert "Read ✓" in html and "Coming soon" in html and "Updated" in html
+    assert "page 4 corrected" in html  # the updated paper says what changed
+
+
+def escape_for_html(text):
+    from html import escape
+    return escape(text)
+
+
+def test_portal_updates_carry_the_dated_notices():
+    """Updates from Ihsan shows the official notices — one of them the fisheries
+    screening approval, coherent with the workspace's own fisheries memo."""
+    html = portal_home_html()
+    assert "Q1 quarterly meeting held" in html
+    assert "Screening note approved: [fisheries joint venture]" in html

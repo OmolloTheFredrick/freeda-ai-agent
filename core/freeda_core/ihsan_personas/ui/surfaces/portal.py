@@ -110,9 +110,14 @@ def render_for_you(items: list[ForYouItem]) -> str:
 
 
 def render_portal_home(member: MemberContext, items: list[ForYouItem],
-                       next_meeting: dict | None = None) -> str:
+                       next_meeting: dict | None = None, *,
+                       threads: list[dict] | None = None,
+                       papers_html: str = "",
+                       updates: list[dict] | None = None) -> str:
     """The portal home as the mockup draws it: the welcome line, the For-you
-    card left, the messages rail right."""
+    card left, the messages rail right — the rail's cards fed when the state
+    exists: the threads are the messages page's own, the pack agenda is the
+    fixed nine-paper order, the updates are Ihsan's official notices."""
     waiting = f"{len(items)} things are waiting for you" if items else "Nothing is waiting for you"
     when = escape(str(next_meeting.get("when", ""))) if next_meeting else ""
     sub = (f"Next board meeting {when}. <b>{waiting}.</b>" if next_meeting
@@ -127,8 +132,14 @@ def render_portal_home(member: MemberContext, items: list[ForYouItem],
                          'Continue reading</a>')
     rail = ""
     if member.unread_messages:
+        thread_rows = "".join(
+            f'<div class="row"><div class="x"><b>{escape(str(t.get("title", "")))}</b>'
+            f'<small>{escape(str(t.get("last", "")))}</small></div>'
+            f'<small class="mu">{escape(str(t.get("when", "")))}</small></div>'
+            for t in (threads or [])[:3])
         rail = (f'<div class="card top"><h2>Messages · {member.unread_messages} unread</h2>'
                 '<p class="note">Messages to you come first.</p>'
+                f'{thread_rows}'
                 '<a href="/portal/messages">All messages &#8594;</a></div>')
     meeting = ""
     if next_meeting:
@@ -143,7 +154,8 @@ def render_portal_home(member: MemberContext, items: list[ForYouItem],
         pack = ('<div class="card"><h2>Board pack</h2>'
                 f'<p class="note">Read {member.papers_read} of {member.papers_total} — '
                 'papers follow the agenda order; each appears as soon as it is ready. '
-                'Saved on your phone and tablet to read without internet.</p></div>')
+                'Saved on your phone and tablet to read without internet.</p>'
+                f'{papers_html}</div>')
     coming = ('<div class="card top"><h2>Coming up</h2>'
               '<div class="row"><div class="x"><b>Pack complete</b></div>'
               '<small>January 5; you will get one email</small></div>'
@@ -151,7 +163,13 @@ def render_portal_home(member: MemberContext, items: list[ForYouItem],
               '<small>January 12, 7 days before the meeting</small></div>'
               '<div class="row"><div class="x"><b>Reading reminder</b></div>'
               '<small>January 16, only if papers are still unread</small></div></div>')
+    update_rows = "".join(
+        f'<div class="row"><div class="x"><small class="mu">{escape(str(u.get("when", "")))}</small>'
+        f'<b>{escape(str(u.get("what", "")))}</b>'
+        f'<small>{escape(str(u.get("detail", "")))}</small></div></div>'
+        for u in (updates or []))
     updates = ('<div class="card"><h2>Updates from Ihsan</h2>'
+               f'{update_rows}'
                '<p class="note">Official notices from Ihsan. Each deal decision appears here '
                'within 7 days. Deals above the committee&#8217;s limits come to you as a '
                'resolution to vote on, with the full memo.</p></div>')

@@ -471,6 +471,23 @@ def perform_portal_action(path: str, payload: dict) -> dict:
     return {"error": f"no portal action at {path}"}
 
 
+def demo_portal_threads(access) -> list[dict]:
+    """The demo portal's threads — the spec's own examples. One list feeding
+    both the home card and the messages page: the two never disagree."""
+    threads = [
+        {"kind": "private", "title": "[Name]",
+         "last": "Could we speak before the 19th about item 5?", "when": "10:02",
+         "participants": [access.name, "[Name]"]},
+        {"kind": "group", "title": "Board",
+         "last": "Thank you, see you on the 19th.", "when": "09:12"},
+        {"kind": "paper-comment", "title": "Group finance report",
+         "last": "Answered: the cash forecast on page 4 is now corrected.", "when": "Yesterday"},
+        {"kind": "members-only", "title": "The directors, without the executive",
+         "last": "Before the evaluation item — a word among ourselves.", "when": "Tuesday"},
+    ]
+    return threads
+
+
 def render_portal_page(path: str) -> str:
     """The portal's demo pages — the spec's own example state, fed by the
     kernels wherever a kernel exists."""
@@ -487,10 +504,36 @@ def render_portal_page(path: str) -> str:
             ForYouItem("pack-1", "Board pack for January 19", "read",
                        due="By Jan 19", kind="You have read 3 of 6 papers; 3 more are coming"),
         ]
+        from .surfaces.pack import Paper, render_pack_list
+        # the pack in the fixed nine-paper order, states as the mockup draws
+        # them: the first three read, the finance report updated with its one
+        # line on what changed, the rest new or coming soon
+        papers = [
+            Paper("agenda", "Agenda", "For decision", "read"),
+            Paper("draft minutes of the last meeting", "Draft minutes of October 14", "For decision", "read"),
+            Paper("action list", "Action list from October 14", "For information", "read"),
+            Paper("CEO report", "CEO report", "For information", "coming-soon"),
+            Paper("investment committee report", "Investment committee report", "For information", "new"),
+            Paper("audit and risk committee report", "Audit and risk committee report", "For information", "coming-soon"),
+            Paper("group finance report", "Group finance report", "For information", "updated",
+                  updated_what_changed="page 4 corrected"),
+            Paper("strategy progress", "Strategy progress", "For information", "new"),
+            Paper("reserved matters and resolutions", "Reserved matters and resolutions", "For decision", "coming-soon"),
+        ]
+        access = demo_access_member()
+        updates = [
+            {"when": "December 8 · Investment committee", "what": "Q1 quarterly meeting held",
+             "detail": "Portfolio, pipeline and valuations reviewed. The full report is in the January pack."},
+            {"when": "November 18 · Investment committee", "what": "Screening note approved: [fisheries joint venture]",
+             "detail": "Moves to due diligence."},
+        ]
         return render_portal_home(demo_member(), items,
                                   {"title": "Board meeting · January 19, 10:00",
                                    "when": "in 26 days",
-                                   "detail": "[Place] and Teams"})
+                                   "detail": "[Place] and Teams"},
+                                  threads=demo_portal_threads(access),
+                                  papers_html=render_pack_list(papers),
+                                  updates=updates)
     if path == "/portal/sign":
         return render_signing(demo_member(), portal_records()["resolution"],
                               access=demo_access_member())
@@ -568,20 +611,7 @@ def render_portal_page(path: str) -> str:
     if path == "/portal/messages":
         from .surfaces.portal_screens import render_messages
         access = demo_access_member()
-        threads = [
-            {"kind": "private", "title": "[Name]",
-             "last": "Could we speak before the 19th about item 5?", "when": "10:02",
-             "participants": ["You", "[Name]"]},
-            {"kind": "group", "title": "Board",
-             "last": "Thank you, see you on the 19th.", "when": "09:12"},
-            {"kind": "paper-comment", "title": "Group finance report",
-             "last": "Answered: the cash forecast on page 4 is now corrected.", "when": "Yesterday"},
-            {"kind": "members-only", "title": "The directors, without the executive",
-             "last": "Before the evaluation item — a word among ourselves.", "when": "Tuesday"},
-        ]
-        # the demo viewer is a director: the private thread must name them to be theirs
-        threads[0]["participants"] = [access.name, "[Name]"]
-        return render_messages(demo_member(), access, threads)
+        return render_messages(demo_member(), access, demo_portal_threads(access))
     if path == "/portal/members":
         from .surfaces.portal_screens import render_members
         return render_members(demo_member(), demo_roster(), viewer_name=demo_access_member().name)

@@ -46,6 +46,7 @@ def render_pack_list(papers: list[Paper]) -> str:
     """The pack in agenda order — the fixed order, not arrival order."""
     by_key = {p.key: p for p in papers}
     rows = []
+    state_words = {"read": "Read ✓", "new": "New", "updated": "Updated", "coming-soon": "Coming soon"}
     for key in PACK_ORDER:
         paper = by_key.get(key)
         if paper is None:
@@ -61,7 +62,7 @@ def render_pack_list(papers: list[Paper]) -> str:
             f'<li class="paper" data-paper="{escape(key)}" data-state="{paper.state}">'
             f'{escape(paper.title)} '
             f'<span class="purpose" data-purpose="{escape(paper.purpose)}">{escape(paper.purpose)}</span>'
-            f'<span class="state">{paper.state}</span>{changed}{online}</li>')
+            f'<span class="state">{state_words[paper.state]}</span>{changed}{online}</li>')
     return f'<ol class="pack" data-paper-count="9">{"".join(rows)}</ol>'
 
 

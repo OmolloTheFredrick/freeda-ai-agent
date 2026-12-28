@@ -57,3 +57,22 @@ body.highlight-armed .ln{cursor:crosshair}
   .card{padding:14px}
   .two2{grid-template-columns:1fr}
 }
+
+/* the pack agenda as the mockup draws it: the paper name left, its purpose
+   in small grey, the state a pill — read green, new blue, updated amber,
+   coming-soon grey */
+ol.pack { list-style: none; margin: 8px 0 0; padding: 0; counter-reset: paper; }
+ol.pack li.paper { display: flex; align-items: center; gap: 10px; padding: 7px 0;
+  border-bottom: 1px solid #e8eaf2; font-size: 14px; counter-increment: paper; }
+ol.pack li.paper::before { content: counter(paper); flex: 0 0 20px; height: 20px;
+  background: #eef0f6; border-radius: 6px; font-size: 11px; font-weight: 700; color: #5b6478;
+  display: inline-flex; align-items: center; justify-content: center; }
+ol.pack li.paper .purpose { margin-left: auto; font-size: 12px; color: #8a92a5; }
+ol.pack li.paper .state { font-size: 11.5px; font-weight: 700; border-radius: 999px;
+  padding: 2px 10px; background: #eef0f6; color: #5b6478; }
+ol.pack li.paper[data-state="read"] .state { background: #e2f2ec; color: #0f6f58; }
+ol.pack li.paper[data-state="new"] .state { background: #e3ecfb; color: #1d5fb0; }
+ol.pack li.paper[data-state="updated"] .state { background: #fdf1d7; color: #8a5c00; }
+ol.pack li.paper .what-changed { font-size: 12px; color: #8a92a5; }
+ol.pack li.paper button[data-action="show-changes"] { border: 1px solid #cfd4e0; background: #fff;
+  border-radius: 6px; font-size: 11.5px; padding: 2px 8px; cursor: pointer; }
