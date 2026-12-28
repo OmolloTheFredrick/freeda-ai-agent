@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from html import escape
 
-from ...portal_access import Member as AccessMember, may
+from ...portal_access import Member as AccessMember, may, thread_visible_to
 from ...resolutions import WrittenResolution
 from ...chair_queue import ChairQueueItem
 from .portal import COMMENT_DEFAULT, COMMENT_VISIBILITY, MemberContext, portal_chrome
@@ -47,7 +47,7 @@ def render_signing(member: MemberContext, resolution: WrittenResolution,
         '<button class="b sm" data-interest="no">No</button> '
         '<button class="b sm" data-interest="yes">Yes, declare it</button></div>'
         + signing_controls(viewer, may_sign, conflicted)
-        + '<button class="b">Add a comment</button>'
+        + '<a class="b" href="/portal/paper">Add a comment on the paper</a>'
         '<p class="note">Signing opens the electronic signature service. Your signature is recorded '
         'with the date and time; you get a copy by email.</p></div>')
     checklist_card = (
@@ -122,6 +122,8 @@ def render_paper(member: MemberContext, paper: dict) -> str:
         f'<div class="ln{" ln-change" if i == 11 else ""}" style="width:{60 + (i * 17) % 38}%"></div>'
         for i in range(line_count))
     watermark = escape(member.name)
+    values = {"Only me": "only-me", "People I choose": "people-i-choose",
+              "Everyone who can see this paper": "everyone"}
     radios = []
     for choice in COMMENT_VISIBILITY:
         checked = " checked" if choice == COMMENT_DEFAULT else ""
@@ -130,7 +132,7 @@ def render_paper(member: MemberContext, paper: dict) -> str:
                                    "also reads it. Kept 7 years.",
                 "Everyone who can see this paper": "Including the CEO and her AI assistant. "
                                                    "Kept 7 years."}[choice]
-        radios.append(f'<label class="row"><input type="radio" name="w"{checked}>'
+        radios.append(f'<label class="row"><input type="radio" name="w" value="{values[choice]}"{checked}>'
                       f'<div class="x"><b>{escape(choice)}</b><small>{escape(hint)}</small></div></label>')
     updated = ""
     if paper.get("updated"):
@@ -138,22 +140,24 @@ def render_paper(member: MemberContext, paper: dict) -> str:
                    f'{escape(str(paper.get("update_summary", "")))} '
                    '<a href="#changes" data-show-changes>Show changes</a></div>')
     doc_card = (
-        '<div class="card"><button class="b" data-highlight-tool>Highlight</button> '
+        '<div class="card"><span class="mu">The demo holds this one paper — previous and next '
+        'arrive with the rest of the pack.</span><br><br>'
+        '<button class="b" data-highlight-tool>Highlight</button> '
         f'<span class="mu">Saved to read without internet &#10003; · Page {escape(str(paper.get("page", "4 of 10")))}</span>'
         f'<h2 style="margin-top:20px">{escape(str(paper.get("section", "")))}</h2>'
         + lines +
         f'<p class="mu" style="text-align:center">{watermark} · Confidential</p></div>')
     comments_card = (
         '<div class="card"><h2>Comments and notes</h2>'
-        '<textarea rows="2" style="width:100%" placeholder="Write a comment or a note"></textarea>'
+        '<textarea rows="2" style="width:100%" placeholder="Write a comment or a note" '
+        'data-comment-text></textarea>'
         '<p class="mu">Who sees this</p>' + "".join(radios)
-        + '<button class="b dk">Save</button></div>')
+        + '<button class="b dk" data-save-comment>Save</button>'
+        '<p class="note" data-comment-outcome hidden></p></div>')
     content = (
         f'<span class="mu">{escape(str(paper.get("crumb", "")))}</span>'
         f'<h1>{title}</h1>'
         f'<p class="mu">{escape(str(paper.get("subtitle", "")))}</p>'
-        '<p><button class="b">&#8592; Previous paper</button> '
-        '<button class="b dk">Next paper &#8594;</button></p>'
         + updated + f'<div class="two">{doc_card}{comments_card}</div>')
     return portal_chrome(member, content, current_tab="Documents")
 
@@ -188,4 +192,80 @@ def render_meeting_day(member: MemberContext, meeting: dict) -> str:
             'minutes, with everyone&#8217;s consent. Draft minutes come to you within 14 days '
             'for your comments.</p></div></div>')
     content = hero + f'<div class="two">{agenda_card}{rail}</div>'
+    return portal_chrome(member, content, current_tab="Meetings")
+
+
+def render_messages(member: MemberContext, access: AccessMember, threads: list) -> str:
+    """Messages: private ones to you first, then group threads, then comments
+    on papers — and the access kernel filters before anything renders. A
+    members-only thread is invisible to the CEO; the page never decides."""
+    visible = [t for t in threads if thread_visible_to(access, t)]
+    rows = []
+    for thread in visible:
+        kind_label = {"private": "Private · to you", "group": "Group discussion",
+                      "members-only": "Members only — the CEO cannot see this thread",
+                      "paper-comment": "Comment on a paper · everyone can see it"}.get(
+                          thread.get("kind", "group"), "Group discussion")
+        rows.append(
+            f'<div class="row"><div class="x"><b>{escape(str(thread["title"]))}</b>'
+            f'<small>{escape(kind_label)}<br>{escape(str(thread.get("last", "")))}</small></div>'
+            f'<span class="mu">{escape(str(thread.get("when", "")))}</span></div>')
+    hidden = len(threads) - len(visible)
+    note = (f'<p class="note">{hidden} thread{"s" if hidden != 1 else ""} are not yours to see — '
+            'the roster and the thread kind decide, not this page.</p>' if hidden else "")
+    content = (f'<h1>Messages</h1><p class="mu">Messages to you come first.</p>'
+               f'<div class="card">{"".join(rows)}</div>{note}')
+    return portal_chrome(member, content, current_tab="Messages")
+
+
+def render_members(member: MemberContext, roster, viewer_name: str) -> str:
+    """Members: who is on the board and its committees, from the roster the
+    kernel holds — the cap line is the articles' rule, the count is real."""
+    rows = []
+    for person in roster.members:
+        you = '<small>This is you</small>' if person.name == viewer_name else ""
+        rows.append(
+            f'<div class="row"><div class="x"><b>{escape(person.name)}</b>'
+            f'<small>{escape(person.role)} · '
+            + ("signs resolutions" if may(person, "sign") else "attends without a vote")
+            + '</small></div>' + you + '</div>')
+    counts = roster.cap_check()
+    content = (f'<h1>Members</h1><p class="mu">Who is on the board and its two committees. '
+               'Names in brackets are placeholders until the board names its members. '
+               f'More directors can be added, up to {counts["cap"]} (the articles will confirm '
+               'the maximum).</p>'
+               f'<div class="card"><h2>The roster · {len(roster.members)}</h2>{"".join(rows)}</div>')
+    return portal_chrome(member, content, current_tab="Members")
+
+
+# the year planner, verbatim from the mockup: Q1 fixed, Q2 to Q4 proposed and
+# waiting for the board chair — the board_logistics kernel owns the lead times
+YEAR_PLANNER_2027 = [
+    ("January 19", "Board meeting, Q1", "In person and Teams", "fixed"),
+    ("[Date]", "Strategy day", "In person", "fixed"),
+    ("[Date]", "Audit and risk committee", "Online", "proposed"),
+    ("[Date]", "Board meeting, Q2", "Online", "proposed"),
+    ("[Date]", "Board meeting, Q3", "In person and Teams", "proposed"),
+    ("[Date]", "Board meeting, Q4", "Online", "proposed"),
+]
+
+
+def render_meetings(member: MemberContext) -> str:
+    """Meetings: every meeting this year with its status, and the rule the
+    kernel enforces — agreed a year ahead, the next two quarters always fixed."""
+    rows = "".join(
+        f'<tr><td>{escape(date)}</td><td><b>{escape(what)}</b></td><td>{escape(how)}</td>'
+        f'<td><span class="p{" ok" if status == "fixed" else ""}">{escape(status)}</span></td></tr>'
+        for date, what, how, status in YEAR_PLANNER_2027)
+    table = ('<div class="tw"><table><tr><th>Date</th><th>Meeting</th><th>How</th>'
+             f'<th>Status</th></tr>{rows}</table></div>')
+    content = ('<h1>Meetings</h1><p class="mu">Every meeting this year, and every past meeting '
+               'with its pack, minutes and decisions.</p>'
+               '<div class="card"><h2>Year planner, 2027</h2>'
+               '<p class="note">Agreed with the board chair a year ahead. The next two quarters '
+               'are always fixed. Q2 to Q4 dates are proposed and waiting for the board chair.</p>'
+               + table + '</div>'
+               '<div class="card"><h2>January 19 · Board meeting, Q1</h2>'
+               '<p><a href="/portal/day">The meeting day</a> — venue, pick-up, prayer space, '
+               'agenda and logistics.</p></div>')
     return portal_chrome(member, content, current_tab="Meetings")

@@ -176,3 +176,79 @@ def test_the_procurement_stepper_is_on_its_page(tmp_path):
     content = enrichments(tmp_path, date(2026, 12, 28))
     html = content["/p/governance/procurement/orders-contracts"]
     assert "Nothing is being procured" in html and "Order and contract" in html
+
+
+# ---- the portal's last three tabs are real screens, not stubs
+def test_no_portal_tab_is_a_stub():
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    for tab in ("/portal/messages", "/portal/members", "/portal/meetings"):
+        assert "fixture theatre" not in render_portal_page(tab)
+
+
+def test_messages_pass_through_the_access_kernel():
+    from freeda_core.ihsan_personas.ui.surfaces.portal_screens import render_messages
+    from freeda_core.ihsan_personas.ui.surfaces.portal import MemberContext
+    threads = [
+        {"kind": "group", "title": "Board", "last": "x", "when": "now"},
+        {"kind": "members-only", "title": "Directors only", "last": "x", "when": "now"},
+    ]
+    member = AccessMember(name="[Board member]", role="member")
+    html = render_messages(MemberContext(name="x", groups=("board",)), member, threads)
+    assert "Directors only" in html                       # a director sees it
+    ceo = AccessMember(name="Degan Ali", role="ceo")
+    html = render_messages(MemberContext(name="x", groups=("board",)), ceo, threads)
+    assert "Directors only" not in html                   # the CEO never does
+    assert "not yours to see" in html                     # and the page says why
+
+
+def test_private_threads_are_participants_only():
+    from freeda_core.ihsan_personas.ui.surfaces.portal_screens import render_messages
+    from freeda_core.ihsan_personas.ui.surfaces.portal import MemberContext
+    threads = [{"kind": "private", "title": "Secret", "last": "x", "when": "now",
+                "participants": ["Someone else"]}]
+    member = AccessMember(name="[Board member]", role="member")
+    html = render_messages(MemberContext(name="x", groups=("board",)), member, threads)
+    assert "Secret" not in html
+
+
+def test_members_page_is_the_roster_with_the_cap():
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    html = render_portal_page("/portal/members")
+    assert "up to 9" in html and "This is you" in html
+    assert "Kaplan &amp; Stratton" in html or "Kaplan & Stratton" in html   # the company secretary
+
+
+def test_meetings_page_is_the_year_planner():
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    html = render_portal_page("/portal/meetings")
+    assert "Year planner, 2027" in html and "Strategy day" in html
+    assert "the next two quarters" in html.lower().replace("\n", " ") or "two quarters" in html
+
+
+# ---- no dead buttons anywhere in the portal; comments save into the kernel
+def test_no_dead_buttons_on_any_portal_page():
+    import re
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    for path in ("/portal", "/portal/sign", "/portal/approve", "/portal/paper", "/portal/day",
+                 "/portal/messages", "/portal/members", "/portal/meetings"):
+        for match in re.finditer(r"<button[^>]*>([^<]+)</button>", render_portal_page(path)):
+            assert "data-" in match.group(0) or "disabled" in match.group(0), \
+                f"{path}: dead button {match.group(1)!r}"
+
+
+def test_comments_save_with_the_kernels_rules(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, portal_records
+    result = perform_portal_action("/portal/api/comment",
+                                   {"text": "check the cash assumption", "visibility": "only-me"})
+    assert result["saved"] == "c-1" and "30 days" in result["deletion"]
+    comment = portal_records()["comments"][0]
+    assert not comment.visible_to("ceo")           # only-me is absolute, even to her
+    result = perform_portal_action("/portal/api/comment", {"text": "", "visibility": "only-me"})
+    assert "refused" in result
+
+
+def test_shared_comments_keep_seven_years(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, portal_records
+    perform_portal_action("/portal/api/comment", {"text": "agreed", "visibility": "everyone"})
+    comment = portal_records()["comments"][0]
+    assert comment.visible_to("ceo") and comment.visible_to("ceo-agent")   # both, as written

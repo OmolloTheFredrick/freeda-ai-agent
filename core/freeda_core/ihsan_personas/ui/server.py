@@ -312,6 +312,23 @@ def perform_portal_action(path: str, payload: dict) -> dict:
         except Exception as refusal:
             return {"refused": str(refusal)}
         return {"signed": True, "status": records["resolution"].status()}
+    if path == "/portal/api/comment":
+        from ..portal_comments import PaperComment
+        text = str(payload.get("text", "")).strip()
+        if not text:
+            return {"refused": "an empty comment is not a comment"}
+        visibility = str(payload.get("visibility", "only-me"))
+        if visibility not in ("only-me", "people-i-choose", "everyone"):
+            return {"refused": f"'{visibility}' is not a visibility choice"}
+        comments = records.setdefault("comments", [])
+        comment = PaperComment(
+            comment_id=f"c-{len(comments) + 1}", author="You", paper="group-finance-report",
+            meeting_date=dt(2027, 1, 19).date(), visibility=visibility)
+        comments.append(comment)
+        private = visibility == "only-me"
+        return {"saved": comment.comment_id,
+                "deletion": ("deleted 30 days after the meeting" if private
+                             else "kept 7 years")}
     if path == "/portal/api/chair-action":
         action = str(payload.get("action", ""))
         request_id = str(payload.get("request", ""))
@@ -418,13 +435,29 @@ def render_portal_page(path: str) -> str:
         return portal_chrome(member,
                              f'<h1>Documents</h1><div class="card"><h2>Board pack for January 19</h2>'
                              f'{rows}</div>{note}', current_tab="Documents")
-    if path in ("/portal/meetings", "/portal/messages", "/portal/members"):
-        from .surfaces.portal import portal_chrome
-        member = demo_member()
-        tab = path.rsplit("/", 1)[-1].capitalize()
-        return portal_chrome(member,
-                             f"<h1>{tab}</h1><p class=\"mu\">This section fills from live data, "
-                             "not from fixture theatre.</p>", current_tab=tab)
+    if path == "/portal/messages":
+        from .surfaces.portal_screens import render_messages
+        access = demo_access_member()
+        threads = [
+            {"kind": "private", "title": "[Name]",
+             "last": "Could we speak before the 19th about item 5?", "when": "10:02",
+             "participants": ["You", "[Name]"]},
+            {"kind": "group", "title": "Board",
+             "last": "Thank you, see you on the 19th.", "when": "09:12"},
+            {"kind": "paper-comment", "title": "Group finance report",
+             "last": "Answered: the cash forecast on page 4 is now corrected.", "when": "Yesterday"},
+            {"kind": "members-only", "title": "The directors, without the executive",
+             "last": "Before the evaluation item — a word among ourselves.", "when": "Tuesday"},
+        ]
+        # the demo viewer is a director: the private thread must name them to be theirs
+        threads[0]["participants"] = [access.name, "[Name]"]
+        return render_messages(demo_member(), access, threads)
+    if path == "/portal/members":
+        from .surfaces.portal_screens import render_members
+        return render_members(demo_member(), demo_roster(), viewer_name=demo_access_member().name)
+    if path == "/portal/meetings":
+        from .surfaces.portal_screens import render_meetings
+        return render_meetings(demo_member())
     from .surfaces.portal import portal_chrome
     return portal_chrome(demo_member(), "<h1>Not found</h1>", current_tab="Home")
 

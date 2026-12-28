@@ -58,3 +58,20 @@ document.addEventListener('click', async (event) => {
     if (!result.refused) window.location.reload();
   }
 });
+
+// saving a comment is the kernel's business: visibility is widened only,
+// the deletion rule is the kernel's answer, and the outcome shows on the page
+document.addEventListener('click', async (event) => {
+  const save = event.target.closest('[data-save-comment]');
+  if (!save) return;
+  const card = save.closest('.card');
+  const text = card.querySelector('[data-comment-text]').value;
+  const picked = card.querySelector('input[name="w"]:checked');
+  const result = await portalPost('/portal/api/comment',
+    {text, visibility: picked ? picked.value : 'only-me'});
+  const outcome = card.querySelector('[data-comment-outcome]');
+  outcome.hidden = false;
+  outcome.textContent = result.refused ? result.refused
+    : `Saved — visible to ${picked ? picked.closest('label').textContent.trim().split(/\\s{2,}/)[0] : 'only you'}; ${result.deletion}.`;
+  if (!result.refused) card.querySelector('[data-comment-text]').value = '';
+});
