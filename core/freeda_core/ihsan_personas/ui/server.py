@@ -226,6 +226,16 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                                          "/activity-log", counts=counts, total=total,
                                          today_label=label))
                 return
+            if self.path.startswith("/review/"):
+                from .surfaces.review import render_review_page
+                item_id = self.path[len("/review/"):]
+                found = next((i for i in loop.items(include_done=True) if i.item_id == item_id), None)
+                if found is None:
+                    self.send_error(404)
+                    return
+                left = actions.undo.seconds_left(f"send-{item_id}")
+                self._send_html(render_review_page(found, undo_left=left))
+                return
             page = ROUTES.get(self.path)
             if self.path in ("/", "/home"):
                 self._send_html(chromify(compose_home(loop, today), "/", counts=counts,
@@ -303,6 +313,18 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if self.path == "/action/undo":
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                send_id = f"send-{payload.get('item', '')}"
+                undone = actions.undo.undo(send_id)
+                body = json.dumps({"undone": undone, "item": payload.get("item", "")}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/action":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length) or b"{}")
@@ -331,11 +353,24 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
                            title="Supplier payment — vetting evidence attached", urgency="critical",
                            needs_ceo=True,
                            explanation="Vetting clears. Waiting on your review before it can be prepared.",
-                           source="Payments · Payments to approve"))
+                           source="Payments · Payments to approve",
+                           draft_text=("Payment preparation — for your approval.\n\n"
+                                       "Payee: Rafiq General Trading LLC (vetted — trade licence and "
+                                       "bank confirmation attached to the vetting file).\n"
+                                       "Amount: AED 84,200 — office fit-out invoice 1147, approved "
+                                       "budget line.\n"
+                                       "On your approval this is prepared for entry at the bank; the "
+                                       "maker enters it and two signatories release. The agent never "
+                                       "touches the bank.")))
         loop.add_item(Item(item_id="demo-message", function="governance", type_label="message",
                            title="Message from the audit chair", urgency="important", needs_ceo=True,
                            explanation="A question about the audit timetable. Draft reply ready.",
-                           source="Board portal · Messages"))
+                           source="Board portal · Messages",
+                           draft_text=("Dear Mariam,\n\nThank you for the question on the timetable. "
+                                       "The audit committee meets on the first Tuesday of February; "
+                                       "the fieldwork dates the firm proposed fit inside that window. "
+                                       "I will confirm the exact week once the chair's diary settles.\n\n"
+                                       "Kind regards")))
         loop.add_item(Item(item_id="demo-deadline", function="investments", type_label="deadline",
                            title="Fisheries memo — IC meets Thursday", urgency="routine",
                            needs_ceo=True, due=today,

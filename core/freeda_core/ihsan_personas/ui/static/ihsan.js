@@ -17,6 +17,39 @@ document.addEventListener('click', async (event) => {
   if (response.ok) window.location.reload();
 });
 
+// undo is not a card action — it reverses one, inside its fifteen seconds
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-action="undo"]');
+  if (!button) return;
+  const item = button.getAttribute('data-item');
+  if (!item) return;
+  event.preventDefault();
+  const response = await fetch('/action/undo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ item }),
+  });
+  if (response.ok) window.location.reload();
+});
+
+// the countdown the server rendered is the truth at render time; this only
+// counts it down honestly and closes the affordance when the window closes
+document.querySelectorAll('[data-undo-left]').forEach((el) => {
+  let left = parseInt(el.getAttribute('data-undo-left'), 10);
+  const tick = () => {
+    left -= 1;
+    if (left <= 0) {
+      el.textContent = 'the undo window has closed';
+      const undo = el.closest('.card-actions')?.querySelector('[data-action="undo"]');
+      if (undo) undo.disabled = true;
+      clearInterval(timer);
+    } else {
+      el.textContent = left + 's left to undo';
+    }
+  };
+  const timer = setInterval(tick, 1000);
+});
+
 // folded bands open on click — the fold is a courtesy, not a hiding place
 document.addEventListener('click', (event) => {
   const band = event.target.closest('section[data-band][data-state="folded"]');

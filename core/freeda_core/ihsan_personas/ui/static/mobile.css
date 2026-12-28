@@ -17,3 +17,6 @@ a{color:#1b5fa8;font-weight:600;text-decoration:none}
 .mbar a.on{color:var(--n);border-top:2px solid var(--n);margin-top:-1px}
 .mbar a.mspeak{font-size:20px;padding:4px 0 6px;color:var(--n)}
 .mbar a.mspeak small{display:block;font-size:10px}
+
+a.mitem { text-decoration: none; color: inherit; display: block; }
+.mremind { margin: 16px 4px 8px; font-size: 13px; color: #5a6572; }

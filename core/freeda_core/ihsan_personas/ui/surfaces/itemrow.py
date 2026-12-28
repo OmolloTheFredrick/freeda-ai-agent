@@ -3,7 +3,9 @@
 The mockups draw every item identically across home and the three function
 pages: the function colour strip on the left, the type chip with its tint,
 the bold title, one line of explanation in plain words, the source link in
-blue, when it is due on the right, and exactly one button to act. Four
+blue, when it is due on the right, and exactly one control — a link that opens
+the item in full. Nothing approves from the row: see before you approve is the
+rule, so the row only ever navigates. Four
 renderers used to draw their own variations; they all draw this now.
 """
 from __future__ import annotations
@@ -30,7 +32,6 @@ def render_item_row(item, today) -> str:
     else:
         when = '<span class="item-when"></span>'
     action = ACTION_WORDS.get(item.type_label, "Open")
-    action_key = "open-review" if action == "Review" else action.lower()
     icon_name = TYPE_ICONS.get(item.type_label, "")
     icon_html = icon(icon_name) if icon_name else ""
     explanation = (f'<span class="item-explanation">{escape(item.explanation)}</span>'
@@ -44,6 +45,6 @@ def render_item_row(item, today) -> str:
         f'<span class="item-body"><span class="item-title">{escape(item.title)}</span>'
         f'{explanation}{source}</span>'
         f'{when}'
-        f'<button class="btn-act" data-action="{action_key}" data-item="{escape(item.item_id)}">{action}</button>'
+        f'<a class="btn-act" href="/review/{escape(item.item_id)}">{action}</a>'
         f"</li>"
     )

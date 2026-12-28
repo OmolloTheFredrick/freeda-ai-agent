@@ -32,9 +32,9 @@ def render_mobile_home(scan) -> str:
         if urgency == CRITICAL and item.due and item.due < scan.on:
             when = f"Overdue · {when}"
         type_icon = icon(TYPE_ICONS[item.type_label], 11) if item.type_label in TYPE_ICONS else ""
-        return (f'<div class="mitem" style="--c:{colour}" data-item="{escape(item.item_id)}">'
+        return (f'<a class="mitem" style="--c:{colour}" href="/review/{escape(item.item_id)}">'
                 f'<b>{escape(item.title)}</b><small>{type_icon} {escape(item.type_label)}'
-                + (f' · {escape(when)}' if when else "") + "</small></div>")
+                + (f' · {escape(when)}' if when else "") + "</small></a>")
 
     overdue = [i for i in items if i.due and i.due < scan.on]
     today = [i for i in items if i.due == scan.on]
@@ -52,11 +52,19 @@ def render_mobile_home(scan) -> str:
             ("investments", "#0f6f58", "Investments (Investment Analyst)"),
             ("governance", "#f0a020", "Governance and operations (Chief of Staff)"),
             ("my-office", "#1d5fb0", "My office (EA)")])
+    snoozed = scan.needs_you.remind_me_later
+    if snoozed:
+        returns = min((i.snoozed_until for i in snoozed if i.snoozed_until), default=None)
+        back = f" — first back {returns.strftime('%A')}" if returns else ""
+        remind_line = f'<p class="mremind">Remind me later · {len(snoozed)}{back}</p>'
+    else:
+        remind_line = ""
     body = (
         '<input class="msearch" placeholder="Search or ask the agent">'
         f'<h2>Good morning. {total} things need you.</h2>{overdue_line}'
         f'<div class="mar">{area_cards}</div>'
-        + group("Overdue", overdue) + group("Today", today) + group("This week", rest))
+        + group("Overdue", overdue) + group("Today", today) + group("This week", rest)
+        + remind_line)
     mic_icon = icon("mic", 20)
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

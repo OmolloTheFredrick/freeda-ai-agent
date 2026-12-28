@@ -471,3 +471,24 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 /* the icon set: inherits colour, aligns with the words beside it */
 .icon { vertical-align: -2px; flex-shrink: 0; }
 .type-chip .icon { margin-right: 3px; }
+
+/* the review panel — see before you approve */
+.review-head { padding: 18px 22px 0; }
+.review-back { color: #1d5fb0; text-decoration: none; font-size: 14px; }
+.review-type { color: #5a6572; font-size: 13px; margin: 4px 0 0; text-transform: capitalize; }
+.draft-card { max-width: 720px; margin: 18px auto; background: #fff; border: 1px solid #e2e6ea;
+  border-radius: 10px; padding: 22px 26px; }
+.draft-full-text { white-space: pre-wrap; font-size: 15px; line-height: 1.55; margin: 14px 0;
+  padding: 16px; background: #f8f9fa; border-radius: 8px; }
+.draft-full-text.no-draft { color: #3d4652; }
+.no-draft-note { color: #5a6572; font-size: 13px; }
+.draft-source { color: #1d5fb0; font-size: 13px; }
+.card-actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.card-action { padding: 9px 16px; border-radius: 7px; border: 1px solid #cfd5db;
+  background: #fff; cursor: pointer; font-size: 14px; }
+.card-action[data-action="approve"] { background: #0f6f58; border-color: #0f6f58; color: #fff; }
+.card-action[data-action="reject"] { color: #b3261e; border-color: #b3261e; }
+.undo-action { border-color: #f0a020; color: #8a5c00; font-weight: 600; }
+.undo-countdown { font-size: 13px; color: #8a5c00; }
+.approved-note { font-size: 14px; color: #0f6f58; font-weight: 600; }
+.undo-note { font-size: 12px; color: #5a6572; margin-top: 8px; }

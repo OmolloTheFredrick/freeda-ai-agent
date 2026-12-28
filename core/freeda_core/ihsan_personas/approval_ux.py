@@ -59,6 +59,14 @@ class UndoWindow:
         self._pending[send_id] = pending
         return pending
 
+    def seconds_left(self, send_id: str) -> int | None:
+        """How much of the undo window remains, or None when undo is not
+        possible — never recorded, already undone, or the window closed."""
+        pending = self._pending.get(send_id)
+        if pending is None or not pending.undoable_at(self.clock()):
+            return None
+        return max(0, int(pending.approved_at + UNDO_SECONDS - self.clock()))
+
     def undo(self, send_id: str) -> bool:
         """Undo inside the window cancels the send entirely. Outside it, the
         moment has passed — undo is impossible, not merely discouraged."""

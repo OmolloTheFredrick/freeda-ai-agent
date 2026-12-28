@@ -50,6 +50,10 @@ class Item:
     # words, and where the item comes from ("Email · Drafts to approve")
     explanation: str = ""
     source: str = "" 
+    # the artifact itself: what the reviewer reads in full before approving.
+    # Empty for items that carry no draft (deadlines, alerts) — their full
+    # view is their detail, and the review page says so rather than inventing one.
+    draft_text: str = ""
     # Remind-me-later state: while snoozed the item is not counted, but a due
     # date always brings it back first (Build List §5).
     snoozed_until: date | None = None
