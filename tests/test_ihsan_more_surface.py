@@ -1,5 +1,5 @@
 """The phone More screen: three functions with counts, then the utilities."""
-from freeda_core.ihsan_personas.surfaces.more import MORE_UTILITIES, render_more, validate_more_html
+from freeda_core.ihsan_personas.ui.surfaces.more import MORE_UTILITIES, render_more, validate_more_html
 
 
 def test_holds_the_contract():

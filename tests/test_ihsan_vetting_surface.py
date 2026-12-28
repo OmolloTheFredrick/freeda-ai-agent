@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 
 from freeda_core.ihsan_personas.payments import VettingRecord
-from freeda_core.ihsan_personas.surfaces.vetting import (
+from freeda_core.ihsan_personas.ui.surfaces.vetting import (
     render_vetting_card, render_vetting_page, validate_vetting_html,
 )
 

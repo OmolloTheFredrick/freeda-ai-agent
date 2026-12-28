@@ -441,7 +441,7 @@ def test_row11_two_stage_board_paper_escalation():
 
 
 def test_row12_chair_sees_only_chair_items():
-    from freeda_core.ihsan_personas.surfaces.portal import ForYouItem, MemberContext, render_for_you
+    from freeda_core.ihsan_personas.ui.surfaces.portal import ForYouItem, MemberContext, render_for_you
     chair_items = [ForYouItem(item_id="i1", what="Sign the minutes", action="sign", kind="minutes"),
                    ForYouItem(item_id="i2", what="CEO report", action="read", kind="paper")]
     html = render_for_you(chair_items)
@@ -488,11 +488,11 @@ def test_row10_ceo_expense_never_in_her_own_approvals():
 
 
 def test_row15_private_comments_deleted_thirty_days_after():
-    from freeda_core.ihsan_personas.surfaces.portal import ForYouItem
+    from freeda_core.ihsan_personas.ui.surfaces.portal import ForYouItem
     item = ForYouItem(item_id="i3", what="Minutes", action="comment", kind="minutes")
     item.validate()                                          # minutes take comments, not votes
     import inspect
-    import freeda_core.ihsan_personas.surfaces.pack as pack_mod
+    import freeda_core.ihsan_personas.ui.surfaces.pack as pack_mod
     source = inspect.getsource(pack_mod)
     assert "Only me" in source                               # default visibility in the box
 

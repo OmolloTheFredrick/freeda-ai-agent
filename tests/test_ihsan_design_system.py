@@ -1,6 +1,6 @@
 """The design-system contract: colours mean one thing each, the menu and the
 top bar follow the spec exactly."""
-from freeda_core.ihsan_personas.design_system import (
+from freeda_core.ihsan_personas.ui.design_system import (
     FUNCTIONS, MENU_SHARED_BOTTOM, MENU_SHARED_TOP, TOP_BAR_ELEMENTS,
     menu_section_title, validate_band, validate_colour_use,
     validate_top_bar, validate_type_label_colour,

@@ -1,6 +1,6 @@
 """The Speak surface: one microphone, read-back before acting, level-3 unchanged."""
 import pytest
-from freeda_core.ihsan_personas.surfaces.speak import (
+from freeda_core.ihsan_personas.ui.surfaces.speak import (
     render_listen_link, render_speak_button, render_speak_panel, validate_speak_html,
 )
 from freeda_core.ihsan_personas.voice_loop import Glossary, HeardName, VoiceLoop

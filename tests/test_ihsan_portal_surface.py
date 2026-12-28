@@ -1,6 +1,6 @@
 """The board portal: the second view — one button per item, minutes never voted."""
 import pytest
-from freeda_core.ihsan_personas.surfaces.portal import (
+from freeda_core.ihsan_personas.ui.surfaces.portal import (
     COMMENT_DEFAULT, COMMENT_VISIBILITY, FOR_YOU_ACTIONS, ForYouItem, MemberContext,
     render_portal_home, validate_portal_html,
 )

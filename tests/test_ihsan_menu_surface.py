@@ -1,5 +1,5 @@
 """The menu shell: structure, progressive disclosure, red dots, badges."""
-from freeda_core.ihsan_personas.surfaces.menu import (
+from freeda_core.ihsan_personas.ui.surfaces.menu import (
     MENU, MenuBadges, render_menu, validate_menu_html,
 )
 

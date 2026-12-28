@@ -4,7 +4,7 @@ from datetime import date
 from freeda_core.ihsan_personas.chases import ChaseService
 from freeda_core.ihsan_personas.items import Item
 from freeda_core.ihsan_personas.scan_cycle import run_scan
-from freeda_core.ihsan_personas.surfaces.cos_tasks import (
+from freeda_core.ihsan_personas.ui.surfaces.cos_tasks import (
     CoSExtras, SETUP_GOVERNANCE, SETUP_RESTRUCTURE, render_cos_tasks, validate_cos_html,
 )
 

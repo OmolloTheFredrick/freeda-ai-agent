@@ -1,7 +1,7 @@
 """The recording-meetings surface against the design's exact rules."""
 import pytest
 
-from freeda_core.ihsan_personas.surfaces.recording import render_recording, validate_recording_html
+from freeda_core.ihsan_personas.ui.surfaces.recording import render_recording, validate_recording_html
 
 
 def test_recording_has_exactly_one_big_pause():

@@ -1,7 +1,7 @@
 """The generic subpage renderer: uniform invariants across all 75 enumerated pages."""
 import pytest
 
-from freeda_core.ihsan_personas.surfaces.subpage import render_subpage, validate_subpage_html
+from freeda_core.ihsan_personas.ui.surfaces.subpage import render_subpage, validate_subpage_html
 
 
 def sample_outputs():

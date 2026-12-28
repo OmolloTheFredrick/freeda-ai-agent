@@ -4,9 +4,9 @@ from datetime import date
 from freeda_core.ihsan_personas.chases import ChaseService
 from freeda_core.ihsan_personas.items import Item
 from freeda_core.ihsan_personas.scan_cycle import run_scan
-from freeda_core.ihsan_personas.surfaces.cos_tasks import render_cos_tasks
-from freeda_core.ihsan_personas.surfaces.portal import MemberContext, render_portal_home
-from freeda_core.ihsan_personas.surfaces.shell import (
+from freeda_core.ihsan_personas.ui.surfaces.cos_tasks import render_cos_tasks
+from freeda_core.ihsan_personas.ui.surfaces.portal import MemberContext, render_portal_home
+from freeda_core.ihsan_personas.ui.surfaces.shell import (
     compose_portal_page, compose_workspace_page, validate_shell_html,
 )
 

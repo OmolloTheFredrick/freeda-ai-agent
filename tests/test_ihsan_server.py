@@ -2,7 +2,7 @@
 from datetime import date
 
 from freeda_core.ihsan_personas.interactions import CardActions
-from freeda_core.ihsan_personas.server import BANNER, build_demo_loop, compose_home, handle_action
+from freeda_core.ihsan_personas.ui.server import BANNER, build_demo_loop, compose_home, handle_action
 
 TODAY = date(2026, 12, 28)
 
@@ -42,7 +42,7 @@ def test_a_closed_action_vocabulary_is_enforced(tmp_path):
 def test_every_route_composes_valid_html(tmp_path):
     """Each wired route produces HTML that passes its own surface validator —
     the routes are real composition, not placeholders."""
-    from freeda_core.ihsan_personas.server import ROUTES
+    from freeda_core.ihsan_personas.ui.server import ROUTES
     loop = build_demo_loop(tmp_path, TODAY)
     for path, composer in ROUTES.items():
         html = composer(loop, TODAY)
@@ -52,7 +52,7 @@ def test_every_route_composes_valid_html(tmp_path):
 
 
 def test_function_pages_share_one_scan(tmp_path):
-    from freeda_core.ihsan_personas.server import compose_function_pages
+    from freeda_core.ihsan_personas.ui.server import compose_function_pages
     loop = build_demo_loop(tmp_path, TODAY)
     pages = compose_function_pages(loop, TODAY)
     assert pages["ea"] != pages["ia"]                       # distinct views of one list

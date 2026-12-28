@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 import pytest
 from freeda_core.ihsan_personas.items import Item
-from freeda_core.ihsan_personas.surfaces.project import (
+from freeda_core.ihsan_personas.ui.surfaces.project import (
     PIPELINE_STAGES, ProjectData, render_project, validate_project_html,
 )
 

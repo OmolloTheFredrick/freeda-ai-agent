@@ -4,7 +4,7 @@ from datetime import date
 from freeda_core.ihsan_personas.chases import ChaseService
 from freeda_core.ihsan_personas.items import Item
 from freeda_core.ihsan_personas.scan_cycle import run_scan
-from freeda_core.ihsan_personas.surfaces.ia_tasks import IAExtras, render_ia_tasks, validate_ia_html
+from freeda_core.ihsan_personas.ui.surfaces.ia_tasks import IAExtras, render_ia_tasks, validate_ia_html
 
 TODAY = date(2026, 1, 5)
 

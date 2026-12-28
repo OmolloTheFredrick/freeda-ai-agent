@@ -4,7 +4,7 @@ from datetime import date
 from freeda_core.ihsan_personas.chases import ChaseService
 from freeda_core.ihsan_personas.items import Item
 from freeda_core.ihsan_personas.scan_cycle import run_scan
-from freeda_core.ihsan_personas.surfaces.phone import (
+from freeda_core.ihsan_personas.ui.surfaces.phone import (
     render_item_card, render_phone_home, validate_phone_html,
 )
 

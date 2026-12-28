@@ -1,7 +1,7 @@
 """The settings surface: seven sections, permissions visible, no repeats."""
 from freeda_core.ihsan_personas.settings import (CEO_ALONE, CEO_AND_ADESO_IT, Setting,
                                                   SettingsStore)
-from freeda_core.ihsan_personas.surfaces.settings import render_settings, validate_settings_html
+from freeda_core.ihsan_personas.ui.surfaces.settings import render_settings, validate_settings_html
 
 
 def store():

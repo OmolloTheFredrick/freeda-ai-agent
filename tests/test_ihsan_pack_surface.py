@@ -1,6 +1,6 @@
 """The board pack: nine papers in fixed order, update lines, online-only."""
 import pytest
-from freeda_core.ihsan_personas.surfaces.pack import (
+from freeda_core.ihsan_personas.ui.surfaces.pack import (
     PACK_ORDER, Paper, render_pack_list, render_paper_view, validate_pack_html,
 )
 

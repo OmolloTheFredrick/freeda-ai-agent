@@ -1,7 +1,7 @@
 """The review panel: nothing goes out unseen."""
 import pytest
 from freeda_core.ihsan_personas.items import Item
-from freeda_core.ihsan_personas.surfaces.review import (
+from freeda_core.ihsan_personas.ui.surfaces.review import (
     render_draft_card, render_review_panel, validate_review_html,
 )
 

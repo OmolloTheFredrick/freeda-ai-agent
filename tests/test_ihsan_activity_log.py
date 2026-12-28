@@ -1,6 +1,6 @@
 """W14: the activity log — kinds fixed, newest first, corrections as entries."""
 import pytest
-from freeda_core.ihsan_personas.surfaces.activity_log import (
+from freeda_core.ihsan_personas.ui.surfaces.activity_log import (
     ENTRY_KINDS, render_activity_log, render_entry, validate_activity_html,
 )
 

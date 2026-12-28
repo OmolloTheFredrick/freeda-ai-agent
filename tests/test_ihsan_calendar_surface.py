@@ -1,7 +1,7 @@
 """The calendar: 7-day week, Busy for others, private automatically, other-side time."""
 from datetime import date
 
-from freeda_core.ihsan_personas.surfaces.calendar import (
+from freeda_core.ihsan_personas.ui.surfaces.calendar import (
     Meeting, MeetingTimeRequest, render_calendar, validate_calendar_html, visible_title,
 )
 

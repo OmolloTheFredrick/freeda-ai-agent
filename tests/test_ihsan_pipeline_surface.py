@@ -1,8 +1,8 @@
 """The pipeline table: stage, next step, who holds it, stalled, declined."""
 from datetime import date, timedelta
 
-from freeda_core.ihsan_personas.surfaces.pipeline import render_pipeline, validate_pipeline_html
-from freeda_core.ihsan_personas.surfaces.project import ProjectData
+from freeda_core.ihsan_personas.ui.surfaces.pipeline import render_pipeline, validate_pipeline_html
+from freeda_core.ihsan_personas.ui.surfaces.project import ProjectData
 
 TODAY = date(2026, 1, 19)
 

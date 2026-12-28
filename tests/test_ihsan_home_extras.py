@@ -4,7 +4,7 @@ from datetime import date, time, timedelta
 from freeda_core.ihsan_personas.chases import ChaseService
 from freeda_core.ihsan_personas.items import Item
 from freeda_core.ihsan_personas.scan_cycle import run_scan
-from freeda_core.ihsan_personas.surfaces.home import (
+from freeda_core.ihsan_personas.ui.surfaces.home import (
     HomeExtras, greeting_word, render_home, render_waiting_on_others,
 )
 
