@@ -8,7 +8,8 @@ from freeda_core.ihsan_personas.protected_time import (
     protected_reason,
 )
 from freeda_core.ihsan_personas.fundraising_rules import (
-    REFRESH_AFTER_MONTHS, FundraisingDocument, document_status_line, may_send, refresh_due,
+    REFRESH_AFTER_MONTHS, FundraisingDocument, document_status_line, may_open_data_room, may_send,
+    refresh_due,
 )
 from freeda_core.ihsan_personas.filing import (
     DATA_TIERS, UNLABELLED_DEFAULT, enforce_label, highest, may_egress, file_document,
@@ -78,6 +79,21 @@ def test_refresh_after_six_months_exactly():
 def test_status_line_shows_the_rule_not_a_silence():
     doc = FundraisingDocument("m", "Investors", status="draft", updated=date(2026, 12, 22))
     assert document_status_line(doc, date(2026, 12, 28)) == "NDA needed before sending"
+
+
+# ---- the build list is newer than the design page and wins: it widens both rules
+def test_data_room_never_opens_without_nda():
+    answer = may_open_data_room(nda_signed=False)
+    assert answer["may_open"] is False and "NDA" in answer["reason"]
+    assert "data room" in answer["rule"]
+    assert may_open_data_room(nda_signed=True)["may_open"] is True
+
+
+def test_new_actuals_stale_a_document_before_six_months():
+    doc = FundraisingDocument("x", "Everyone", updated=date(2026, 12, 22))
+    assert refresh_due(doc, date(2026, 12, 28)) is False                     # fresh by age
+    assert refresh_due(doc, date(2026, 12, 28), actuals_asof=date(2026, 12, 24)) is True
+    assert refresh_due(doc, date(2026, 12, 28), actuals_asof=date(2026, 12, 20)) is False
 
 
 # ---- the four data tiers at filing

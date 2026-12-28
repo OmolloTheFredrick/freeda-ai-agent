@@ -1,10 +1,17 @@
-"""Fundraising document rules — the NDA gate and the six-month refresh.
+"""Fundraising document rules — the NDA gate and the refresh rule.
 
-Verbatim from the IA design's Fundraising documents page: donor and investor
-models are built from the internal model; the agent flags any figure that no
-longer matches; anything older than six months is marked Refresh due; and an
-NDA is needed before the investor model may be sent — the design shows the
-investor model in red with exactly those words.
+The IA design's Fundraising documents page gives the base rules verbatim:
+donor and investor models are built from the internal model; the agent flags
+any figure that no longer matches; anything older than six months is marked
+Refresh due; and an NDA is needed before the investor model may be sent.
+
+The Developer Build List is newer and wins by its own rule ("where this list
+and an earlier document differ, this list is newer and wins"). It widens both
+rules: "An NDA is signed before any model or data room goes to an investor"
+— the gate covers the data room, not only the model — and "anything older
+than six months, or out of date after new actual figures, is marked Refresh
+due" — staleness, not only age, triggers the refresh. Both extensions are
+implemented here; the design page's wording is kept where they agree.
 """
 from __future__ import annotations
 
@@ -37,9 +44,22 @@ def may_send(doc: FundraisingDocument) -> dict:
     return {"may_send": True, "reason": ""}
 
 
-def refresh_due(doc: FundraisingDocument, today: date) -> bool:
-    """Anything older than six months is marked Refresh due."""
+def may_open_data_room(nda_signed: bool) -> dict:
+    """The same gate around the data room, in the build list's words: an
+    NDA is signed before any model or data room goes to an investor."""
+    if not nda_signed:
+        return {"may_open": False, "reason": "NDA needed before opening",
+                "rule": "an NDA is signed before any model or data room goes to an investor"}
+    return {"may_open": True, "reason": ""}
+
+
+def refresh_due(doc: FundraisingDocument, today: date, actuals_asof: date | None = None) -> bool:
+    """Anything older than six months, or out of date after new actual
+    figures, is marked Refresh due. The document's updated date stands for
+    when its figures were current; actuals published after it stale it."""
     if doc.updated is None:
+        return True
+    if actuals_asof is not None and doc.updated < actuals_asof:
         return True
     months = (today.year - doc.updated.year) * 12 + (today.month - doc.updated.month)
     if today.day < doc.updated.day:
