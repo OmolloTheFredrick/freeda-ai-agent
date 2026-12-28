@@ -2661,7 +2661,7 @@ export default function Index() {
                   onPress={() => handleSend(inputText)}
                   disabled={!inputText.trim() && !pendingFiles.length}
                 >
-                  <Text style={styles.sendIcon}>▶</Text>
+                  <Ionicons name="send" size={16} color="#0f172a" />
                 </Pressable>
               )}
             </View>
