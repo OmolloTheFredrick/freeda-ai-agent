@@ -985,6 +985,58 @@ Per diems, not expense claims, for travelling members; flights and hotels are pa
 be added or removed in Settings. Dates are examples.
 Help and tour
 
+
+The full checklist, in the design's own words. Groups the page renders collapsed behind
+Show are marked; the rest are the open tables transcribed above.
+
+3 months before: venue, hotels and travel — 5 steps, collapsed behind Show
+• Venue booked
+• Hotel block held for members
+• Travel plan agreed with the board chair
+• Visa letters sent where needed
+• Board portal updated
+
+2 months before: flights — 2 steps, collapsed behind Show
+• Flights booked for travelling members
+• Flight details filed
+
+6 weeks before: committee meetings, planning meeting, papers started — 3 steps, collapsed behind Show
+• Both committees' quarterly meetings held
+• Planning meeting booked
+• Regular papers started
+
+1 month before: planning meeting and notice — 2 steps, collapsed behind Show
+• Planning meeting held with you and the three chairs
+• Formal notice of the meeting sent
+
+3 weeks before: drafts to the three chairs — 3 steps, open in the design
+• Draft agenda and papers to the three chairs
+• CEO report
+• Feedback from the three chairs
+
+14 days before: the board pack — 2 steps, open in the design
+• Board pack complete in the board portal
+• Printed packs: a numbered copy for every member
+
+7 days before: logistics note and quorum — 6 steps, collapsed behind Show
+• Logistics note sent to members
+• Quorum confirmed in the portal
+• Airport pickups arranged
+• Dietary needs collected
+• Room set and Teams tested
+• Reading reminders sent
+
+On the day — 4 steps, collapsed behind Show
+• Welcome and registration
+• Meeting held; Teams open for those who cannot travel
+• Minutes taken by the Chief of Staff
+• Packs collected at the end
+
+After the meeting — 3 steps, collapsed behind Show
+• Per diems paid to travelling members
+• Minutes sent to members within 14 days
+• Minutes adopted at the next meeting and marked Final
+
 ## Page 10
 
 9. Board and committee meetings: Online board meetings
@@ -1115,6 +1167,49 @@ Online only adds: a time for every time zone, a host and back-up host, a test ca
 Steps can be added or removed in Settings. Dates are examples.
 Help and tour
 
+
+The full checklist, in the design's own words. Groups the page renders collapsed behind
+Show are marked; the rest are the open tables transcribed above.
+
+6 weeks before: committee meetings, planning meeting, papers started — 3 steps, open in the design
+• Regular papers started
+• Both committees' quarterly meetings held
+• Planning meeting booked with you and the three chairs
+
+1 month before: time, invitations and planning — 5 steps, open in the design
+• A time that suits every member
+• Invitations sent, with the Teams link
+• Host and back-up host chosen
+• Planning meeting: you and the three chairs
+• Formal notice of the meeting
+
+3 weeks before: drafts to the three chairs — 3 steps, collapsed behind Show
+• Draft agenda and papers to the three chairs
+• CEO report
+• Feedback from the three chairs
+
+14 days before: the board pack — 2 steps, collapsed behind Show
+• Board pack complete in the board portal
+• Members told the pack is complete
+
+7 days before: logistics note and checks — 5 steps, collapsed behind Show
+• Logistics note sent
+• Test call held
+• Phone dial-in numbers checked
+• Quorum confirmed
+• Time zone for every member checked
+
+On the day — 3 steps, collapsed behind Show
+• Host and back-up host join early
+• Reminder sent 1 hour before
+• Meeting held; minutes taken
+
+After the meeting — 2 steps, collapsed behind Show
+• Minutes sent to members within 14 days
+• Minutes adopted at the next meeting and marked Final
+
+Note: The page's own counter says 22 steps; the checklist itself holds 23. The counter is the design's label, the 23 are the design's data.
+
 ## Page 11
 
 10. Board and committee meetings: Committee quarterly meetings
@@ -1229,6 +1324,35 @@ report: accounts, the audit, controls, top risks, and compliance findings and ac
 (payments: board chair)
 and presents; the treasurer chairs it. Dates are examples.
 Help and tour
+
+
+The full checklist, in the design's own words. Groups the page renders collapsed behind
+Show are marked; the rest are the open tables transcribed above.
+
+3 weeks before: planning calls and invitations — 2 steps, open in the design
+• Planning call with each committee chair
+• Invitations sent, with the Teams link
+
+10 to 7 days before: papers, packs and quorum — 5 steps, open in the design
+• Investment committee papers in
+• Audit and risk committee papers in
+• Packs complete in the board portal
+• Quorum confirmed for each committee
+• Reading reminders
+
+On the day — 3 steps, collapsed behind Show
+• Investment committee meets
+• Audit and risk committee meets, with the Adeso CFO attending
+• Minutes taken
+
+After the meetings — 2 steps, collapsed behind Show
+• Committee reports go into the board pack
+• Minutes sent to members
+
+Once a year — 1 step, collapsed behind Show
+• Yearly session of the audit and risk committee with the external auditor
+
+Note: The page's own counter says 14 steps; the checklist itself holds 13. The counter is the design's label, the 13 are the design's data.
 
 ## Page 12
 
