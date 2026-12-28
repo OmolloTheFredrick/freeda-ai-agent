@@ -22,3 +22,22 @@ document.addEventListener('click', (event) => {
   const band = event.target.closest('section[data-band][data-state="folded"]');
   if (band) band.setAttribute('data-state', 'open');
 });
+
+// the count boxes filter — the mockup's one piece of band interactivity.
+// rows carry data-urgency; a box hides every row that is not its urgency,
+// "all" restores. sections left empty by the filter fold themselves away.
+document.addEventListener('click', (event) => {
+  const box = event.target.closest('[data-filter]');
+  if (!box) return;
+  const filter = box.getAttribute('data-filter');
+  document.querySelectorAll('[data-filter]').forEach((b) =>
+    b.classList.toggle('filter-active', b.getAttribute('data-filter') === filter));
+  document.querySelectorAll('.item[data-urgency]').forEach((row) => {
+    row.style.display = (filter === 'all' || row.getAttribute('data-urgency') === filter) ? '' : 'none';
+  });
+  document.querySelectorAll('section[data-group]').forEach((section) => {
+    const visible = section.querySelectorAll('.item[data-urgency]:not([style*="none"])').length;
+    const anyRows = section.querySelectorAll('.item[data-urgency]').length;
+    section.style.display = (filter !== 'all' && anyRows > 0 && visible === 0) ? 'none' : '';
+  });
+});

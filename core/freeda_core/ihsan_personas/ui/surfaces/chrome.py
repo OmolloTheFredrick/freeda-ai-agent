@@ -94,6 +94,36 @@ def sidebar(current: str, counts: dict[str, int] | None = None, total: int = 0) 
     return f'<nav class="chrome-sidebar">{"".join(rows)}</nav>'
 
 
+
+
+def breadcrumb(current: str) -> str:
+    """The trail over every page: the workspace root, the function in its
+    colour, the menu entry, the subpage. One honest line, links walk back."""
+    from .menu import MENU, SECTION_TITLES
+    from .subpage import slugify
+    crumbs = ['<a href="/">Home</a>']
+    if current in ("/ia", "/cos", "/ea"):
+        names = {"/ia": "investments", "/cos": "governance", "/ea": "my-office"}
+        crumbs.append(f"<span>{escape(SECTION_TITLES[names[current]])}</span>")
+    elif current.startswith("/p/"):
+        parts = current.strip("/").split("/")
+        if len(parts) == 4:
+            _, function, entry_slug, sub_slug = parts
+            title = SECTION_TITLES.get(function, function)
+            task = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}.get(function, "/")
+            crumbs.append(f'<a href="{task}">{escape(title)}</a>')
+            for entry_label, subpages in MENU.get(function, []):
+                if slugify(entry_label) == entry_slug:
+                    crumbs.append(f"<span>{escape(entry_label)}</span>")
+                    for sub in subpages:
+                        if slugify(sub) == sub_slug:
+                            crumbs.append(f"<strong>{escape(sub)}</strong>")
+    elif current in ("/settings", "/activity-log", "/more"):
+        crumbs.append(f"<span>{escape(current.strip('/').replace('-', ' ').title())}</span>")
+    if len(crumbs) == 1:
+        return ""
+    return '<nav class="breadcrumbs" aria-label="breadcrumb">' + '<span class="crumb-sep">›</span>'.join(crumbs) + "</nav>"
+
 def chromify(html: str, current: str, *, counts: dict[str, int] | None = None,
              total: int = 0, today_label: str = "") -> str:
     """Wrap a renderer's output in the shared frame. The content is extracted
@@ -109,6 +139,7 @@ def chromify(html: str, current: str, *, counts: dict[str, int] | None = None,
 <div class="chrome-body">
 {sidebar(current, counts, total)}
 <main class="chrome-content">
+{breadcrumb(current)}
 {content}
 </main>
 </div>
