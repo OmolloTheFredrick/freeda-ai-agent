@@ -58,6 +58,7 @@ class FilingSuggestion:
     confidence: float
     flags: list = field(default_factory=list)
     side_effects: list = field(default_factory=list)
+    data_tier: str | None = None          # unlabelled defaults to confidential at filing
 
 
 def suggest(f: IncomingFile, kind_confidence: dict[str, float]) -> FilingSuggestion:
@@ -92,10 +93,12 @@ def file_document(suggestion: FilingSuggestion, *, confirmed: bool, draft_or_fin
         raise FilingError("filed only after she confirms — the suggestion is never enough")
     if draft_or_final not in ("draft", "final"):
         raise FilingError("the Draft-or-Final question must be answered first")
+    tier = enforce_label(suggestion.data_tier if hasattr(suggestion, "data_tier") else None)
     return {
         "filed": True,
         "destination": suggestion.destination,
         "label": draft_or_final,
+        "data_tier": tier,
         "side_effects": suggestion.side_effects,
         "visible_in": ["activity-log", suggestion.destination],
     }
@@ -110,3 +113,32 @@ def confirmation_reply(destination_label: str, side_note: str = "", amount: str 
     if amount:
         parts.append(amount)
     return ", ".join(parts)
+
+
+# the four data-label tiers, ordered — Build List: every file is labelled
+# Public, Internal, Confidential or Restricted; anything unlabelled is
+# treated as Confidential; Restricted never leaves its controlled location
+DATA_TIERS = ("public", "internal", "confidential", "restricted")
+UNLABELLED_DEFAULT = "confidential"
+
+
+def enforce_label(tier: str | None) -> str:
+    """The label a filed document carries. Unlabelled content defaults to
+    confidential — never lower, because a mistake in this direction is the
+    safe kind."""
+    if tier is None or tier.strip().lower() not in DATA_TIERS:
+        return UNLABELLED_DEFAULT
+    return tier.strip().lower()
+
+
+def highest(tiers: list[str]) -> str:
+    """An artifact inherits the highest of its inputs' classifications."""
+    return max((enforce_label(t) for t in tiers), key=DATA_TIERS.index, default=UNLABELLED_DEFAULT)
+
+
+def may_egress(tier: str, destination: str) -> bool:
+    """Restricted content must not leave its controlled location: not into
+    ordinary email, not into chat, not onto a phone outside the app."""
+    if enforce_label(tier) == "restricted" and destination in ("email", "chat", "external"):
+        return False
+    return True
