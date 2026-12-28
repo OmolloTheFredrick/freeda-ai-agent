@@ -12,6 +12,37 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 — fifth update (commit 5c08cc3, branch feat/ihsan-master-plan)
+
+**The per-surface visual pass has begun, and the method is proven.** The design
+PDFs are rasterised page by page (a small PDFKit rasterizer), the prototype is
+screenshotted at the same width in headless chromium, and the comparison is
+done by eye against the design's own annotation pages. First surface: home.
+
+**What the home pass found and fixed:** the right column was built but unfed —
+the demo never passed the extras, so the meetings card, key numbers and board
+portal line rendered nothing. Now fed honestly (meetings coherent with the
+calendar surface, key numbers computed where possible, Cash in the design's
+own words "After the ERP"). Waiting-on-others got its items, seeded coherently
+with the commitments page. Fidelity fixes: full card names, the group-header
+format, "Most urgent first", the folded Later band's one-line summary, the
+true-column layout. One wrong turn reverted inside the pass: waiting-on items
+belong in the needs-you bands — the day-in-the-life fixture ratifies the panel
+as a second lens, not a separate list.
+
+**Also landed since the fourth update:** the review-panel wiring (nothing
+approves blind anymore; tapping opens the full draft with its attachments, the
+four actions and the 15-second undo — verified live on desktop and phone);
+sixteen subpages enriched with real kernel state (the honest ceiling — the
+remaining empty frames are integration-gated or would require inventing state
+machines the spec does not pin).
+
+**Visual pass remaining:** the phone surfaces, the three function pages, the
+board portal, the settings page, the recording flow. The method is quick now
+that it exists — budget a pass per surface.
+
+---
+
 ## Implementation status, 2026-12-28 — fourth update (commit 8546653, branch feat/ihsan-master-plan)
 
 **The systematic cross-check against the specification of record is done.** Both
