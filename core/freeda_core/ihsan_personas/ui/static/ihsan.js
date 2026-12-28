@@ -54,3 +54,53 @@ document.addEventListener('click', async (event) => {
   });
   if (response.ok) window.location.reload();
 });
+
+// the settings page: Change opens the editor in place — new value, cancel,
+// save, as the mockup draws it — and save posts through the permission model.
+// a refusal is shown in the row, because the refusal is the model working.
+document.addEventListener('click', (event) => {
+  const open = event.target.closest('[data-action="change-setting"]');
+  if (!open) return;
+  const row = open.closest('.setting-row');
+  if (row.querySelector('[data-setting-editor]')) return;
+  const current = row.querySelector('.current-value').textContent;
+  const editor = document.createElement('span');
+  editor.setAttribute('data-setting-editor', '');
+  editor.innerHTML = `<input type="text" value="${current.replace(/"/g, '&quot;')}" data-new-value>
+    <button data-setting-save="${open.getAttribute('data-setting')}">Save</button>
+    <button data-setting-cancel>Cancel</button>`;
+  open.replaceWith(editor);
+});
+document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-setting-cancel]')) {
+    window.location.reload();
+    return;
+  }
+  const save = event.target.closest('[data-setting-save]');
+  if (!save) return;
+  const row = save.closest('.setting-row');
+  const value = row.querySelector('[data-new-value]').value;
+  fetch('/settings-change', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ setting: save.getAttribute('data-setting-save'), value }),
+  }).then((r) => r.json()).then((result) => {
+    if (result.refused) {
+      const note = document.createElement('p');
+      note.className = 'what-it-does';
+      note.textContent = result.refused;
+      row.appendChild(note);
+    } else {
+      window.location.reload();
+    }
+  });
+});
+
+// the search filters the rows — the box does what it says
+document.addEventListener('input', (event) => {
+  if (!event.target.matches('[data-search]')) return;
+  const query = event.target.value.toLowerCase();
+  document.querySelectorAll('.setting-row[data-key]').forEach((row) => {
+    row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
+  });
+});

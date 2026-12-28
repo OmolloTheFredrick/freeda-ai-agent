@@ -18,8 +18,8 @@ PERMISSION_WORDS = {
 
 # the no-repeats links — settings that live on their own pages
 LINKS_ELSEWHERE = (
-    ("Focus time, booking rules and away dates", "calendar"),
-    ("Board portal access and security", "board-portal"),
+    ("Focus time, booking rules and away dates", "/calendar"),
+    ("Board portal access and security", "/portal/members"),
 )
 
 
@@ -54,7 +54,18 @@ def render_settings(store: SettingsStore) -> str:
         parts.append("</section>")
     parts.append('<section class="lives-elsewhere"><h2>On their own pages</h2>')
     for label, target in LINKS_ELSEWHERE:
-        parts.append(f'<a class="elsewhere-link" data-open="{escape(target)}" href="#">{escape(label)}</a>')
+        parts.append(f'<a class="elsewhere-link" href="{escape(target)}">{escape(label)}</a>')
+    parts.append("</section>")
+    parts.append('<section class="settings-changes"><h2>Activity log</h2>'
+                 '<p class="mu">Settings changes recorded in this session.</p>')
+    if store.change_log:
+        for line in store.change_log:
+            parts.append(f'<div class="setting-row"><strong>{escape(str(line["setting"]))}</strong>'
+                         f'<span class="current-value">{escape(str(line["before"]))} &#8594; '
+                         f'{escape(str(line["after"]))}</span>'
+                         f'<span class="who-can-change">{escape(str(line["by"]))}</span></div>')
+    else:
+        parts.append('<p class="mu">No changes yet.</p>')
     parts.append("</section></main>")
     return "\n".join(parts)
 

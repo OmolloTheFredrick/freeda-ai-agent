@@ -342,3 +342,59 @@ def test_the_audits_closed_items_stay_closed():
     from datetime import date
     alerts = travel_document_alerts(date(2027, 3, 1), 2, date(2027, 1, 1))
     assert any("blank" in a["kind"] or "pages" in a["detail"] for a in alerts)
+
+
+# ---- item A: the settings parameter table, whole and changeable
+@pytest.fixture(autouse=False)
+def fresh_settings():
+    import freeda_core.ihsan_personas.ui.server as srv
+    srv._SETTINGS_STORE = None
+    yield
+    srv._SETTINGS_STORE = None
+
+
+def test_the_full_table_renders_not_a_miniature(fresh_settings, tmp_path):
+    from freeda_core.ihsan_personas.ui.server import compose_settings, build_demo_loop
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    html = compose_settings(loop, date(2026, 12, 28))
+    assert html.count("data-key=") >= 45                     # all seven sections' worth
+    for section in ("Your day", "Notifications and quiet hours", "Approvals and safety",
+                    "Timings and reminders", "Board portal", "People and access", "The agent"):
+        assert section in html
+
+
+def test_the_ceos_own_settings_change_and_persist(fresh_settings):
+    from freeda_core.ihsan_personas.ui.server import perform_settings_change, settings_store
+    result = perform_settings_change({"setting": "daily-briefing", "value": "8:30 a.m."})
+    assert result["changed"] == "daily-briefing"
+    assert settings_store().settings["daily-briefing"].value == "8:30 a.m."
+
+
+def test_important_settings_refuse_without_adeso_it(fresh_settings):
+    from freeda_core.ihsan_personas.ui.server import perform_settings_change
+    result = perform_settings_change({"setting": "signing-rules", "value": "anything"})
+    assert "together" in result["refused"]                   # the refusal is the model working
+
+
+def test_locked_settings_refuse_with_the_reason(fresh_settings):
+    from freeda_core.ihsan_personas.ui.server import perform_settings_change
+    result = perform_settings_change({"setting": "ask-me-first", "value": False})
+    assert "locked" in result["refused"].lower()
+    assert "authorisation matrix" in result["refused"]
+
+
+def test_changes_land_in_the_session_log(fresh_settings, tmp_path):
+    from freeda_core.ihsan_personas.ui.server import (
+        perform_settings_change, compose_settings, build_demo_loop)
+    perform_settings_change({"setting": "daily-briefing", "value": "8:30 a.m."})
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    html = compose_settings(loop, date(2026, 12, 28))
+    assert "Activity log" in html and "8:30 a.m." in html    # before and after, as required
+
+
+def test_elsewhere_links_are_real_routes(fresh_settings, tmp_path):
+    from freeda_core.ihsan_personas.ui.server import compose_settings, build_demo_loop
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    html = compose_settings(loop, date(2026, 12, 28))
+    assert 'href="/calendar"' in html and 'href="/portal/members"' in html
+    assert 'data-open' not in html                           # no dead data-open indirection

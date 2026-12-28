@@ -89,20 +89,40 @@ def compose_pipeline(loop: DailyLoop, today: date) -> str:
     return render_pipeline(projects, declined=[{"name": "Mining concession", "reason": "excluded sector"}])
 
 
+_SETTINGS_STORE = None
+
+
+def settings_store():
+    """The demo's one settings store: the full parameter table — all seven
+    sections, every rule the spec fixes — persistent for the server's
+    lifetime so a change survives the re-render that shows it."""
+    global _SETTINGS_STORE
+    if _SETTINGS_STORE is None:
+        from ..settings import SettingsStore, current_values
+        store = SettingsStore()
+        for setting in current_values():
+            store.add(setting)
+        _SETTINGS_STORE = store
+    return _SETTINGS_STORE
+
+
 def compose_settings(loop: DailyLoop, today: date) -> str:
-    from ..settings import CEO_ALONE, CEO_AND_ADESO_IT, Setting, SettingsStore
     from .surfaces.settings import render_settings
-    store = SettingsStore()
-    store.add(Setting(key="briefing-time", section="Your day",
-                      what_it_does="When the morning briefing arrives", value="09:00",
-                      permission=CEO_ALONE))
-    store.add(Setting(key="undo-window", section="Approvals and safety",
-                      what_it_does="Seconds to undo a send", value=15, permission=CEO_AND_ADESO_IT))
-    store.add(Setting(key="ask-me-first", section="Approvals and safety",
-                      what_it_does="Everything to another person needs approval", value=True,
-                      permission=CEO_AND_ADESO_IT, locked=True,
-                      lock_reason="until the authorisation matrix is approved"))
-    return render_settings(store)
+    return render_settings(settings_store())
+
+
+def perform_settings_change(payload: dict) -> dict:
+    """A change through the permission model. The demo workspace is the CEO's:
+    her own settings change; the important ones refuse with the kernel's own
+    words — she and Adeso IT change those together, and the refusal is the
+    proof the model is real."""
+    key = str(payload.get("setting", ""))
+    value = payload.get("value")
+    try:
+        line = settings_store().change(key, value, by_ceo=True, by_adeso_it=False)
+    except Exception as refusal:
+        return {"refused": str(refusal)}
+    return {"changed": line["setting"], "before": line["before"], "after": line["after"]}
 
 
 def compose_activity_log(loop: DailyLoop, today: date) -> str:
@@ -194,6 +214,17 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                 payload = json.loads(self.rfile.read(length) or b"{}")
                 result = perform_primary_action(loop, str(payload.get("path", "")))
                 body = json.dumps(result).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path == "/settings-change":
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                result = perform_settings_change(payload)
+                body = json.dumps(result).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))

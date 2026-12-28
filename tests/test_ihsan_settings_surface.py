@@ -48,5 +48,6 @@ def test_locked_settings_show_the_reason_not_the_button():
 
 def test_no_repeats_render_as_links():
     html = render_settings(store())
-    assert 'data-open="calendar"' in html
+    assert 'href="/calendar"' in html       # a real route — the link goes somewhere
+    assert "data-open" not in html              # never a dead indirection
     assert 'data-setting="booking-rules"' not in html
