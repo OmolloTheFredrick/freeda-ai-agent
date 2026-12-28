@@ -105,3 +105,11 @@ def find_slots(day: date, duration_minutes: int, rules: CalendarRules,
             found.append((start, end))
         cursor += step
     return found
+
+
+def shared_working_days(country_a: str, country_b: str, rules: CalendarRules) -> tuple:
+    """The days both sides work — a meeting is proposed only on one of these.
+    A Gulf partner on a Friday: the intersection decides, not enthusiasm."""
+    a = set(rules.working_weeks.get(country_a, ()))
+    b = set(rules.working_weeks.get(country_b, ()))
+    return tuple(sorted(a & b))

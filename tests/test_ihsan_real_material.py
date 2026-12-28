@@ -229,3 +229,94 @@ def test_row13_untouched_deal_appears_in_weekly_report():
     assert stalled_names == ["Fisheries JV"]          # 27 days, not 4
     assert report["stalled"][0]["who holds it"] == "partner"
     assert "every week until it moves" in report["stalled_note"]
+
+
+# -- EA §13 rows 9/10/16/17/18 ----------------------------------------------------
+
+from freeda_core.ihsan_personas.ea_rules import (answer_about_ceo, board_paper_escalation,
+                                                  expense_approval_route, receipt_escalation)
+
+
+def test_row9_unknown_sender_learns_nothing_about_travel():
+    result = answer_about_ceo(asker_known=False, asker_role="", question_kind="travel")
+    assert result["reveals"] is False
+    assert "Nairobi" not in result["reply"] and "travel" not in result["reply"].lower()
+
+
+def test_row10_known_insider_still_gets_no_calendar():
+    result = answer_about_ceo(asker_known=True, asker_role="ic-chair", question_kind="calendar")
+    assert result["reveals"] is False
+    assert "CEO's own information" in result["reply"]
+
+
+def test_row16_receipt_reminders_on_fixed_days_then_escalation():
+    day2 = receipt_escalation(2, receipt_missing=True)
+    assert day2["remind"] is False                     # too early — no nagging
+    day7 = receipt_escalation(7, receipt_missing=True)
+    assert day7["remind"] is True and day7["escalate"] is False
+    day13 = receipt_escalation(13, receipt_missing=True)
+    assert day13["escalate"] is True                   # it never just fades
+
+
+def test_row17_ceo_expense_claim_goes_to_board_chair():
+    route = expense_approval_route("ceo")
+    assert route["approver"] == "board-chair"
+    assert route["never"] == "ceo"
+    other = expense_approval_route("operations-manager")
+    assert other["approver"] == "ceo" and other["never"] == "operations-manager"
+
+
+def test_row18_missing_board_paper_is_critical_at_the_deadline():
+    missing = board_paper_escalation(paper_received=False, days_before_meeting=13)
+    assert missing["severity"] == "critical" and missing["escalate_to"] == "ceo"
+    early = board_paper_escalation(paper_received=False, days_before_meeting=20)
+    assert early["severity"] == "watch"                # chased, not yet critical
+    arrived = board_paper_escalation(paper_received=True, days_before_meeting=5)
+    assert arrived["severity"] is None
+
+
+# -- EA §13 rows 5/12/15 ----------------------------------------------------------
+
+from datetime import date as _date
+from freeda_core.ihsan_personas.calendar_rules import CalendarRules, find_slots, shared_working_days
+
+
+def test_row5_gulf_meeting_never_on_a_friday():
+    rules = CalendarRules()
+    shared = shared_working_days("kenya", "gulf", rules)
+    assert 4 not in shared                              # Friday is out for the Gulf side
+    friday = _date(2027, 1, 1)                          # a Friday
+    assert friday.weekday() == 4
+    assert find_slots(friday, 60, rules, country="gulf") == []
+
+
+def test_row5_a_working_day_for_both_sides_exists():
+    rules = CalendarRules()
+    monday = _date(2027, 1, 4)                          # a Monday — both sides work
+    assert monday.weekday() in shared_working_days("kenya", "gulf", rules)
+    slots = find_slots(monday, 60, rules, country="gulf")
+    assert 1 <= len(slots) <= 3                         # offers a few, never a flood
+
+
+def test_row12_a_clash_produces_a_fix_not_a_complaint():
+    rules = CalendarRules()
+    day = _date(2027, 1, 4)
+    from datetime import time as _time
+    existing = [{"day": day, "start": _time(9, 0), "end": _time(10, 0), "title": "board call"}]
+    slots = find_slots(day, 60, rules, existing=existing, country="kenya",
+                       earliest=_time(8, 30), latest=_time(13, 0))
+    for start, end in slots:
+        assert not (start < _time(10, 0) and end > _time(9, 0))   # the fix never re-clashes
+    assert slots                                        # and there is a fix to offer
+
+
+def test_row15_forwarded_receipt_files_with_a_one_line_reply():
+    from freeda_core.ihsan_personas.filing import IncomingFile, file_document, next_step, suggest
+    receipt = IncomingFile(file_id="f-1", name="hotel-receipt-nairobi.pdf",
+                           content="Hilton Nairobi, 3 nights, USD 420", route="email",
+                           sender="ceo@ihsanfund.org")
+    suggestion = suggest(receipt, {"receipt": 0.95})
+    assert suggestion.side_effects or "procurement" in suggestion.destination or suggestion.kind == "receipt"
+    assert next_step(suggestion) == "ask-draft-or-final"          # never filed unconfirmed
+    filed = file_document(suggestion, confirmed=True, draft_or_final="final")
+    assert filed["filed"] is True
