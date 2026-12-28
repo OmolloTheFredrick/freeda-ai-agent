@@ -78,3 +78,23 @@ def visible_to(role: str) -> bool:
     else, and never the outside."""
     return role in ("member", "board-chair", "treasurer", "ic-chair", "sharia-lead",
                     "ceo", "chief-of-staff")
+
+
+def apply_declarations(roster, declarations: list[Declaration]) -> dict:
+    """The automatic consequence, wired: whatever a signed declaration excludes
+    the member from becomes a declared conflict on their roster entry, and the
+    access kernel does the rest — papers hide, resolutions exclude, no one has
+    to remember. Unsigned declarations carry no weight: they are drafts, not
+    the record."""
+    applied = []
+    for declaration in declarations:
+        if not declaration.signed:
+            continue
+        for member in roster.members:
+            if member.name != declaration.member:
+                continue
+            for matter in declaration.exclusions:
+                if matter not in member.declared_conflicts:
+                    member.declared_conflicts.append(matter)
+                    applied.append({"member": member.name, "excluded_from": matter})
+    return {"applied": applied}

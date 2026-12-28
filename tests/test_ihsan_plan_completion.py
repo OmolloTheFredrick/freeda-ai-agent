@@ -299,3 +299,46 @@ def test_for_you_rows_navigate_and_never_perform(fresh_portal):
     html = render_portal_page("/portal")
     assert 'href="/portal/sign"' in html and 'href="/portal/declare"' in html
     assert 'data-action="sign"' not in html   # a row must never post a signature
+
+
+# ---- the audit's last two open items
+def test_decisions_are_not_made_in_messages():
+    from freeda_core.ihsan_personas.portal_access import message_may_carry
+    result = message_may_carry("After discussion, it is resolved that we open the account.")
+    assert not result["allowed"] and "resolutions" in result["reason"]
+    assert message_may_carry("Could we speak before the 19th about item 5?")["allowed"]
+    assert message_may_carry("Thank you, see you on the 19th.")["allowed"]
+
+
+def test_signed_declarations_exclude_through_the_whole_chain():
+    from datetime import date
+    from freeda_core.ihsan_personas.declarations import Declaration, Interest, apply_declarations
+    from freeda_core.ihsan_personas.portal_access import Member, PortalRoster, visible_papers
+    roster = PortalRoster()
+    roster.add(Member(name="[Board member]", role="member"))
+    declaration = Declaration(member="[Board member]", year=2027)
+    declaration.interests.append(Interest(category="Directorships", detail="[Company], director"))
+    declaration.exclude_from("wr-bank-account-new-company")
+    # unsigned: the draft carries no weight
+    apply_declarations(roster, [declaration])
+    assert roster.members[0].declared_conflicts == []
+    # signed: the exclusion falls out of the record, automatically
+    declaration.sign(date(2027, 1, 5))
+    result = apply_declarations(roster, [declaration])
+    assert result["applied"] == [{"member": "[Board member]",
+                                  "excluded_from": "wr-bank-account-new-company"}]
+    papers = [{"title": "Bank mandate", "kind": "pack", "matter": "wr-bank-account-new-company"},
+              {"title": "CEO report", "kind": "pack"}]
+    visible = visible_papers(roster.members[0], papers)
+    assert [p["title"] for p in visible] == ["CEO report"]     # the system remembers
+
+
+def test_the_audits_closed_items_stay_closed():
+    # watch-list arithmetic and travel documents already live in thresholds.py —
+    # this pins that the audit's B-items never regress
+    from freeda_core.ihsan_personas.thresholds import watch_list_entry, travel_document_alerts
+    hit = watch_list_entry([-0.16, -0.17], None)
+    assert hit["on_watch_list"] and "15% below plan" in hit["reasons"][0]
+    from datetime import date
+    alerts = travel_document_alerts(date(2027, 3, 1), 2, date(2027, 1, 1))
+    assert any("blank" in a["kind"] or "pages" in a["detail"] for a in alerts)

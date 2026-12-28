@@ -122,3 +122,26 @@ def thread_visible_to(member: Member, thread: dict) -> bool:
     if kind == "private":
         return member.name in thread.get("participants", [])
     return False
+
+
+# the spec's rule, verbatim: no decisions in messages. decisions are not made
+# in messages.
+# a message can ask, inform, remind — it cannot resolve. the test is whether
+# the message purports to decide something binding; when it does, the rule
+# sends it back and points at where decisions actually live.
+DECISION_PHRASES = ("it is resolved", "we hereby approve", "i hereby approve",
+                    "consider it approved", "this email approves", "decided: we will",
+                    "as decided in this thread")
+
+
+def message_may_carry(text: str) -> dict:
+    """Whether a message may carry what it carries. Decisions live in
+    resolutions, votes and the chair's approvals — never in a thread, because
+    a thread is not the record the governance can rely on."""
+    lowered = text.lower()
+    for phrase in DECISION_PHRASES:
+        if phrase in lowered:
+            return {"allowed": False,
+                    "reason": "decisions are not made in messages — that is what "
+                              "resolutions, votes and approvals are for"}
+    return {"allowed": True}
