@@ -185,3 +185,47 @@ def test_row14_land_title_dispute_in_dd_documents_alerts_immediately():
 def test_row15_no_threshold_means_no_invented_rate():
     result = deal_intake_handler({"opportunity voice note, email or document": MINING_BRIEF}, {"plane": None})
     assert "no board" in result["outputs"][0]["text"].lower() or "not set" in result["outputs"][0]["text"].lower()
+
+
+# -- IA §14 rows 8/11/13 ----------------------------------------------------------
+
+from freeda_core.ihsan_personas.version_diff import diff_figures
+from freeda_core.ihsan_personas.workflow_wave1 import deal_register_handler
+
+
+def test_row8_agreeing_terms_without_approval_is_refused():
+    import pathlib
+    from freeda_core.ihsan_personas.authority import AuthorityService, Controlbook, load_authority_matrix
+    root = pathlib.Path("docs/ihsan/controlbook")
+    service = AuthorityService(Controlbook.load(root))
+    # agreeing terms externally and sending documents both sit at level 2 or
+    # above — they route for approval, they never just happen
+    assert service.level_for("agree terms with partner", external=True) >= 2
+    decision = service.decide("send_email", external=True)
+    assert decision.outcome in ("approval-required", "refused") or decision.level >= 2
+
+
+def test_row11_internal_figure_change_flags_donor_version():
+    internal = {"year1_revenue": 480_000, "npv_15": 120_000}
+    donor = {"year1_revenue": 420_000, "npv_15": 120_000}
+    mismatches = diff_figures(internal, donor)
+    assert len(mismatches) == 1
+    assert mismatches[0]["figure"] == "year1_revenue"
+    assert mismatches[0]["code"] == "donor-version-outdated"
+    assert mismatches[0]["donor_value"] == 420_000
+
+
+def test_row11_matching_versions_are_silent():
+    figures = {"year1_revenue": 480_000}
+    assert diff_figures(figures, dict(figures)) == []
+
+
+def test_row13_untouched_deal_appears_in_weekly_report():
+    deals = [{"name": "Fisheries JV", "last movement": "2026-12-01", "holder": "partner"},
+             {"name": "Cold-chain", "last movement": "2026-12-24", "holder": "ia"}]
+    result = deal_register_handler({"deal": {}, "deals": deals, "today": "2026-12-28"}, {"plane": None})
+    report = result["outputs"][1]
+    stalled_names = [row["deal"] for row in report["stalled"]]
+    assert stalled_names == ["Fisheries JV"]          # 27 days, not 4
+    assert report["stalled"][0]["who holds it"] == "partner"
+    assert "every week until it moves" in report["stalled_note"]

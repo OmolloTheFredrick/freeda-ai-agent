@@ -61,11 +61,26 @@ def deal_register_handler(inputs: dict[str, Any], context: dict[str, Any]) -> di
     columns = ("id", "name", "sector", "country", "source", "date", "stage", "owner",
                "next step", "next step date", "ask", "ihsan share", "partner share")
     row = {c: deal.get(c, "") for c in columns}
+    today = str(inputs.get("today") or "")
+    stalled = []
+    for d in (inputs.get("deals") or []):
+        last = str(d.get("last movement") or "")
+        if last and today:
+            from datetime import date
+            try:
+                days = (date.fromisoformat(today) - date.fromisoformat(last)).days
+            except ValueError:
+                continue
+            if days >= 14:
+                stalled.append({"deal": d.get("name", ""), "days": days,
+                                "who holds it": d.get("holder", "")})
     return {"outputs": [
         {"name": "deal register update", "type": "register-update", "classification": CONFIDENTIAL,
          "row": row},
         {"name": "weekly pipeline report", "type": "report", "classification": CONFIDENTIAL,
-         "by_stage": inputs.get("pipeline by stage") or {}}],
+         "by_stage": inputs.get("pipeline by stage") or {},
+         "stalled": stalled,
+         "stalled_note": "no movement for 14 days or more — in the report every week until it moves" if stalled else ""}],
         "record_writes": [], "external_actions": [], "escalations": []}
 
 
