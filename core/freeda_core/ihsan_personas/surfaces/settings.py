@@ -1,0 +1,78 @@
+"""The settings surface — one page, seven sections, permission visible.
+
+The design is exact about what a setting row is: its name, one line on what
+it does, the current value, who can change it, and a Change button. The
+no-repeats rule renders as links, never as duplicated controls — booking
+rules are edited on the Calendar page or nowhere.
+"""
+from __future__ import annotations
+
+from html import escape
+
+from ..settings import CEO_ALONE, CEO_AND_ADESO_IT, SECTIONS, SettingsStore
+
+PERMISSION_WORDS = {
+    CEO_ALONE: "You alone",
+    CEO_AND_ADESO_IT: "You and Adeso IT together",
+}
+
+# the no-repeats links — settings that live on their own pages
+LINKS_ELSEWHERE = (
+    ("Focus time, booking rules and away dates", "calendar"),
+    ("Board portal access and security", "board-portal"),
+)
+
+
+def render_settings(store: SettingsStore) -> str:
+    parts = ['<main class="settings-page">',
+             "<h1>Settings</h1>",
+             '<p class="what-is-this">Everything you can change without code, in one place, '
+             "with who can change each setting. Every change is recorded in the Activity log.</p>",
+             '<search><input type="search" placeholder="Search settings" data-search="true"></search>',
+             '<nav class="section-list">']
+    for section in SECTIONS:
+        parts.append(f'<a href="#{escape(section.lower().replace(" ", "-"))}">{escape(section)}</a>')
+    parts.append("</nav>")
+    for section in SECTIONS:
+        parts.append(f'<section class="settings-section" id="{escape(section.lower().replace(" ", "-"))}">'
+                     f"<h2>{escape(section)}</h2>")
+        rows = [s for s in store.settings.values() if s.section == section]
+        for setting in rows:
+            who = PERMISSION_WORDS[setting.permission]
+            value = escape(str(setting.value))
+            parts.append(
+                f'<div class="setting-row" data-key="{escape(setting.key)}">'
+                f"<strong>{escape(setting.key)}</strong>"
+                f'<p class="what-it-does">{escape(setting.what_it_does)}</p>'
+                f'<span class="current-value">{value}</span>'
+                f'<span class="who-can-change">{escape(who)}</span>')
+            if setting.locked:
+                parts.append(f'<span class="locked">Locked — {escape(setting.lock_reason)}</span>')
+            else:
+                parts.append(f'<button data-action="change-setting" data-setting="{escape(setting.key)}">Change</button>')
+            parts.append("</div>")
+        parts.append("</section>")
+    parts.append('<section class="lives-elsewhere"><h2>On their own pages</h2>')
+    for label, target in LINKS_ELSEWHERE:
+        parts.append(f'<a class="elsewhere-link" data-open="{escape(target)}" href="#">{escape(label)}</a>')
+    parts.append("</section></main>")
+    return "\n".join(parts)
+
+
+def validate_settings_html(html: str) -> list[str]:
+    errors = []
+    for section in SECTIONS:
+        if escape_section(section) not in html:
+            errors.append(f"missing section: {section}")
+    if html.count('type="search"') != 1:
+        errors.append("exactly one settings search box")
+    for repeated in ("booking-rules", "portal-access"):
+        if f'data-setting="{repeated}"' in html:
+            errors.append(f"'{repeated}' must be a link, never a control — the no-repeats rule")
+    if "who-can-change" not in html:
+        errors.append("every setting shows who can change it")
+    return errors
+
+
+def escape_section(section: str) -> str:
+    return section.lower().replace(" ", "-")
