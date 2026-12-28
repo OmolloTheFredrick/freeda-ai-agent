@@ -75,9 +75,10 @@ def meeting_recording_handler(inputs: dict[str, Any], context: dict[str, Any]) -
     """ea.meeting-recording-minutes: consent before recording, paused means
     nothing is captured, and the draft minutes wait for the chair — the
     kernel decides, the handler wires."""
-    session = RecordingSession({"title": str(inputs.get("meeting") or "meeting")})
+    session = RecordingSession(str(inputs.get("meeting") or "meeting"))
     consent = bool(inputs.get("consent given"))
     if consent:
+        session.consent_confirmed = True     # the human said the line out loud; the kernel enforces order
         session.start()
     transcript = inputs.get("transcript lines") or []
     captured = transcript if consent and session.state == "recording" else []
