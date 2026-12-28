@@ -166,8 +166,9 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                               if i.function == meta["function"]]
                 from .subpage_content import enrichments
                 extra = enrichments(loop.root, today).get(self.path, "")
+                primary = PRIMARY_ACTIONS.get(self.path, "")
                 frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"], area_items,
-                                             content_html=extra)
+                                             content_html=extra, primary_action=primary)
                 self._send_html(chromify(BANNER + frame, self.path, counts=counts,
                                          total=total, today_label=label))
             else:
@@ -176,7 +177,7 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
         def _send_static(self, path: str) -> None:
             name = path.rsplit("/", 1)[-1]
             asset = Path(__file__).parent / "static" / name
-            if not asset.exists() or name not in ("ihsan.css", "ihsan.js", "portal.css", "mobile.css"):
+            if not asset.exists() or name not in ("ihsan.css", "ihsan.js", "portal.css", "portal.js", "mobile.css"):
                 self.send_error(404)
                 return
             body = asset.read_bytes()
@@ -188,6 +189,17 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             self.wfile.write(body)
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib naming
+            if self.path == "/primary-action":
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                result = perform_primary_action(loop, str(payload.get("path", "")))
+                body = json.dumps(result).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/action":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length) or b"{}")
@@ -230,6 +242,26 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
 
 
 
+def demo_roster():
+    """The portal roster as the spec lists it — eight members, their scopes
+    the kernel's. Every portal page answers its access questions through this."""
+    from ..portal_access import Member, PortalRoster
+    roster = PortalRoster()
+    for name, role in (("[Board chair]", "board-chair"), ("[Treasurer]", "treasurer"),
+                       ("Ibrahim Lethome", "sharia-lead"), ("[IC chair]", "ic-chair"),
+                       ("[Board member]", "member"), ("Degan Ali", "ceo"),
+                       ("[Adeso CFO]", "adeso-cfo"), ("Kaplan & Stratton", "company-secretary")):
+        roster.add(Member(name=name, role=role, active=True, signed_in=True))
+    return roster
+
+
+def demo_access_member(name: str = "[Board member]"):
+    for member in demo_roster().members:
+        if member.name == name:
+            return member
+    return demo_roster().members[0]
+
+
 def demo_member(chair: bool = False):
     from .surfaces.portal import MemberContext
     return MemberContext(name="[Board chair]" if chair else "[Board member name]",
@@ -259,7 +291,7 @@ def render_portal_page(path: str) -> str:
                                    "detail": "[Place] and Teams"})
     if path == "/portal/sign":
         from ..resolutions import demo_resolution
-        return render_signing(demo_member(), demo_resolution())
+        return render_signing(demo_member(), demo_resolution(), access=demo_access_member())
     if path == "/portal/approve":
         from ..chair_queue import demo_queue
         return render_chair_approval(demo_member(chair=True), demo_queue().items[0])
@@ -294,7 +326,31 @@ def render_portal_page(path: str) -> str:
                        ("On the day, call", "[Name], [number]"),
                    ]}
         return render_meeting_day(demo_member(), meeting)
-    if path in ("/portal/meetings", "/portal/documents", "/portal/messages", "/portal/members"):
+    if path == "/portal/documents":
+        from ..portal_access import visible_papers
+        from .surfaces.portal import portal_chrome
+        access = demo_access_member()
+        papers = [
+            {"title": "Agenda", "kind": "pack"},
+            {"title": "Draft minutes of October 14", "kind": "minutes"},
+            {"title": "CEO report", "kind": "pack"},
+            {"title": "Investment committee report", "kind": "pack"},
+            {"title": "Audit and risk report", "kind": "audit-and-risk"},
+            {"title": "Group finance report", "kind": "group-finance"},
+            {"title": "Strategy progress", "kind": "pack"},
+            {"title": "Reserved matters and resolutions", "kind": "resolutions"},
+        ]
+        visible = visible_papers(access, papers)
+        rows = "".join(f'<div class="row"><div class="x"><b>{p["title"]}</b>'
+                       f'<small>{p["kind"]}</small></div></div>' for p in visible)
+        hidden = len(papers) - len(visible)
+        note = (f'<p class="note">{hidden} paper{"s" if hidden != 1 else ""} are outside your '
+                'scope — the roster decides, not the page.</p>' if hidden else "")
+        member = demo_member()
+        return portal_chrome(member,
+                             f'<h1>Documents</h1><div class="card"><h2>Board pack for January 19</h2>'
+                             f'{rows}</div>{note}', current_tab="Documents")
+    if path in ("/portal/meetings", "/portal/messages", "/portal/members"):
         from .surfaces.portal import portal_chrome
         member = demo_member()
         tab = path.rsplit("/", 1)[-1].capitalize()
@@ -303,6 +359,31 @@ def render_portal_page(path: str) -> str:
                              "not from fixture theatre.</p>", current_tab=tab)
     from .surfaces.portal import portal_chrome
     return portal_chrome(demo_member(), "<h1>Not found</h1>", current_tab="Home")
+
+
+# primary actions exist only where a real kernel stands behind them — the
+# button performs a genuine state change, so a page without a backend gets none
+PRIMARY_ACTIONS = {
+    "/p/governance/companies/new-companies": "+ Start a new company",
+    "/p/governance/group-finance-after-the-erp/payments-to-approve": "+ Prepare a payment",
+}
+
+
+def perform_primary_action(loop, path: str) -> dict:
+    """The button's truth: the state after the click differs from the state
+    before it, in the kernel's own terms."""
+    import json as _json
+    from .subpage_content import start_company, start_payment, load_payment_states
+    if path == "/p/governance/companies/new-companies":
+        count = len(_json.loads((loop.root / "establishment.json").read_text()))
+        tracker = start_company(loop.root, "[Company %d]" % (count + 1))
+        return {"created": tracker.company, "at": "Structure"}
+    if path == "/p/governance/group-finance-after-the-erp/payments-to-approve":
+        count = len(load_payment_states(loop.root))
+        state = start_payment(loop.root, "payment-%03d" % (count + 1))
+        return {"created": state.payment_id, "at": state.stage}
+    return {"error": "no action here"}
+
 
 
 def serve(state_root: Path | str = ".ihsan-demo", port: int = 8765, today: date | None = None) -> None:

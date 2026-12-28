@@ -1,0 +1,107 @@
+"""The plan's strict remainder: real primary actions, access-kernel wiring,
+reader tools."""
+import json
+from datetime import date
+
+import pytest
+
+from freeda_core.ihsan_personas.ui.subpage_content import (
+    load_payment_states, start_company, start_payment, _load_trackers,
+)
+from freeda_core.ihsan_personas.ui.server import perform_primary_action, build_demo_loop
+from freeda_core.ihsan_personas.resolutions import demo_resolution
+from freeda_core.ihsan_personas.ui.surfaces.portal import MemberContext
+from freeda_core.ihsan_personas.ui.surfaces.portal_screens import render_signing
+from freeda_core.ihsan_personas.portal_access import Member as AccessMember
+
+
+# ---- primary actions change real state
+def test_start_company_creates_a_real_tracker(tmp_path):
+    _load_trackers(tmp_path)                       # seeds the two spec companies
+    tracker = start_company(tmp_path, "[Third company]")
+    again = _load_trackers(tmp_path)
+    assert any(t.company == "[Third company]" for t in again)
+    assert tracker.progress[0].state == "in-progress"
+
+
+def test_duplicate_companies_are_refused(tmp_path):
+    _load_trackers(tmp_path)
+    with pytest.raises(ValueError, match="already being set up"):
+        start_company(tmp_path, "[New company]")
+
+
+def test_prepare_payment_lands_at_prepared(tmp_path):
+    state = start_payment(tmp_path, "payment-001")
+    assert state.stage == "prepared"               # the kernel's first stage
+    assert load_payment_states(tmp_path)["payment-001"]["stage"] == "prepared"
+
+
+def test_perform_primary_action_end_to_end(tmp_path):
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    _load_trackers(loop.root)
+    result = perform_primary_action(loop, "/p/governance/companies/new-companies")
+    assert "created" in result
+    result = perform_primary_action(loop, "/p/governance/group-finance-after-the-erp/payments-to-approve")
+    assert result["at"] == "prepared"
+
+
+def test_pages_without_a_backend_have_no_button():
+    from freeda_core.ihsan_personas.ui.server import PRIMARY_ACTIONS
+    # the button exists only where the click performs something real
+    assert len(PRIMARY_ACTIONS) == 2
+
+
+def test_payment_stepper_shows_real_pipeline_state(tmp_path):
+    from freeda_core.ihsan_personas.ui.subpage_content import payments_content
+    start_payment(tmp_path, "payment-001")
+    html = payments_content(tmp_path)
+    assert "payment-001" in html and 'data-state="in-progress"' in html
+
+
+# ---- portal access kernel wiring
+def test_signless_members_never_see_the_button():
+    cfo = AccessMember(name="[Adeso CFO]", role="adeso-cfo")
+    html = render_signing(MemberContext(name="x", groups=("board",)), demo_resolution(), access=cfo)
+    assert "Sign electronically" not in html
+    assert "does not sign" in html
+
+
+def test_conflicted_members_are_excluded():
+    member = AccessMember(name="[Board member]", role="member",
+                          declared_conflicts=["wr-bank-account-new-company"])
+    html = render_signing(MemberContext(name="x", groups=("board",)), demo_resolution(), access=member)
+    assert "Sign electronically" not in html
+    assert "excluded from this resolution" in html
+
+
+def test_directors_sign_normally():
+    member = AccessMember(name="[Board member]", role="member")
+    html = render_signing(MemberContext(name="x", groups=("board",)), demo_resolution(), access=member)
+    assert "Sign electronically" in html
+
+
+def test_the_demo_roster_is_the_spec_eight():
+    from freeda_core.ihsan_personas.ui.server import demo_roster
+    roster = demo_roster()
+    assert len(roster.members) == 8
+    assert roster.cap_check()["within_cap"]
+
+
+def test_documents_page_respects_scope():
+    from freeda_core.ihsan_personas.portal_access import visible_papers
+    cfo = AccessMember(name="[Adeso CFO]", role="adeso-cfo")
+    papers = [{"title": "CEO report", "kind": "pack"},
+              {"title": "Group finance report", "kind": "group-finance"},
+              {"title": "Audit and risk report", "kind": "audit-and-risk"}]
+    visible = visible_papers(cfo, papers)
+    assert [p["title"] for p in visible] == ["Group finance report", "Audit and risk report"]
+
+
+# ---- reader tools exist in the markup and the js
+def test_reader_tools_are_live_not_dead():
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    html = render_portal_page("/portal/paper")
+    assert "data-highlight-tool" in html and "data-show-changes" in html
+    assert "ln-change" in html and "portal.js" in html
+    js = open("core/freeda_core/ihsan_personas/ui/static/portal.js").read()
+    assert "highlight-armed" in js and "ln-change" in js

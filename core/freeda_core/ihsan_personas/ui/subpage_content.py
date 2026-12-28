@@ -172,11 +172,56 @@ def payroll_content(state_root: Path) -> str:
 
 
 def payments_content(state_root: Path) -> str:
-    states: dict = {}
-    content = render_process_stepper(PAYMENT_STEPS, states, "Payments pipeline", "var(--amber)")
-    return (f'<section class="subpage-content" data-content="payments">{content}'
-            '<p class="empty-note">No payment is in the pipe — when one is, its stage comes '
-            'from the pipeline kernel that enforces the order.</p></section>')
+    payments = load_payment_states(state_root)
+    parts = ['<section class="subpage-content" data-content="payments">']
+    if not payments:
+        content = render_process_stepper(PAYMENT_STEPS, {}, "Payments pipeline", "var(--amber)")
+        parts.append(content)
+        parts.append('<p class="empty-note">No payment is in the pipe — press the primary action '
+                     'and one genuinely exists at prepared.</p>')
+    else:
+        for payment_id, saved in payments.items():
+            states = {}
+            stage = saved.get("stage", "prepared")
+            idx = PAYMENT_STEPS.index(stage)
+            for i, step in enumerate(PAYMENT_STEPS):
+                states[step] = "complete" if i < idx else ("in-progress" if i == idx else "not-started")
+            parts.append(render_process_stepper(PAYMENT_STEPS, states, payment_id, "var(--amber)"))
+    parts.append("</section>")
+    return "".join(parts)
 
 def board_checklist_content(state_root: Path, kind: str) -> str:
     return render_checklist(_load_checklists(state_root)[kind])
+
+
+def start_company(state_root: Path, name: str) -> EstablishmentTracker:
+    """The primary action behind '+ Start a new company': a real tracker,
+    persisted, at stage one. Not theatre — the record exists afterwards."""
+    trackers = _load_trackers(state_root)
+    if any(t.company == name for t in trackers):
+        raise ValueError(f"{name} is already being set up")
+    tracker = EstablishmentTracker(company=name)
+    tracker.mark(STAGES[0][0], "in-progress")
+    trackers.append(tracker)
+    _save_trackers(state_root, trackers)
+    return tracker
+
+
+def start_payment(state_root: Path, payment_id: str):
+    """The primary action behind '+ Prepare a payment': the pipeline object
+    exists at 'prepared' — the first stage the kernel allows."""
+    from ..payment_pipeline import PaymentPipelineState
+    path = state_root / "payments.json"
+    payments = json.loads(path.read_text()) if path.exists() else {}
+    if payment_id in payments:
+        raise ValueError(f"{payment_id} is already in the pipe")
+    state = PaymentPipelineState(payment_id=payment_id)
+    payments[payment_id] = {"stage": state.stage}
+    state_root.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payments, indent=2))
+    return state
+
+
+def load_payment_states(state_root: Path) -> dict:
+    path = state_root / "payments.json"
+    return json.loads(path.read_text()) if path.exists() else {}

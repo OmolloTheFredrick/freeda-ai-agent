@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from html import escape
 
+from ...portal_access import Member as AccessMember, may
 from ...resolutions import WrittenResolution
 from ...chair_queue import ChairQueueItem
 from .portal import COMMENT_DEFAULT, COMMENT_VISIBILITY, MemberContext, portal_chrome
@@ -18,11 +19,17 @@ def _pill(text: str, kind: str = "") -> str:
     return f'<span class="{cls}">{escape(text)}</span>'
 
 
-def render_signing(member: MemberContext, resolution: WrittenResolution) -> str:
+def render_signing(member: MemberContext, resolution: WrittenResolution,
+                   access: AccessMember | None = None) -> str:
     """The written-resolution screen: the full text, the attachments, the
     conflict question before the Sign button exists, and the live signatory
-    checklist — who has signed, rendered from the record, never hard-coded."""
+    checklist — who has signed, rendered from the record, never hard-coded.
+    The access kernel decides whether the Sign button exists at all: a member
+    without signing rights never sees one, and a member conflicted on the
+    matter is excluded before any of it."""
     status = resolution.status()
+    may_sign = may(access, "sign") if access is not None else True
+    conflicted = (access is not None and resolution.resolution_id in access.declared_conflicts)
     attachments = " · ".join(
         f'<a href="#doc">{escape(label)} ({pages} page{"s" if pages != 1 else ""})</a>'
         for label, pages in resolution.attachments)
@@ -37,8 +44,12 @@ def render_signing(member: MemberContext, resolution: WrittenResolution) -> str:
         f'<p>{attachments}</p>'
         '<div class="conflict-check">Before you sign: do you have an interest in this matter? '
         '<b>No</b> · <a href="#declare">Yes, declare it</a></div>'
-        '<button class="b dk" data-action="sign">Sign electronically</button> '
-        '<button class="b">Add a comment</button>'
+        + ('<p class="note">You are excluded from this resolution — your declared conflict '
+           'is on record.</p>' if conflicted else
+           '<button class="b dk" data-action="sign">Sign electronically</button> '
+           if may_sign else
+           '<p class="note">Your role does not sign resolutions — you can read and comment.</p>')
+        + '<button class="b">Add a comment</button>'
         '<p class="note">Signing opens the electronic signature service. Your signature is recorded '
         'with the date and time; you get a copy by email.</p></div>')
     checklist_card = (
@@ -92,8 +103,9 @@ def render_paper(member: MemberContext, paper: dict) -> str:
     visibility — Only me the default, always."""
     title = escape(str(paper.get("title", "")))
     line_count = 22
-    lines = "".join(f'<div class="ln" style="width:{60 + (i * 17) % 38}%"></div>'
-                    for i in range(line_count))
+    lines = "".join(
+        f'<div class="ln{" ln-change" if i == 11 else ""}" style="width:{60 + (i * 17) % 38}%"></div>'
+        for i in range(line_count))
     watermark = escape(member.name)
     radios = []
     for choice in COMMENT_VISIBILITY:
@@ -109,9 +121,9 @@ def render_paper(member: MemberContext, paper: dict) -> str:
     if paper.get("updated"):
         updated = (f'<div class="note"><b>Updated {escape(str(paper["updated"]))}.</b> '
                    f'{escape(str(paper.get("update_summary", "")))} '
-                   '<a href="#changes">Show changes</a></div>')
+                   '<a href="#changes" data-show-changes>Show changes</a></div>')
     doc_card = (
-        '<div class="card"><button class="b">Highlight</button> '
+        '<div class="card"><button class="b" data-highlight-tool>Highlight</button> '
         f'<span class="mu">Saved to read without internet &#10003; · Page {escape(str(paper.get("page", "4 of 10")))}</span>'
         f'<h2 style="margin-top:20px">{escape(str(paper.get("section", "")))}</h2>'
         + lines +

@@ -41,3 +41,16 @@ document.addEventListener('click', (event) => {
     section.style.display = (filter !== 'all' && anyRows > 0 && visible === 0) ? 'none' : '';
   });
 });
+
+// primary actions post to the shell and reload — the state genuinely changes
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-primary]');
+  if (!button) return;
+  event.preventDefault();
+  const response = await fetch('/primary-action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: window.location.pathname }),
+  });
+  if (response.ok) window.location.reload();
+});

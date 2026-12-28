@@ -33,3 +33,10 @@ main{max-width:1020px;margin:auto;padding:28px 16px}.two{display:grid;grid-templ
  .row{flex-wrap:wrap}
  .tag{width:auto;margin-right:8px}
 }
+
+/* the reader's marks: the member's highlight, and the correction revealed */
+.ln.hl{background:#fdf0b0}
+body.highlight-armed .ln{cursor:crosshair}
+.ln-change{display:none;background:#fde8e8}
+.ln-change.shown{display:block}
+[data-highlight-tool].dk{background:var(--n);color:#fff}

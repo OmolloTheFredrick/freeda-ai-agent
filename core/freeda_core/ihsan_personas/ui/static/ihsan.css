@@ -399,3 +399,7 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 .check-done .check-mark { color: #1e7a4d; }
 .check-in-progress { font-weight: 600; }
 .check-in-progress .check-mark { color: var(--amber); }
+
+/* the band's primary action — heavy navy, top-right, only where real */
+.btn-primary { position: absolute; top: 16px; right: 22px; background: var(--navy, #12213a); color: #fff;
+  border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 13px; cursor: pointer; }
