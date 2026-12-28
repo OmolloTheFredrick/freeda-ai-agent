@@ -33,12 +33,17 @@ def _card(function: str, counts: dict[str, int]) -> str:
             else '<span class="critical-chip none">0 critical</span>')
     return (
         f'<a class="colour-card" data-function="{function}" href="{route}">'
-        f'<span class="card-title">{escape(function.replace("-", " ").title())}</span>'
+        f'<span class="card-title">{escape(CARD_TITLES[function])}</span>'
         f'<span class="need-count">{counts["needs-ceo"]} need you</span>'
         f'<span class="card-foot">{chip}<span class="open-link">Open &#8594;</span></span>'
         f"</a>"
     )
 
+
+# the design names each card in full — function and persona together
+CARD_TITLES = {"investments": "Investments (Investment Analyst)",
+               "governance": "Governance and operations (Chief of Staff)",
+               "my-office": "My office (EA)"}
 
 # the action word each type label earns — the design's fixed vocabulary
 ACTION_WORDS = {"approval": "Review", "decision": "Decide", "alert": "Open",
@@ -90,7 +95,8 @@ def render_right_column(scan: ScanResult, extras: HomeExtras) -> str:
     urgent_word = "none urgent" if extras.portal_urgent == 0 else f"{extras.portal_urgent} urgent"
     portal = (f'<div class="card" data-card="board-portal-line">'
               f'<a href="#portal" data-open="board-portal">'
-              f"{extras.portal_unread} unread messages, {urgent_word}</a></div>")
+              f"{extras.portal_unread} unread message{'s' if extras.portal_unread != 1 else ''}, "
+              f"{urgent_word}</a></div>")
     numbers = "".join(
         f'<li><a href="#{escape(str(k))}" data-open="key-number">{escape(str(k))}: {escape(str(v))}</a></li>'
         for k, v in extras.key_numbers.items())
@@ -144,8 +150,14 @@ def render_home(scan: ScanResult, extras: HomeExtras | None = None) -> str:
             return (f'<section data-band="{name}" data-state="{state}" class="empty">'
                     f"Nothing {name.lower()} today</section>")
         rows = "".join(_item_row(i, scan.on) for i in items)
+        summary = ""
+        if state == "folded":
+            inside = ", ".join(
+                escape(i.title) + (f" ({i.due.strftime('%b %-d')})" if i.due else "")
+                for i in items[:6])
+            summary = f'<p class="fold-summary">{inside}</p>'
         return (f'<section data-band="{name}" data-state="{state}">'
-                f"<h2>{escape(name)} ({len(items)})</h2><ul>{rows}</ul></section>")
+                f"<h2>{escape(name)} · {len(items)}</h2>{summary}<ul>{rows}</ul></section>")
 
     remind = ""
     if groups.remind_me_later:
@@ -162,8 +174,9 @@ def render_home(scan: ScanResult, extras: HomeExtras | None = None) -> str:
 <header class="band" style="background:{HOME_BAND}">
   <div class="top-bar" data-elements="search-or-ask speak add-file record date-and-place ceo-initials"></div>
   <p class="greeting">{greeting}</p>
-  <h1>Needs you</h1>
+  <h1>Needs you</h1><span class="most-urgent">Most urgent first</span>
   <a class="what-is-this" href="#what">What is this?</a>
+  <span class="updated-note">Updated just now — every view is a fresh scan</span>
 </header>
 <main>
   <div class="colour-cards">{cards}</div>

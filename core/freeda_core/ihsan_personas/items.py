@@ -141,6 +141,10 @@ def group_needs_you(items: list[Item], today: date) -> NeedsYouGroups:
         if item.is_snoozed(today):
             groups.remind_me_later.append(item)
             continue
+        # waiting-on items stay in the bands like every other item — the one
+        # list holds everything, and the Waiting-on-others panel is a second
+        # lens over it, not a separate list (ratified by the day-in-the-life
+        # fixture: a waiting-on item can still need her)
         urgency = effective_urgency(item, today)
         overdue = item.due is not None and today > item.due
         if overdue:

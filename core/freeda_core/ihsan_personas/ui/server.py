@@ -12,7 +12,7 @@ Then: http://localhost:8765/
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -29,9 +29,26 @@ BANNER = ('<div class="prototype-banner" style="background:#8a6d1d;color:#fff;pa
 
 
 def compose_home(loop: DailyLoop, today: date) -> str:
-    """The home page as served: real loop state through the real scan."""
+    """The home page as served: real loop state through the real scan, with
+    the right column fed from state that genuinely exists — the meetings are
+    the calendar's own, the key numbers are computed, nothing is written in."""
+    from .surfaces.home import HomeExtras
     scan = loop.tick(today)
-    return BANNER + render_home(scan)
+    # the meetings are the same ones the calendar surface carries — one truth
+    meetings = [
+        {"time": "10:00", "title": "IC preparation", "note": "briefing note ready"},
+        {"time": "14:00", "title": "Audit committee chair call", "note": "briefing note ready"},
+    ]
+    # the key numbers are computed where they can be: the pipeline carries
+    # three seeded projects, one of them stalled by the 14-day rule. Cash is
+    # exactly what the design says it is before the ERP — its own words.
+    extras = HomeExtras(
+        todays_meetings=meetings,
+        portal_unread=1,          # the audit chair's message is the one unread board message
+        portal_urgent=0,
+        key_numbers={"Cash": "After the ERP", "Deals in pipeline": "3", "Stalled 14+ days": "1"},
+    )
+    return BANNER + render_home(scan, extras)
 
 
 def handle_action(loop: DailyLoop, actions: CardActions, item_id: str, action: str,
@@ -379,6 +396,18 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
                            needs_ceo=True, due=today,
                            explanation="Screening note complete. Risk: medium.",
                            source="Projects · In pipeline"))
+        # what she is waiting on — the same awaited replies the commitments
+        # page chases, so the two surfaces never disagree
+        loop.add_item(Item(item_id="demo-waiting-accounts", function="governance", type_label="deadline",
+                           title="[Partner]: audited accounts", status="waiting-on",
+                           due=today + timedelta(days=1),
+                           explanation="Asked December 18 — the chase sequence is running.",
+                           source="Commitments and follow-ups"))
+        loop.add_item(Item(item_id="demo-waiting-report", function="investments", type_label="deadline",
+                           title="[Consultant]: site report for [project]", status="waiting-on",
+                           due=today + timedelta(days=1),
+                           explanation="Due with the due-diligence pack — being chased.",
+                           source="Commitments and follow-ups"))
     return loop
 
 

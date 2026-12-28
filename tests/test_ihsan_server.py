@@ -66,4 +66,9 @@ def test_function_pages_share_one_scan(tmp_path):
 def test_the_demo_seed_is_visibly_synthetic(tmp_path):
     loop = build_demo_loop(tmp_path, TODAY)
     titles = [i.title for i in loop.items()]
-    assert len(titles) == 3                                  # a small honest seed, not a fake enterprise
+    assert len(titles) == 5  # still a small honest seed: three that need her plus
+    # two waiting-on items — the things she waits for, which the home page's
+    # Waiting-on-others section renders and the commitments page chases
+    waiting = [i for i in loop.items() if i.status == "waiting-on"]
+    needing = [i for i in loop.items() if i.needs_ceo]
+    assert len(waiting) == 2 and len(needing) == 3
