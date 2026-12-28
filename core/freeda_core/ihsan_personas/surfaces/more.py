@@ -12,6 +12,9 @@ from html import escape
 
 from ..design_system import FUNCTIONS
 
+# display names as the menu shows them
+FUNCTION_NAMES = {"investments": "Investments", "governance": "Governance and operations", "my-office": "My office"}
+
 # the fixed entries after the three functions, in spec order
 MORE_UTILITIES = ("Board portal", "Activity log", "Settings", "Files and documents", "Help and tour")
 # Files and documents opens SharePoint — it is a door out, not a page inside
@@ -23,7 +26,7 @@ def render_more(counts: dict[str, int]) -> str:
     function_rows = "".join(
         f'<li class="more-function" data-function="{escape(key)}">'
         f'<span class="swatch" style="background:{spec["colour"]}"></span>'
-        f'{escape(spec["name"])}'
+        f'{escape(FUNCTION_NAMES[key])}'
         f'<span class="count" data-count="{counts.get(key, 0)}">{counts.get(key, 0)}</span></li>'
         for key, spec in FUNCTIONS.items())
     utility_rows = "".join(
