@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Ihsan Fund · Agent workspace demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#141a2b;--mu:#5b6478;--line:#e3e7ef;--bg:#f4f6fb;--navy:#0f1d55;--ia:#0f6f58;--cos:#f0a020;--ea:#1d5fb0}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--navy);color:#fff;padding:34px 24px 38px}
+header .wrap,main{max-width:1080px;margin:auto}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#aebbe6;margin:0 0 8px}
+h1{margin:0 0 8px;font-size:32px;line-height:1.15;letter-spacing:-.02em}
+header p{margin:0;max-width:680px;color:#dbe2fa;font-size:15px}
+main{padding:28px 24px 56px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:16px}
+.card{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;text-decoration:none;color:inherit;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease;position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent)}
+.card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(15,29,85,.10);border-color:#cfd6e2}
+.tag{display:inline-block;align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,white);border-radius:99px;padding:3px 9px;margin-bottom:12px}
+.card h2{margin:0 0 6px;font-size:18px;line-height:1.25}
+.card p{margin:0 0 16px;color:var(--mu);font-size:13.5px;flex:1}
+.meta{font-size:12px;color:var(--mu);border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.open{color:var(--accent);font-weight:600;white-space:nowrap}
+.ia{--accent:var(--ia)} .cos{--accent:var(--cos)} .ea{--accent:var(--ea)} .portal{--accent:var(--navy)} .rec{--accent:#b3221a} .set{--accent:#4a3aa7}
+footer{margin-top:26px;font-size:12.5px;color:var(--mu);line-height:1.6}
+.note{background:#eef1fa;border:1px solid #d8def0;border-radius:10px;padding:12px 15px;margin:0 0 20px;font-size:13px;color:#36405a}
+@media(max-width:600px){header{padding:26px 18px 30px}h1{font-size:26px}main{padding:20px 16px 44px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <p class="eyebrow">Ihsan Fund · Design prototype</p>
+    <h1>Agent workspace &amp; board portal</h1>
+    <p>Interactive previews of the Executive Assistant, Investment Analyst, Chief of Staff, board portal, meeting recording and settings designs.</p>
+  </div>
+</header>
+<main>
+  <p class="note"><b>Prototype only.</b> Names, deals and figures in brackets are placeholders. Buttons show preview messages or navigate between screens; nothing is sent, saved or connected to a backend.</p>
+  <div class="grid">
+    <a class="card ia" href="ihsan_investment_analyst_pages.html#tasks">
+      <span class="tag">Investments</span>
+      <h2>Investment Analyst</h2>
+      <p>Tasks, pipeline, project pages with the six detail tabs, active holdings, performance and impact, portfolio value, and capital raising.</p>
+      <span class="meta"><span>15 screens</span><span class="open">Open workspace →</span></span>
+    </a>
+    <a class="card ea" href="ihsan_executive_assistant_pages.html#tasks">
+      <span class="tag">My office</span>
+      <h2>Executive Assistant</h2>
+      <p>Tasks, calendar, meetings and minutes, board and committee meetings, email, commitments, contacts, travel and communications.</p>
+      <span class="meta"><span>28 screens</span><span class="open">Open workspace →</span></span>
+    </a>
+    <a class="card cos" href="ihsan_chief_of_staff_pages.html#main">
+      <span class="tag">Governance &amp; operations</span>
+      <h2>Chief of Staff</h2>
+      <p>Tasks plus Companies, compliance, board and committees, registers, risks, advisors and declarations of interest.</p>
+      <span class="meta"><span>20 screens</span><span class="open">Open workspace →</span></span>
+    </a>
+    <a class="card portal" href="ihsan_board_portal.html#home">
+      <span class="tag">Board &amp; committees</span>
+      <h2>Board portal</h2>
+      <p>The member view: board pack, meetings, messages, governance library and member actions. Includes previews as chair, IC chair, CFO and on meeting day.</p>
+      <span class="meta"><span>17 views</span><span class="open">Open portal →</span></span>
+    </a>
+    <a class="card rec" href="ihsan_recording_meetings.html">
+      <span class="tag">Meetings</span>
+      <h2>Recording meetings</h2>
+      <p>Phone journey from choosing a meeting and consent, through live recording and pausing, to a draft minutes screen for approval.</p>
+      <span class="meta"><span>5 screens</span><span class="open">Open flow →</span></span>
+    </a>
+    <a class="card set" href="ihsan_settings_page.html#settings">
+      <span class="tag">Settings</span>
+      <h2>Settings &amp; permissions</h2>
+      <p>Seven sections with search, ownership labels, locked settings and a live preview of the change and activity-log behaviour.</p>
+      <span class="meta"><span>7 sections</span><span class="open">Open settings →</span></span>
+    </a>
+  </div>
+  <footer>
+    Static demo built from the Ihsan Fund design prototypes. Links stay within this folder; no build step is required.
+  </footer>
+</main>
+</body>
+</html>

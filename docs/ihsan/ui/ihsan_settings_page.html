@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings · Ihsan Fund agent workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#141a2b;--mu:#5b6478;--line:#e3e7ef;--bg:#f4f6fb;--red:#c0261d;--dk:#111827;--lk:#1b5fa8}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}a{color:inherit}:focus-visible{outline:2px solid var(--lk);outline-offset:2px}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+.side{background:#fff;border-right:1px solid var(--line);padding:16px 10px;position:sticky;top:0;height:100vh;overflow:auto;display:flex;flex-direction:column}
+.org{display:flex;gap:10px;align-items:center;padding:2px 8px 16px}.lg{width:30px;height:30px;border-radius:7px;background:#14224a;color:#fff;font-weight:600;display:grid;place-items:center}.org b{display:block;line-height:1.2}.org span{font-size:12px;color:var(--mu)}
+.nv a{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;border-radius:6px;text-decoration:none;color:#1b2238;font-size:14px}.nv a:hover{background:#f0f3f8}.nv a.on{background:#eceff4;font-weight:600}
+.sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}.dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#e5484d;margin-left:6px}.bd{background:#e5484d;color:#fff;border-radius:99px;font-size:12px;font-weight:600;padding:0 7px}.ar{color:#7b8498;font-size:11px}
+.foot{margin-top:auto;padding:16px 10px 0;font-size:12px;color:var(--mu)}.foot a{color:var(--lk);font-weight:600}
+main{min-width:0}.top{display:flex;align-items:center;gap:10px;padding:14px 26px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.srch{flex:1;position:relative}.srch input{width:100%;border:1px solid #cfd6e2;border-radius:10px;padding:11px 14px 11px 38px}.srch svg{position:absolute;left:12px;top:12px;color:#6b7488}
+.b{border:1px solid #cfd6e2;background:#fff;border-radius:8px;padding:9px 16px;font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.b:hover{background:#f4f6fb}.b.dk{background:var(--dk);border-color:var(--dk);color:#fff}.b.dk:hover{background:#262f44}.b.sm{padding:7px 18px;font-size:13px}.rc{width:9px;height:9px;border-radius:50%;background:var(--red)}
+.dt{font-size:13px;color:var(--mu);white-space:nowrap}.av{width:34px;height:34px;border-radius:50%;background:#dbe8fb;color:#1d3f7a;font-weight:600;font-size:12px;display:grid;place-items:center}#menu{display:none}
+.pg{padding:20px 26px 60px;max-width:1280px}
+.band{background:#eef1f6;border:1px solid #dde2ec;border-left:5px solid var(--dk);border-radius:12px;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
+.band h1{margin:0;font-size:24px;line-height:1.2}.band p{margin:2px 0 0;color:var(--mu)}.band a{color:var(--lk);font-weight:600;font-size:13px}
+.lay{display:grid;grid-template-columns:182px minmax(0,1fr);gap:18px;align-items:start}
+.sl{position:sticky;top:78px}.sl input{width:100%;border:1px solid #cfd6e2;border-radius:8px;padding:9px 12px;margin-bottom:10px;background:#fff}
+.sl nav{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px}.sl nav a{display:block;padding:8px 10px;border-radius:6px;text-decoration:none;font-size:13.5px}.sl nav a:hover{background:#f0f3f8}.sl nav a.on{background:#eceff4;font-weight:600}
+.leg{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--mu);margin-bottom:12px}
+.who{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:1px 10px;border-radius:99px;font-size:11px;font-weight:600;background:#eceff4;color:#3b4357}.who.i{background:#ebe7fb;color:#4a3aa7}.who.b{background:#fdecc8;color:#8a5b00}.leg .who{margin:0}
+.sec{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:16px;scroll-margin-top:84px}.sec h2{margin:0;font-size:20px;letter-spacing:-.01em}.sec>p{margin:2px 0 8px;color:var(--mu);font-size:13px}
+.grp{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin:14px 0 2px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 120px;gap:20px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.row .n b{display:block;font-weight:600}.row .n span{font-size:12.5px;color:var(--mu);display:block}.row .v b{font-weight:600;display:block}.row .v em{display:block;font-style:normal;font-size:12px;color:#8a5b00;margin-top:2px}.row .a{text-align:right}
+.lk2{margin:12px 0 0;font-size:13.5px}.lk2 a{color:var(--lk);font-weight:600;text-decoration:none}.lk2 a:hover{text-decoration:underline}.note{color:var(--mu);font-size:13px;margin:12px 0 0}
+dialog{border:1px solid var(--line);border-radius:14px;max-width:540px;width:calc(100% - 32px);padding:22px 24px}dialog::backdrop{background:rgba(15,20,35,.45)}dialog h2{margin:0 0 4px}dialog .mu{color:var(--mu);font-size:13px;margin:0 0 10px}dialog textarea{width:100%;min-height:84px;border:1px solid #cfd6e2;border-radius:8px;padding:10px;margin:6px 0 14px;resize:vertical}.dacts{display:flex;gap:8px;justify-content:flex-end}
+dialog ol,dialog ul{padding-left:20px;margin:8px 0}dialog li{margin:6px 0}dialog .lg2{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}dialog .lg2 span{color:var(--mu);min-width:70px}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--dk);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}#toast.on{opacity:1}
+@media(max-width:1000px){.lay{grid-template-columns:1fr}.sl{position:static}.sl nav{display:flex;overflow-x:auto;gap:4px}.sl nav a{white-space:nowrap}.row{grid-template-columns:1fr 120px}.row .v{grid-column:1;grid-row:2}.row .a{grid-row:1;grid-column:2}}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{position:fixed;z-index:20;left:0;width:240px;transform:translateX(-100%);transition:transform .2s}.side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}#menu{display:inline-flex}.top{flex-wrap:wrap;padding:12px 14px}.srch{order:9;flex:1 1 100%}.dt{display:none}.pg{padding:14px}.sec{padding:16px}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="side" id="side"><div class="org"><div class="lg">I</div><div><b>Ihsan Fund</b><span>Agent workspace</span></div></div>
+<nav class="nv"><a href="#" data-t="Dashboard is not part of this design set.">Dashboard</a><a href="#" data-t="Needs you is not part of this design set."><span>Needs you</span><span class="bd">16</span></a>
+<a href="ihsan_investment_analyst_pages.html#tasks" style="margin-top:8px;font-weight:600"><span><i class="sq" style="background:#0f6f58"></i>Investments (Investment Analyst)<i class="dot"></i></span><span class="ar">▶</span></a>
+<a href="#" data-t="Governance and operations is not part of this design set." style="font-weight:600"><span><i class="sq" style="background:#f0a020"></i>Governance and operations (Chief of Staff)<i class="dot"></i></span><span class="ar">▶</span></a>
+<a href="ihsan_executive_assistant_pages.html#tasks" style="font-weight:600"><span><i class="sq" style="background:#1d5fb0"></i>My office (EA)<i class="dot"></i></span><span class="ar">▶</span></a>
+<a href="#" data-t="Files and documents is not part of this design set." style="margin-top:8px"><span>Files and documents</span><span class="ar">↗</span></a>
+<a href="#" id="actlog">Activity log</a><a href="#settings" class="on">Settings</a></nav>
+<div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#" id="help2">Help and tour</a></div></aside>
+<main>
+<div class="top"><button class="b" id="menu" aria-label="Menu">☰</button>
+<div class="srch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" aria-label="Search or ask" placeholder="Search or ask: When is the board meeting?"></div>
+<button class="b dk" data-t="Listening."><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Speak</button>
+<button class="b" data-t="Choose a file to add."><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 20h16"/></svg>Add a file</button>
+<button class="b" data-t="Recording started."><i class="rc"></i>Record</button>
+<span class="dt">Thursday, December 24 · Nairobi</span><div class="av">CEO</div></div>
+<div class="pg">
+<div class="band"><div><h1>Settings</h1><p>Everything you can change without code. Each change is recorded in the Activity log.</p></div><a href="#" id="help">What is this?</a></div>
+<div class="lay">
+<div class="sl"><input id="ss" type="search" placeholder="Search settings" aria-label="Search settings"><nav id="sn"></nav></div>
+<div><div class="leg">Who can change it: <span class="who">You</span><span class="who i">🔒 You and Adeso IT</span><span class="who b">🔒 Set by the board · you and Adeso IT enter it</span></div><div id="secs"></div><p id="none" class="note" hidden>No settings match your search.</p></div>
+</div></div></main></div>
+
+<dialog id="chg"><h2 id="ct"></h2><p class="mu" id="cw"></p><label for="cv" class="mu">New value</label><textarea id="cv"></textarea><div class="dacts"><button class="b" id="cc">Cancel</button><button class="b dk" id="cs">Save</button></div></dialog>
+<dialog id="crit"><h2>What counts as Critical</h2><p class="mu">Needs you now: real risk to money, the law or a relationship. You and Adeso IT change these together.</p><ul><li>Possible fraud</li><li>A filing or licence about to be missed</li><li>Insurance running out</li><li>A red flag</li><li>An overdue compliance action</li><li>A board pack or quorum at risk</li></ul><p class="mu">9 rules in total.</p><div class="dacts"><button class="b" data-close>Close</button><button class="b dk" data-change="crit">Request a change</button></div></dialog>
+<dialog id="how"><h2>How Settings works</h2><ol><li><b>One page, seven sections.</b> Your day; Notifications and quiet hours; Approvals and safety; Timings and reminders; Board portal; People and access; The agent. A search box and a section list on the left.</li><li><b>Each setting</b> has its name, one line on what it does, the current value, who can change it, and a Change button. Every change is recorded in the Activity log.</li><li><b>Who can change it.</b> You alone for your own settings (briefing, quiet hours, text size, alerts). You and Adeso IT together for important ones (access, approval rules, Critical rules, the board portal, the agent). Settings set by the board are entered by you and Adeso IT; nobody else can change anything.</li><li><b>Your time zone</b> follows your phone, which changes when you land; your trip booking is the backup. The agent asks before switching.</li><li><b>Quiet hours and prayer.</b> Night 10 p.m. to 6 a.m.; family time 6:30 to 8 p.m. (Fridays 5 to 8 p.m.): quiet and no meetings, but Critical items and urgent messages get through. Dhuhr, Asr and Maghrib: 15 minutes from the start, no meetings, alerts wait. 8 to 10 p.m. is working time.</li><li><b>Ask me first.</b> Anything that goes to another person needs your approval, including reminders, which come as one morning batch with Approve all. Locked until the authorisation matrix is approved.</li><li><b>Undo and Critical.</b> 15 seconds to undo. Critical means real risk to money, the law or a relationship; late Important items become Critical, late Routine items become Important.</li><li><b>No repeats.</b> Focus time, booking rules and away dates stay on your Calendar page; board portal details stay on the Board portal page. Settings links to them.</li></ol><p class="mu">Dates and values in these designs are examples. What matters is the rule; each one is a setting.</p><div class="dacts"><button class="b dk" data-close>Close</button></div></dialog>
+<dialog id="alog"><h2>Activity log</h2><p class="mu">Settings changes recorded in this session.</p><div id="alist"><p class="mu">No changes yet.</p></div><div class="dacts"><button class="b dk" data-close>Close</button></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){'use strict';
+var $=function(s){return document.querySelector(s)},$$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+var toast=function(m){var t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove('on')},2400)};
+var WHO={y:['You',''],i:['🔒 You and Adeso IT','i'],b:['🔒 Set by the board · you and Adeso IT enter it','b']};
+/* row: [name, description, value, who, button] */
+var S=[
+['1. Your day','When your day starts and how the app looks.',[[null,[
+ ['Daily briefing','Your summary of the day, to read or listen to','9:00 a.m., where you are','y','Change'],
+ ['Time zone','Follows your phone, which changes when you land. On a trip day, your booking is the backup','Nairobi (EAT) · asks before switching','y',''],
+ ['Larger text','On every page','Off','y','Change'],
+ ['Languages','Somali and Arabic are built and switched off','English','y','Change']]]],
+ '<p class="lk2">Focus time, booking rules and away dates are on your Calendar: <a href="ihsan_executive_assistant_pages.html#cal-rules">Calendar, Protected time and rules →</a></p>'],
+['2. Notifications and quiet hours','What reaches your phone, and when it stays quiet. These times also block meetings.',[[null,[
+ ['Phone alerts','Everything else waits in the app','Critical items, and every message to you from board and committee members','y','Change'],
+ ['Board group discussions','Messages in the groups that are not addressed to you','Board: off · Investment committee: off','y','Change'],
+ ['Night','Quiet, and no meetings. Critical items and urgent messages still get through','10 p.m. to 6 a.m.','y','Change'],
+ ['Family time','Quiet, and no meetings. Critical items and urgent messages still get through','6:30 to 8 p.m. · Fridays 5 to 8 p.m.','y','Change'],
+ ['Prayer times','Dhuhr, Asr and Maghrib. No meetings, and alerts wait. Worked out each day from where you are','15 minutes from the start of each','y','Change'],
+ ['Evenings','Your working time','8 to 10 p.m. · alerts on · no meetings unless you ask','y','Change'],
+ ['Prayer time calculation','The method used to work out prayer times','Standard method (Muslim World League)','y','Change']]]]],
+['3. Approvals and safety','The agent drafts and suggests. It never decides, signs or sends anything without you.',[[null,[
+ ['Ask me first','Everything that goes to another person needs your approval, including reminders and follow-ups','Everything','l',''],
+ ['Reminders and follow-ups','Prepared by the agent; you approve them in one batch each morning','Morning batch · Approve all','y','Change'],
+ ['Undo','After you approve or send anything','15 seconds','y','Change'],
+ ['What counts as Critical','Needs you now: real risk to money, the law or a relationship. Possible fraud, a filing or licence about to be missed, insurance running out, a red flag, an overdue compliance action, a board pack or quorum at risk','9 rules','i','See and change'],
+ ['Late items move up','An Important item past its due date becomes Critical; a Routine item past its deadline becomes Important','On','i','Change'],
+ ['Backup approver','When you are away','Investment committee chair · payments: board chair','b',''],
+ ['Approval limits','From the delegation of authority','Not yet approved','b',''],
+ ['Signing','The agent never signs. You sign letters in your name; the board chair signs letters under the chair’s name','You approve everything in your name','i','']]]]],
+['4. Timings and reminders','When the agent prepares reminders and raises items. Chasers always come to you for approval first.',[
+ ['Investments (Investment Analyst)','#0f6f58',[
+ ['Stalled deal','No movement on a project','14 days','i','Change'],
+ ['Watch list','A business doing worse than plan','15% below plan for two months, or less than 3 months of cash','i','Change'],
+ ['Monthly business report','Figures and impact from each business','By the 5th','i','Change'],
+ ['Valuations','What each investment is worth','Yearly, or when something important changes','i','Change'],
+ ['Fundraising documents','Marked Refresh due','After 6 months, or new actual figures','i','Change']]],
+ ['Governance and operations (Chief of Staff)','#8a5b00',[
+ ['Follow-ups','Weekends and holidays not counted','After 2 working days, again after 2 more, then to you','i','Change'],
+ ['Compliance alerts','Anything due within 30 days also shows on your home page','60, 30 and 7 days before','i','Change'],
+ ['Contracts and insurance','Warnings before they end','Contracts 60 days · insurance 30 days','i','Change'],
+ ['Budgets and milestones','The agent explains the gap','10% over budget · 2 weeks late','i','Change'],
+ ['Vetting','Checks repeated','Every year, or when an owner or bank account changes','i','Change'],
+ ['Board and committee meetings','Every step counted back from the meeting; both committees meet in the same week, on different days','Committees 6 weeks · papers started 6 weeks · planning with the three chairs 1 month · drafts to the chairs 3 weeks · pack 14 days (warning at 10)','i','Change']]],
+ ['My office (EA)','#1d5fb0',[
+ ['Expense claims','After each trip','Within 14 days · reminders on day 3 or 4, 7 and 12','i','Change'],
+ ['Meeting requests','Sent from ihsan@ihsanfund.org as Office of the CEO','You approve every one · follow-up after 2 working days','i','Change'],
+ ['Calendar privacy','What others see when they check your calendar','Busy only · sensitive meetings private','i','Change']]]]],
+['5. Board portal','The second view of the Ihsan app, for board and committee members. Details are on the Chief of Staff’s Board portal page.',[[null,[
+ ['Who has access','5 directors and you, the Adeso CFO for the audit and risk committee, and Kaplan & Stratton as company secretary; more directors can be added, up to 9 (the articles will confirm the maximum)','8 · two-step sign-in, then face or fingerprint','i','Change'],
+ ['Emails to members','Several on one day come as one email','Only when they need to act · nothing on quiet days','i','Change'],
+ ['Comments and notes','Members choose who sees each comment','Default: Only me · private notes deleted 30 days after the meeting','i','Change'],
+ ['Messages','Messages to you are also read by your AI assistant; members are told','Kept 7 years','i','Change'],
+ ['Reading without internet','Kept inside the app; cannot be saved, printed or forwarded','On · removed after the meeting','i','Change'],
+ ['Help for members','Questions about meetings, papers or travel come to you through the agent','it@ihsanfund.org · ihsan@ihsanfund.org','i','Change']]]],
+ '<p class="lk2"><a href="#" data-t="The Board portal page belongs to the Chief of Staff designs.">Board portal page: access, security and the three chairs →</a></p>'],
+['6. People and access','Each person has their own simple view with only what is theirs. Nobody else sees your workspace.',[[null,[
+ ['Adeso CFO','Prepares and presents the audit and risk committee papers from the agent’s drafts, and reviews; cannot approve or pay. About 10 to 15% of his time','Approved investments and KPIs, Group finance, memos at his review step, the audit and risk committee','i','Change'],
+ ['Consultants','Ends the day the contract ends','Their own engagement only','i','Change'],
+ ['Advisors (lawyers, auditors)','For a set period','One shared folder per matter','i','Change'],
+ ['Sharia review','Ibrahim Lethome (director, lead) and an independent scholar, paid for their time','Sharia review queue and documents sent for review','i','Change'],
+ ['Business managers (later)','When each business is ready','Their own company’s reporting','i','Change'],
+ ['Adeso IT','Never the content of your work, messages or notes','Accounts, security and technical logs','i','Change']]]],
+ '<p class="note">Access is reviewed every quarter and removed the same day a role ends. The views for the Adeso CFO, consultants and advisors are still to be designed.</p>'],
+['7. The agent','Who it is and how it writes.',[[null,[
+ ['Name','Shown when it joins a meeting as note-taker; never your name','Not yet chosen','i','Change'],
+ ['Email address','Approved senders only: you, board and committee members, consultants, business managers, selected advisors','ihsan@ihsanfund.org','i','Change'],
+ ['Your writing style','Loaded at the start and learned from your edits','Style guide · updated from your edits','y','Open'],
+ ['Who leads and who is consulted','For each kind of task, as in the persona designs','As agreed','i','Change'],
+ ['AI model','The model behind the agent can be switched; the Investment Analyst is tested on a second model','Current model · switching procedure agreed','i','Change']]]]]];
+var LOG=[],cur=null;
+function esc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function rowH(r,id){var w=r[3]==='l'?['🔒 Locked until the authorisation matrix is approved','b']:WHO[r[3]];
+ var btn=r[4]?'<button class="b sm" data-change="'+id+'">'+r[4]+'</button>':'';
+ return '<div class="row" data-id="'+id+'" data-s="'+esc((r[0]+' '+r[1]+' '+r[2]).toLowerCase())+'"><div class="n"><b>'+r[0]+'</b><span>'+r[1]+'</span></div><div class="v"><b>'+esc(r[2])+'</b><span class="who '+w[1]+'">'+w[0]+'</span><em hidden></em></div><div class="a">'+btn+'</div></div>'}
+function build(){var h='',nav='';S.forEach(function(s,si){nav+='<a href="#s'+si+'" data-sec="'+si+'">'+s[0]+'</a>';
+ h+='<section class="sec" id="s'+si+'"><h2>'+s[0]+'</h2><p>'+s[1]+'</p>';
+ s[2].forEach(function(g,gi){if(g[0]===null){h+=g[1].map(function(r,ri){return rowH(r,si+'-'+gi+'-'+ri)}).join('')}else{h+='<div class="grp" style="color:'+g[1]+'">'+g[0]+'</div>'+g[2].map(function(r,ri){return rowH(r,si+'-'+gi+'-'+ri)}).join('')}});
+ h+=(s[3]||'')+'</section>'});
+ $('#secs').innerHTML=h;$('#sn').innerHTML=nav}
+function find(id){var p=id.split('-').map(Number),g=S[p[0]][2][p[1]];return g[0]===null?g[1][p[2]]:g[2][p[2]]}
+function search(){var q=$('#ss').value.toLowerCase().trim(),any=false;
+ $$('.sec').forEach(function(sec){var n=0;$$('#'+sec.id+' .row').forEach(function(r){var m=!q||r.dataset.s.indexOf(q)>-1;r.style.display=m?'':'none';if(m)n++});
+  $$('#'+sec.id+' .grp').forEach(function(g){var nx=g.nextElementSibling,show=false;while(nx&&nx.classList.contains('row')){if(nx.style.display!=='none')show=true;nx=nx.nextElementSibling}g.style.display=show?'':'none'});
+  sec.style.display=n?'':'none';if(n)any=true});$('#none').hidden=any}
+function openChange(id){var r=id==='crit'?['What counts as Critical','','9 rules','i']:find(id);cur={id:id,r:r};$('#crit').open&&$('#crit').close();
+ $('#ct').textContent=r[0];$('#cw').textContent=r[3]==='y'?'Only you can change this. The change takes effect now and is recorded in the Activity log.':'This needs you and Adeso IT together. Your change is sent for Adeso IT to confirm and takes effect when both of you agree.';
+ $('#cv').value=r[2];$('#cs').textContent=r[3]==='y'?'Save':'Send for Adeso IT to confirm';$('#chg').showModal();$('#cv').focus()}
+function save(){var v=$('#cv').value.trim(),r=cur.r;if(!v){toast('Enter a value first.');return}
+ var el=cur.id==='crit'?null:$('.row[data-id="'+cur.id+'"]');var t=new Date(),ts=('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
+ if(r[3]==='y'){var old=r[2];r[2]=v;if(el){el.querySelector('.v b').textContent=v;el.dataset.s=(r[0]+' '+r[1]+' '+v).toLowerCase()}LOG.unshift([ts,r[0],old+' → '+v,'You']);toast('Saved. Recorded in the Activity log.')}
+ else{if(el){var em=el.querySelector('em');em.hidden=false;em.textContent='Pending Adeso IT: '+v}LOG.unshift([ts,r[0],'Requested: '+v,'You, waiting on Adeso IT']);toast('Sent to Adeso IT. It takes effect when both of you agree.')}
+ $('#chg').close()}
+function showLog(){$('#alist').innerHTML=LOG.length?LOG.map(function(l){return '<div class="lg2"><span>'+l[0]+'</span><div><b>'+esc(l[1])+'</b><br>'+esc(l[2])+'<br><span style="min-width:0">'+esc(l[3])+'</span></div></div>'}).join(''):'<p class="mu">No changes yet.</p>';$('#alog').showModal()}
+build();
+$('#ss').addEventListener('input',search);
+$('#cs').addEventListener('click',save);$('#cc').addEventListener('click',function(){$('#chg').close()});
+$('#help').addEventListener('click',function(e){e.preventDefault();$('#how').showModal()});$('#help2').addEventListener('click',function(e){e.preventDefault();$('#how').showModal()});
+$('#actlog').addEventListener('click',function(e){e.preventDefault();showLog()});
+$('#q').addEventListener('keydown',function(e){if(e.key==='Enter'){$('#ss').value=this.value;search();toast('Searching Settings for “'+this.value+'”.')}});
+document.addEventListener('click',function(e){var t=e.target,x;
+ if(x=t.closest('[data-change]')){var id=x.dataset.change;if(id==='crit'){openChange('2-0-3')}else if(find(id)[0]==='What counts as Critical'){$('#crit').showModal()}else openChange(id);return}
+ if(x=t.closest('[data-close]')){x.closest('dialog').close();return}
+ if(x=t.closest('[data-t]')){e.preventDefault();toast(x.dataset.t);return}
+ if(x=t.closest('[data-sec]')){$$('#sn a').forEach(function(a){a.classList.toggle('on',a===x)});return}
+ if(t.closest('#menu')){$('#side').classList.toggle('open')}});
+if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){var i=en.target.id.slice(1);$$('#sn a').forEach(function(a){a.classList.toggle('on',a.dataset.sec===i)})}})},{rootMargin:'-90px 0px -65% 0px'});$$('.sec').forEach(function(s){io.observe(s)})}
+$$('#sn a')[0].classList.add('on');
+})();
+</script>
+</body>
+</html>
