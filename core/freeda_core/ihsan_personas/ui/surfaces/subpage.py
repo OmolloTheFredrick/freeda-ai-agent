@@ -69,3 +69,48 @@ def validate_subpage_html(html: str) -> list[str]:
     if "<main" not in html:
         errors.append("a subpage is one main element")
     return errors
+
+
+# ---- routing: every menu subpage is a reachable, honest page ----------------
+
+def slugify(label: str) -> str:
+    return (label.lower().replace(" and ", " ").replace("(", "").replace(")", "")
+            .replace(":", "").replace("/", " ").replace(",", "")
+            .strip().replace("  ", " ").replace(" ", "-"))
+
+
+def subpage_registry() -> dict[str, dict]:
+    """Every routable subpage from the menu data — one source, no drift.
+    Keys are /p/<function>/<entry>[/<sub>] paths."""
+    from .menu import MENU
+    routes: dict[str, dict] = {}
+    entry_routes = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}
+    for function, entries in MENU.items():
+        for label, subpages in entries:
+            if not subpages:
+                continue                      # single pages already have their own routes
+            for sub in subpages:
+                path = f"/p/{function}/{slugify(label)}/{slugify(sub)}"
+                routes[path] = {"function": function, "entry": label, "subpage": sub}
+    return routes
+
+
+def render_subpage_frame(function: str, entry: str, subpage: str, items: list) -> str:
+    """The honest frame for a subpage the demo has no deep data for: the page
+    exists, carries its function colour and its place in the menu, shows any
+    real items in its area, and says plainly what it is — a shell that the
+    live data will fill, not a fake dashboard."""
+    from ..design_system import FUNCTIONS
+    spec = FUNCTIONS[function]
+    rows = "".join(
+        f'<li class="item item-{i.function}"><span class="type-chip">{escape(i.type_label)}</span>'
+        f'<span class="item-body"><span class="item-title">{escape(i.title)}</span></span></li>'
+        for i in items)
+    listing = (f'<ul class="subpage-items">{rows}</ul>' if rows
+               else '<p class="empty-note">Nothing here yet — this page fills from live data, not from fixture theatre.</p>')
+    return (f'<main class="subpage" data-function="{escape(function)}" data-entry="{escape(entry)}">'
+            f'<header class="band" style="background:{spec["colour"]};color:{spec["text"]}">'
+            f'<span class="where">{escape(entry)}</span><h1>{escape(subpage)}</h1>'
+            f'<a href="#what">What is this?</a></header>'
+            f'{listing}'
+            f"</main>")

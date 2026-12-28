@@ -20,6 +20,7 @@ from ..interactions import CardActions
 from ..items import Item
 from ..daily_loop import DailyLoop
 from .surfaces.chrome import chromify
+from .surfaces.subpage import render_subpage_frame, subpage_registry
 from .surfaces.home import render_home
 
 BANNER = ('<div class="prototype-banner" style="background:#8a6d1d;color:#fff;padding:4px 8px;'
@@ -114,6 +115,8 @@ def compose_activity_log(loop: DailyLoop, today: date) -> str:
     return render_activity_log(entries)
 
 
+SUBPAGES = subpage_registry()
+
 ROUTES = {
     "/ea": lambda loop, today: compose_function_pages(loop, today)["ea"],
     "/ia": lambda loop, today: compose_function_pages(loop, today)["ia"],
@@ -151,6 +154,13 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                                          total=total, today_label=label))
             elif page is not None:
                 self._send_html(chromify(BANNER + page(loop, today), self.path, counts=counts,
+                                         total=total, today_label=label))
+            elif self.path in SUBPAGES:
+                meta = SUBPAGES[self.path]
+                area_items = [i for i in scan.needs_you.all_active()
+                              if i.function == meta["function"]]
+                frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"], area_items)
+                self._send_html(chromify(BANNER + frame, self.path, counts=counts,
                                          total=total, today_label=label))
             else:
                 self.send_error(404)
