@@ -12,6 +12,48 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 — sixth update (commit 502153d, branch feat/ihsan-master-plan)
+
+**The visual pass continues: the phone surfaces.** Second surface after home —
+the phone home, the review panel and the More screen, against
+`Ihsan_Agent_Phone.pdf` rasterised page by page. The phone is the trial's
+primary surface, so it went before the function pages.
+
+What the pass found and fixed:
+
+- **The More screen rendered inside the laptop chrome** — the desktop header
+  bar with Add a file and Record buttons, rows as bare unstyled text with
+  counts jammed against the labels. Rebuilt phone-native: its own layout, the
+  fixed bottom bar, rows with the function colour dots, "N need you" pills and
+  chevrons, linked where a real page exists. The board portal's unread count
+  is derived from the scan's portal messages, not written down. Files and
+  documents keeps its external arrow — a door out, never a page inside.
+- **Phone home rows** gained the mockups' anatomy: the rounded icon chip, the
+  relative timing line in the phone's own words ("Overdue 1 day", "Due
+  Tuesday" — never an ISO date), the right chevron, and the red subline
+  combining both counts as "1 is overdue · 7 today". Speak is now the raised
+  dark circle the mockups centre on the bottom bar.
+- **The review panel** gained the provenance line ("Prepared by the EA ·
+  consulted: the Chief of Staff" — the persona derivable from the function,
+  consulted names from the item's own metadata), the dark consequence bar, and
+  the mockup's button anatomy: one full-width dark Approve and send over the
+  three secondary buttons, Reject in red. Two honesty pins fell out of the
+  work: the consequence bar derives its outcome from the draft's own To line
+  and renders nothing where a payment would make "sent" the wrong word; and
+  the undo note renders only where an approve button actually exists.
+- **A slug leak fixed**: the header showed "my-office" hyphenated; the display
+  name is "My office".
+
+server.py crossed the 700-line rule in the process and was slimmed by moving
+the demo seed into `ui/demo_seed.py`, re-exported so existing imports hold.
+908 ihsan tests green, ruff clean. One environment note: the suite runs as
+`PYTHONPATH=core FISH_AUDIO_TOKEN=dummy <venv python> -m pytest tests/ -q -k
+ihsan` — the venv lives in the sibling worktree and its editable install maps
+there, so PYTHONPATH=core is what makes the imports resolve to this branch.
+
+Remaining surfaces for the pass: the three function pages, the board portal,
+settings and the recording flow.
+
 ## Implementation status, 2026-12-28 — fifth update (commit 5c08cc3, branch feat/ihsan-master-plan)
 
 **The per-surface visual pass has begun, and the method is proven.** The design
