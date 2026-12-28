@@ -170,7 +170,7 @@ function nav(pg){var sec=SEC[pg],h='<a href="/" class="'+(pg==='dashboard'?'on':
   if(open)h+='<div class="sub">'+g[3].map(function(s){var on=pg===s[0]||(s[0]==='pipeline'&&(pg==='project'||pg==='project-tabs'));return '<a href="#'+s[0]+'" class="'+(on?'on':'')+'">'+s[1]+'</a>'}).join('')+'</div>'});
  h+='<a href="#gov" class="'+(pg==='gov'?'on':'')+'" style="margin-top:8px;font-weight:600"><span><i class="sq" style="background:#f0a020"></i>Governance and operations (Chief of Staff)<i class="dot"></i></span><span class="ar">▶</span></a>'+
  '<a href="#office" class="'+(pg==='office'?'on':'')+'" style="font-weight:600"><span><i class="sq" style="background:#1d5fb0"></i>My office (EA)<i class="dot"></i></span><span class="ar">▶</span></a>'+
- '<a href="#files" class="'+(pg==='files'?'on':'')+'" style="margin-top:8px">Files and documents</a><a href="#log" class="'+(pg==='log'?'on':'')+'">Activity log</a><a href="#settings" class="'+(pg==='settings'?'on':'')+'">Settings</a>';
+ '<a href="/#files" class="'+(pg==='files'?'on':'')+'" style="margin-top:8px">Files and documents</a><a href="/#log" class="'+(pg==='log'?'on':'')+'">Activity log</a><a href="ihsan_settings_page.html" class="'+(pg==='settings'?'on':'')+'">Settings</a>';
  $('#nv').innerHTML=h}
 
 /* components */

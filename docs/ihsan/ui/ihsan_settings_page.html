@@ -86,8 +86,8 @@ body{font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 <a href="ihsan_investment_analyst_pages.html#tasks" style="margin-top:8px;font-weight:600"><span><i class="sq" style="background:#0f6f58"></i>Investments (Investment Analyst)<i class="dot"></i></span><span class="ar">▶</span></a>
 <a href="#" data-t="Governance and operations is not part of this design set." style="font-weight:600"><span><i class="sq" style="background:#f0a020"></i>Governance and operations (Chief of Staff)<i class="dot"></i></span><span class="ar">▶</span></a>
 <a href="ihsan_executive_assistant_pages.html#tasks" style="font-weight:600"><span><i class="sq" style="background:#1d5fb0"></i>My office (EA)<i class="dot"></i></span><span class="ar">▶</span></a>
-<a href="#" data-t="Files and documents is not part of this design set." style="margin-top:8px"><span>Files and documents</span><span class="ar">↗</span></a>
-<a href="#" id="actlog">Activity log</a><a href="#settings" class="on">Settings</a></nav>
+<a href="/#files" style="margin-top:8px"><span>Files and documents</span><span class="ar">↗</span></a>
+<a href="/#log">Activity log</a><a href="ihsan_settings_page.html" class="on">Settings</a></nav>
 <div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#" id="help2">Help and tour</a><br><a href="demos.html">← All demos</a></div></aside>
 <main>
 <div class="top"><button class="b" id="menu" aria-label="Menu">☰</button>
@@ -206,7 +206,7 @@ build();
 $('#ss').addEventListener('input',search);
 $('#cs').addEventListener('click',save);$('#cc').addEventListener('click',function(){$('#chg').close()});
 $('#help').addEventListener('click',function(e){e.preventDefault();$('#how').showModal()});$('#help2').addEventListener('click',function(e){e.preventDefault();$('#how').showModal()});
-$('#actlog').addEventListener('click',function(e){e.preventDefault();showLog()});
+var actlog=$('#actlog');if(actlog)actlog.addEventListener('click',function(e){e.preventDefault();showLog()});
 $('#q').addEventListener('keydown',function(e){if(e.key==='Enter'){$('#ss').value=this.value;search();toast('Searching Settings for “'+this.value+'”.')}});
 document.addEventListener('click',function(e){var t=e.target,x;
  if(x=t.closest('[data-change]')){var id=x.dataset.change;if(id==='crit'){openChange('2-0-3')}else if(find(id)[0]==='What counts as Critical'){$('#crit').showModal()}else openChange(id);return}
