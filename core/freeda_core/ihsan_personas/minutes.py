@@ -4,9 +4,11 @@ Build List §8: recording starts only after "Everyone knows it is being
 recorded" is ticked — consent first, always. The paused state means exactly
 what it says: nothing is being recorded. Draft minutes within the hour, in
 the Ihsan template (attended, decisions, actions), never sent without
-approval. Board and committee minutes run on the fixed timeline: the chair
-and Kaplan & Stratton check within 7 days; corrections are noted, not
-rewrites.
+approval. Board and committee minutes run on the fixed timeline — the build
+list's §16 settings table pins every leg: the action list within 3 working
+days; draft minutes to the chair and Kaplan & Stratton within 7 days, to
+members within 14 days; member feedback within 10 days of receipt, with
+reminders. Corrections are noted, not rewrites.
 """
 from __future__ import annotations
 
@@ -15,6 +17,9 @@ from datetime import datetime, timedelta
 
 DRAFT_WITHIN = timedelta(hours=1)
 TIMELINE_DAYS = 7  # chair + company secretary check within 7 days
+ACTION_LIST_WORKING_DAYS = 3   # action list within 3 working days of the meeting
+MEMBERS_WITHIN_DAYS = 14       # draft minutes to members within 14 days
+FEEDBACK_WITHIN_DAYS = 10      # member feedback within 10 days of receiving them
 
 
 class MinutesError(ValueError):
@@ -86,6 +91,24 @@ def check_timeline(meeting_date: datetime, checked_by_chair: bool, checked_by_se
             breaches.append("the chair has not checked the minutes within 7 days")
         if not checked_by_secretary:
             breaches.append("the company secretary has not checked the minutes within 7 days")
+    return breaches
+
+
+def check_member_timeline(meeting_date: datetime, *, action_list_sent: bool,
+                          sent_to_members: datetime | None, feedback_complete: bool,
+                          as_of: datetime, working_days_elapsed: int) -> list[str]:
+    """The rest of the timeline the settings table pins: the action list
+    within 3 working days, the draft minutes to members within 14 days, and
+    member feedback within 10 days of receipt. Working days come in as a
+    count because the calendar, not the kernel, knows the holidays."""
+    breaches = []
+    if not action_list_sent and working_days_elapsed > ACTION_LIST_WORKING_DAYS:
+        breaches.append("the action list has not gone out within 3 working days")
+    if sent_to_members is None and as_of - meeting_date > timedelta(days=MEMBERS_WITHIN_DAYS):
+        breaches.append("the draft minutes have not reached members within 14 days")
+    if sent_to_members is not None and not feedback_complete \
+            and as_of - sent_to_members > timedelta(days=FEEDBACK_WITHIN_DAYS):
+        breaches.append("member feedback on the minutes is outstanding past 10 days")
     return breaches
 
 def strike_out_transcript(transcript_lines: list[str], strikethrough_spans: list[tuple[int, int]]) -> list[str]:
