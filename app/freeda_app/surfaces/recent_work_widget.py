@@ -343,7 +343,7 @@ html, body {
     <div class="count" id="count">—</div>
     <div class="btns">
       <button class="iconbtn" id="refresh" title="Refresh now" onclick="pywebview.api.refresh()">↻</button>
-      <button class="iconbtn" title="Close" onclick="pywebview.api.close()">✕</button>
+      <button class="iconbtn" title="Close" onclick="pywebview.api.close()"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
   </div>
 

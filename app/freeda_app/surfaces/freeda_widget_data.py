@@ -118,7 +118,7 @@ def render_news_page(items: List[Dict[str, str]], status: str,
     <div class="btns">
       <button id="clearall" class="iconbtn" onclick="doClearAll()"{clear_attrs} title="Clear all saved">Clear all</button>
       <button id="refresh" class="iconbtn" onclick="doRefresh()"{btn_attrs} title="Refresh"><span id="ricon">↻</span></button>
-      <button class="iconbtn" onclick="doClose()" title="Close">✕</button>
+      <button class="iconbtn" onclick="doClose()" title="Close"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </div>
   </div>
   <div id="tabs">{tabs_html}</div>

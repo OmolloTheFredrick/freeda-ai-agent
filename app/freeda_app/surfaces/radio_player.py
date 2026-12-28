@@ -212,7 +212,8 @@ const a = $('a');
 let S = {volume: 0.8, muted: false};
 let isMini = false, inited = false, duck = 1, retried = 0;
 
-const cur = () => STATIONS[idx] || null;
+const ICON = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg>';
+  const cur = () => STATIONS[idx] || null;
 const playing = () => !!a.src && !a.paused && !a.ended;
 
 // ---- synth-wave (simulated on purpose: the stream is cross-origin, so tapping it with Web Audio would mute it)
@@ -315,7 +316,7 @@ function tune(i, autoplay) {
   if (autoplay === false) return;
   a.play().then(() => setStatus('')).catch((err) => {
     if (err && err.name === 'NotAllowedError') setStatus('Press play to start');
-    else setStatus('⚠ ' + ((err && err.message) || err), true);
+    else setStatus(((err && err.message) || err), true);
   });
 }
 function next() { tune(idx + 1); toast(cur() ? cur().name : 'Next station'); }
@@ -363,7 +364,7 @@ a.addEventListener('error', () => {
   if (retried < 3) {
     retried++; const at = idx; setStatus('Reconnecting...');
     setTimeout(() => { if (idx === at) tune(at); }, 1200);
-  } else setStatus('⚠ Could not play this station', true);
+  } else setStatus('Could not play this station', true, ICON);
 });
 
 // ---- mini mode
@@ -412,7 +413,7 @@ $('askbtn').addEventListener('click', () => showAskBar());
 $('askbar').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const q = $('askq').value.trim(); if (!q) return;
-  const out = $('askout'), go = $('askgo'), x = '<span class="x" data-askx="1">✕</span>';
+  const out = $('askout'), go = $('askgo'), x = '<span class="x" data-askx="1"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>';
   out.hidden = false; out.innerHTML = '<span class="dim">Thinking…</span>'; go.disabled = true;
   try {
     const s = cur(), r = await api().ask(q, s ? s.key : '');
@@ -420,7 +421,7 @@ $('askbar').addEventListener('submit', async (ev) => {
     out.innerHTML = x + esc(r.answer || 'Done.') + ((r.done || []).length ? '<div class="done">' + r.done.map(esc).join('<br>') + '</div>' : '');
     $('askq').value = '';
     if (r.station) { const i = STATIONS.findIndex(st => st.key === r.station); if (i >= 0) tune(i); }
-  } catch (e) { out.innerHTML = x + '⚠ ' + esc(e.message || e); }
+  } catch (e) { out.innerHTML = x + '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> ' + esc(e.message || e); }
   go.disabled = false;
 });
 $('askout').addEventListener('click', (ev) => { if (ev.target.closest('[data-askx]')) $('askout').hidden = true; });

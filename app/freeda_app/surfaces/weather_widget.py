@@ -175,7 +175,7 @@ html, body {
       <div id="loc"></div>
     </div>
   </div>
-  <button id="close" onclick="pywebview.api.close()" title="Close">✕</button>
+  <button id="close" onclick="pywebview.api.close()" title="Close"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
 </div>
 
 <script>
