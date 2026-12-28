@@ -95,7 +95,8 @@ def subpage_registry() -> dict[str, dict]:
     return routes
 
 
-def render_subpage_frame(function: str, entry: str, subpage: str, items: list) -> str:
+def render_subpage_frame(function: str, entry: str, subpage: str, items: list,
+                         content_html: str = "") -> str:
     """The honest frame for a subpage the demo has no deep data for: the page
     exists, carries its function colour and its place in the menu, shows any
     real items in its area, and says plainly what it is — a shell that the
@@ -109,5 +110,6 @@ def render_subpage_frame(function: str, entry: str, subpage: str, items: list) -
             f'<header class="band" data-function="{escape(function)}">'
             f'<span class="where">{escape(entry)}</span><h1>{escape(subpage)}</h1>'
             f'<a href="#what">What is this?</a></header>'
+            f'{content_html}'
             f'{listing}'
             f"</main>")

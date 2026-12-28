@@ -159,7 +159,10 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                 meta = SUBPAGES[self.path]
                 area_items = [i for i in scan.needs_you.all_active()
                               if i.function == meta["function"]]
-                frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"], area_items)
+                from .subpage_content import enrichments
+                extra = enrichments(loop.root, today).get(self.path, "")
+                frame = render_subpage_frame(meta["function"], meta["entry"], meta["subpage"], area_items,
+                                             content_html=extra)
                 self._send_html(chromify(BANNER + frame, self.path, counts=counts,
                                          total=total, today_label=label))
             else:

@@ -372,3 +372,20 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 .breadcrumbs a { color: var(--blue); text-decoration: none; }
 .breadcrumbs strong { color: var(--ink); }
 .crumb-sep { color: var(--line); }
+
+/* the horizontal progress bar: done green, current the function colour, rest grey */
+.stepper { margin: 0 0 16px; }
+.stepper-label { font-size: 12px; font-weight: 700; color: var(--ink-soft); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .4px; }
+.stepper-track { list-style: none; display: flex; margin: 0; padding: 0; gap: 0; overflow-x: auto; }
+.stepper-step { flex: 1 1 0; min-width: 64px; position: relative; padding: 22px 6px 8px; font-size: 10.5px; line-height: 1.25; color: var(--ink-soft); }
+.stepper-step + .stepper-step::before { content: ""; position: absolute; top: 11px; left: -50%; width: 100%; height: 2px; background: #dfe3ea; z-index: 0; }
+.stepper-step.step-done + .stepper-step::before, .stepper-step.step-done::before { background: #1e7a4d; }
+.step-marker { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); width: 20px; height: 20px;
+  border-radius: 50%; background: #dfe3ea; color: #fff; font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; z-index: 1; }
+.step-done .step-marker { background: #1e7a4d; }
+.step-current .step-marker { background: var(--step-accent, var(--amber)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--step-accent, var(--amber)) 25%, white); }
+.step-name { display: block; text-align: center; }
+.step-current .step-name { font-weight: 700; color: var(--ink); }
+.step-done .step-name { color: #1e7a4d; }
+.step-note { display: block; text-align: center; font-size: 9.5px; color: var(--ink-soft); margin-top: 2px; }
