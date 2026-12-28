@@ -46,6 +46,10 @@ class Item:
     involved: list[str] = field(default_factory=list)
     approver: str | None = None
     needs_ceo: bool = False
+    # the design's second and third lines: one line of explanation in plain
+    # words, and where the item comes from ("Email · Drafts to approve")
+    explanation: str = ""
+    source: str = "" 
     # Remind-me-later state: while snoozed the item is not counted, but a due
     # date always brings it back first (Build List §5).
     snoozed_until: date | None = None

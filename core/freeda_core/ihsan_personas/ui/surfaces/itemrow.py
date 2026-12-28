@@ -1,0 +1,47 @@
+"""The canonical item row — one anatomy everywhere.
+
+The mockups draw every item identically across home and the three function
+pages: the function colour strip on the left, the type chip with its tint,
+the bold title, one line of explanation in plain words, the source link in
+blue, when it is due on the right, and exactly one button to act. Four
+renderers used to draw their own variations; they all draw this now.
+"""
+from __future__ import annotations
+
+from html import escape
+
+from ...escalation import effective_urgency
+
+ACTION_WORDS = {"approval": "Review", "decision": "Decide", "alert": "Open",
+                "deadline": "Open", "message": "Open"}
+TYPE_ICONS = {"alert": "&#9888;", "approval": "&#10003;", "decision": "&#9670;",
+              "deadline": "&#9201;", "message": "&#9993;"}
+
+
+def render_item_row(item, today) -> str:
+    urgency = effective_urgency(item, today)
+    if item.due and item.due < today:
+        when = '<span class="item-when overdue">Overdue</span>'
+    elif item.due == today:
+        when = '<span class="item-when overdue">Now</span>'
+    elif item.due:
+        when = f'<span class="item-when">{escape(item.due.isoformat())}</span>'
+    else:
+        when = '<span class="item-when"></span>'
+    action = ACTION_WORDS.get(item.type_label, "Open")
+    action_key = "open-review" if action == "Review" else action.lower()
+    icon = TYPE_ICONS.get(item.type_label, "")
+    explanation = (f'<span class="item-explanation">{escape(item.explanation)}</span>'
+                   if item.explanation else "")
+    source = (f'<a class="source-link" href="#source">{escape(item.source)} &#8594;</a>'
+              if item.source else "")
+    return (
+        f'<li class="item item-{item.function}" data-item="{escape(item.item_id)}"'
+        f' data-urgency="{urgency}" data-type="{item.type_label}" data-function="{item.function}">'
+        f'<span class="type-chip">{icon} {escape(item.type_label)}</span>'
+        f'<span class="item-body"><span class="item-title">{escape(item.title)}</span>'
+        f'{explanation}{source}</span>'
+        f'{when}'
+        f'<button class="btn-act" data-action="{action_key}" data-item="{escape(item.item_id)}">{action}</button>'
+        f"</li>"
+    )

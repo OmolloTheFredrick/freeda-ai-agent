@@ -15,6 +15,7 @@ from html import escape
 
 from ..design_system import FUNCTIONS
 from ...escalation import CRITICAL, IMPORTANT, effective_urgency
+from .itemrow import render_item_row
 from ...scan_cycle import ScanResult
 
 # the one-time card's two groups, contents fixed by the spec
@@ -64,12 +65,12 @@ def render_cos_tasks(scan: ScanResult, extras: CoSExtras | None = None) -> str:
     important = [i for i in items if effective_urgency(i, scan.on) == IMPORTANT]
 
     def rows(group):
-        return "".join(f'<li data-type="{i.type_label}">{escape(i.title)}</li>' for i in group)
+        return "".join(render_item_row(i, scan.on) for i in group)
 
     groups = (
-        (f'<section data-group="critical"><h2>Critical ({len(critical)})</h2><ul>{rows(critical)}</ul></section>'
+        (f'<section data-group="critical"><h2>Critical ({len(critical)})<span class="group-rule">Needs you now: real risk to money, the law or a relationship</span></h2><ul>{rows(critical)}</ul></section>'
          if critical else '<section data-group="critical" class="empty">Nothing critical today</section>')
-        + (f'<section data-group="important"><h2>Important ({len(important)})</h2><ul>{rows(important)}</ul></section>'
+        + (f'<section data-group="important"><h2>Important ({len(important)})<span class="group-rule">Needs your decision or approval by its due date</span></h2><ul>{rows(important)}</ul></section>'
            if important else '<section data-group="important" class="empty">Nothing important today</section>')
         + '<section data-group="routine" data-state="folded">'
           f'<p>{counts["routine"]} routine <button class="show">Show</button></p></section>'

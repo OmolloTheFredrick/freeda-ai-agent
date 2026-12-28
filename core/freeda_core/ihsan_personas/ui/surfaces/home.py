@@ -14,6 +14,7 @@ from datetime import time
 from html import escape
 
 from ..design_system import FUNCTIONS, HOME_BAND
+from .itemrow import render_item_row
 from ...escalation import effective_urgency
 from ...scan_cycle import ScanResult
 
@@ -44,28 +45,8 @@ ACTION_WORDS = {"approval": "Review", "decision": "Decide", "alert": "Open",
 
 
 def _item_row(item, today) -> str:
-    """One item as the design draws it: colour strip by function, type chip,
-    bold title, when it is due, and one button to act — never two."""
-    urgency = effective_urgency(item, today)
-    if item.due and item.due < today:
-        when = f'<span class="item-when overdue">Overdue</span>'
-    elif item.due == today:
-        when = '<span class="item-when overdue">Now</span>'
-    elif item.due:
-        when = f'<span class="item-when">{escape(item.due.isoformat())}</span>'
-    else:
-        when = '<span class="item-when"></span>'
-    action = ACTION_WORDS.get(item.type_label, "Open")
-    action_key = "open-review" if action == "Review" else action.lower()
-    return (
-        f'<li class="item item-{item.function}" data-item="{escape(item.item_id)}"'
-        f' data-urgency="{urgency}" data-type="{item.type_label}" data-function="{item.function}">'
-        f'<span class="type-chip">{escape(item.type_label)}</span>'
-        f'<span class="item-body"><span class="item-title">{escape(item.title)}</span></span>'
-        f'{when}'
-        f'<button class="btn-act" data-action="{action_key}" data-item="{escape(item.item_id)}">{action}</button>'
-        f"</li>"
-    )
+    """The canonical anatomy — see itemrow.py."""
+    return render_item_row(item, today)
 
 
 def greeting_word(now: time) -> str:

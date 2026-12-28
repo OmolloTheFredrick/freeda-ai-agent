@@ -206,12 +206,18 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
     if not loop.items():
         loop.add_item(Item(item_id="demo-payment", function="my-office", type_label="approval",
                            title="Supplier payment — vetting evidence attached", urgency="critical",
-                           needs_ceo=True))
+                           needs_ceo=True,
+                           explanation="Vetting clears. Waiting on your review before it can be prepared.",
+                           source="Payments · Payments to approve"))
         loop.add_item(Item(item_id="demo-message", function="governance", type_label="message",
-                           title="Message from the audit chair", urgency="important", needs_ceo=True))
+                           title="Message from the audit chair", urgency="important", needs_ceo=True,
+                           explanation="A question about the audit timetable. Draft reply ready.",
+                           source="Board portal · Messages"))
         loop.add_item(Item(item_id="demo-deadline", function="investments", type_label="deadline",
                            title="Fisheries memo — IC meets Thursday", urgency="routine",
-                           needs_ceo=True, due=today))
+                           needs_ceo=True, due=today,
+                           explanation="Screening note complete. Risk: medium.",
+                           source="Projects · In pipeline"))
     return loop
 
 
