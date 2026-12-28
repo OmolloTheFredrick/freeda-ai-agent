@@ -133,8 +133,26 @@ def render_portal_home(member: MemberContext, items: list[ForYouItem],
                    f'<p class="mu">{meeting_detail}</p>'
                    '<a class="b dk" href="#join" data-action="join-teams">Join on Teams</a> '
                    '<a href="#calendar" data-action="add-to-calendar">Add to calendar</a></div>')
+    pack = ""
+    if member.papers_total:
+        pack = ('<div class="card"><h2>Board pack</h2>'
+                f'<p class="note">Read {member.papers_read} of {member.papers_total} — '
+                'papers follow the agenda order; each appears as soon as it is ready. '
+                'Saved on your phone and tablet to read without internet.</p></div>')
+    coming = ('<div class="card top"><h2>Coming up</h2>'
+              '<div class="row"><div class="x"><b>Pack complete</b></div>'
+              '<small>January 5; you will get one email</small></div>'
+              '<div class="row"><div class="x"><b>Logistics note with your travel</b></div>'
+              '<small>January 12, 7 days before the meeting</small></div>'
+              '<div class="row"><div class="x"><b>Reading reminder</b></div>'
+              '<small>January 16, only if papers are still unread</small></div></div>')
+    updates = ('<div class="card"><h2>Updates from Ihsan</h2>'
+               '<p class="note">Official notices from Ihsan. Each deal decision appears here '
+               'within 7 days. Deals above the committee&#8217;s limits come to you as a '
+               'resolution to vote on, with the full memo.</p></div>')
+    rail = rail + coming + updates
     content = (f'<h1>Welcome, {escape(member.name)}</h1><p class="mu">{sub}</p>'
-               '<div class="two"><div class="g">' + left + meeting + progress + "</div>"
+               '<div class="two"><div class="g">' + left + meeting + progress + pack + "</div>"
                '<div class="g">' + rail + "</div></div>")
     return portal_chrome(member, content, current_tab="Home")
 

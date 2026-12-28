@@ -12,6 +12,7 @@ from datetime import date
 from pathlib import Path
 
 from ..board_logistics import CHECKLISTS, MeetingChecklist
+from ..payment_pipeline import PIPELINE_STAGES
 from ..establishment import STAGES, EstablishmentTracker
 from .surfaces.stepper import render_stepper
 
@@ -78,6 +79,8 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
             board_checklist_content(state_root, "online"),
         "/p/my-office/board-committee-meetings/committee-quarterly-meetings":
             board_checklist_content(state_root, "committee"),
+        "/p/governance/people-hr/payroll": payroll_content(state_root),
+        "/p/governance/group-finance-after-the-erp/payments-to-approve": payments_content(state_root),
     }
 
 
@@ -137,6 +140,43 @@ def render_checklist(cl: MeetingChecklist) -> str:
     parts.append("</section>")
     return "".join(parts)
 
+
+
+
+# the multi-step processes, verbatim from the build list where the words exist.
+# payroll: line 269's six steps, word for word. payments: the four pipeline
+# stages the kernel enforces. procurement's five: the spec text does not pin
+# the step names — derived here from the subpage pipeline and marked so.
+PAYROLL_STEPS = ("Prepared", "Checked", "Approved", "Sent to finance",
+                 "Released", "Paid and filed")
+PAYMENT_STEPS = PIPELINE_STAGES          # the kernel owns these — never re-typed here
+PROCUREMENT_STEPS = ("Request", "Quotes and selection", "Order and contract",
+                     "Delivery and invoice", "Payment")   # derived, not verbatim
+
+
+def render_process_stepper(steps, states, label, colour):
+    """One process row: steps in order, states from whatever real state exists."""
+    return render_stepper(
+        [{"name": step, "state": states.get(step, "not-started")} for step in steps],
+        colour=colour, label=label)
+
+
+def payroll_content(state_root: Path) -> str:
+    """The payroll page: the six steps, honestly all not-started in the demo —
+    no live payroll data exists yet, and the bar says so rather than lying."""
+    states: dict = {}
+    content = render_process_stepper(PAYROLL_STEPS, states, "December payroll", "var(--amber)")
+    return (f'<section class="subpage-content" data-content="payroll">{content}'
+            '<p class="empty-note">No payroll run is open — the steps fill from the real run, '
+            'not from fixture theatre.</p></section>')
+
+
+def payments_content(state_root: Path) -> str:
+    states: dict = {}
+    content = render_process_stepper(PAYMENT_STEPS, states, "Payments pipeline", "var(--amber)")
+    return (f'<section class="subpage-content" data-content="payments">{content}'
+            '<p class="empty-note">No payment is in the pipe — when one is, its stage comes '
+            'from the pipeline kernel that enforces the order.</p></section>')
 
 def board_checklist_content(state_root: Path, kind: str) -> str:
     return render_checklist(_load_checklists(state_root)[kind])
