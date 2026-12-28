@@ -62,10 +62,21 @@ def render_draft_card(item: Item, draft_text: str, *, undo_left: int | None = No
                 f'<p>{escape(detail)}</p>{source}'
                 f'<p class="no-draft-note">This {escape(item.type_label)} carries no draft — '
                 f'there is nothing to approve.</p></div>')
+    if item.attachments:
+        att_rows = "".join(
+            f'<li class="attachment-row">{escape(str(label))}'
+            + (f'<small>{pages} page{"s" if pages != 1 else ""}</small>' if pages else "")
+            + "</li>"
+            for label, pages in ((a[0], a[1] if len(a) > 1 else 0) for a in item.attachments))
+        attachments_html = (f'<div class="draft-attachments"><p class="attachments-head">Attachments</p>'
+                            f'<ul>{att_rows}</ul></div>')
+    else:
+        attachments_html = ""
     return (f'<article class="draft-card" data-item="{escape(item.item_id)}" '
             f'data-type="{escape(item.type_label)}">'
             f'<h3>{escape(item.title)}</h3>'
             f'{body}'
+            f'{attachments_html}'
             f'{actions_html}'
             f"</article>")
 

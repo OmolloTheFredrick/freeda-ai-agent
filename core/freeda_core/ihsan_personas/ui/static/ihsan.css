@@ -513,3 +513,12 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 .chase-quiet { opacity: 0.75; }
 .chase-due b { color: #8a5c00; }
 .chase-escalated b { color: #b3261e; }
+
+.draft-attachments { margin: 10px 0 4px; }
+.attachments-head { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: #5a6572; margin: 0 0 4px; }
+.draft-attachments ul { list-style: none; padding: 0; margin: 0; }
+.attachment-row { display: flex; justify-content: space-between; align-items: baseline;
+  padding: 6px 10px; border: 1px solid #e2e6ea; border-radius: 6px; margin-bottom: 5px;
+  font-size: 13.5px; }
+.attachment-row small { color: #5a6572; font-size: 12px; }

@@ -54,6 +54,10 @@ class Item:
     # Empty for items that carry no draft (deadlines, alerts) — their full
     # view is their detail, and the review page says so rather than inventing one.
     draft_text: str = ""
+    # the artifacts alongside the draft — the vetting evidence, the invoice,
+    # the mandate. Labels only in the demo: their existence is the fact the
+    # review depends on. (label, pages) like the resolution kernel carries.
+    attachments: list = field(default_factory=list)
     # Remind-me-later state: while snoozed the item is not counted, but a due
     # date always brings it back first (Build List §5).
     snoozed_until: date | None = None

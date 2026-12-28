@@ -354,6 +354,9 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
                            needs_ceo=True,
                            explanation="Vetting clears. Waiting on your review before it can be prepared.",
                            source="Payments · Payments to approve",
+                           attachments=[("Trade licence — Rafiq General Trading", 1),
+                                        ("Bank account confirmation", 1),
+                                        ("Invoice 1147", 2)],
                            draft_text=("Payment preparation — for your approval.\n\n"
                                        "Payee: Rafiq General Trading LLC (vetted — trade licence and "
                                        "bank confirmation attached to the vetting file).\n"

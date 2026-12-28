@@ -58,6 +58,23 @@ def test_the_page_shows_the_full_draft_and_the_assets(tmp_path):
     assert "ihsan.css" in html and "ihsan.js" in html and "viewport" in html
 
 
+def test_the_attachments_are_part_of_the_full_view():
+    """Spec: tapping opens the item in full — the draft, ITS ATTACHMENTS."""
+    item = approval_item()
+    item.attachments = [("Trade licence — Rafiq General Trading", 1), ("Invoice 1147", 2)]
+    html = render_review_page(item)
+    assert "Attachments" in html
+    assert "Trade licence — Rafiq General Trading" in html
+    assert "Invoice 1147" in html and "2 pages" in html
+    # and the title's promise is kept: the payment claims vetting evidence attached
+    assert validate_review_html(html) == []
+
+
+def test_no_attachments_means_no_attachment_theatre():
+    html = render_review_page(approval_item())
+    assert "Attachments" not in html
+
+
 def test_non_approval_items_never_offer_the_approve_button():
     deadline = Item(item_id="d1", function="investments", type_label="deadline",
                     title="IC meets Thursday", explanation="Screening note complete.",
