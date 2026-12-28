@@ -77,6 +77,12 @@ def portal_chrome(member: MemberContext, content: str, *, current_tab: str = "Ho
           f"<span class=\"mu\" style=\"color:#c6cdee\">{escape(member.name)} · {escape(initials)}</span>"
           "</header>"
         f"<main>{content}</main>"
+        + '<nav class="ptab">'
+        + "".join(
+            f'<a href="{"/portal" if e == "Home" else "/portal/" + e.lower()}"'
+            f'{" class=\"on\"" if e == current_tab else ""}>{e}</a>'
+            for e in PORTAL_MENU)
+        + "</nav>"
         "</body></html>")
 
 

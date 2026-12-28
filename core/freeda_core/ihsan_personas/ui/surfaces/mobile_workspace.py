@@ -1,0 +1,70 @@
+"""The workspace on the phone — the same app, the phone's shape.
+
+The recording-meetings mockup is the ground truth: the needs-you list in
+the phone's width, the colour strips, and the fixed bottom bar — Home,
+Speak (the mic, central and prominent), Record, More. Nothing here is a
+different product; the items are the scan's own, the actions are the same
+four. The desktop shell is not shrunk — the phone gets its own layout, as
+the mockups draw it.
+"""
+from __future__ import annotations
+
+from html import escape
+
+from ...escalation import CRITICAL, effective_urgency
+from .itemrow import TYPE_ICONS
+
+
+def render_mobile_home(scan) -> str:
+    """The phone's needs-you: grouped overdue/today/this week, each item a
+    strip in its function colour, the count line in small type."""
+    items = scan.needs_you.all_active()
+    counts = scan.counts
+    total = scan.ceo_badge_count
+
+    def row(item):
+        urgency = effective_urgency(item, scan.on)
+        colour = {"investments": "#0f6f58", "governance": "#f0a020", "my-office": "#1d5fb0"}[item.function]
+        when = ""
+        if item.due:
+            when = item.due.isoformat()
+        if urgency == CRITICAL and item.due and item.due < scan.on:
+            when = f"Overdue · {when}"
+        icon = TYPE_ICONS.get(item.type_label, "")
+        return (f'<div class="mitem" style="--c:{colour}" data-item="{escape(item.item_id)}">'
+                f'<b>{escape(item.title)}</b><small>{icon} {escape(item.type_label)}'
+                + (f' · {escape(when)}' if when else "") + "</small></div>")
+
+    overdue = [i for i in items if i.due and i.due < scan.on]
+    today = [i for i in items if i.due == scan.on]
+    rest = [i for i in items if i not in overdue and i not in today]
+
+    def group(label, group_items):
+        if not group_items:
+            return ""
+        return f'<p class="mgroup">{label} · {len(group_items)}</p>' + "".join(row(i) for i in group_items)
+
+    overdue_line = f'<b class="mred">{len(overdue)} is overdue</b>' if overdue else ""
+    area_cards = "".join(
+        f'<div style="background:{colour}">{label}<br><br>{counts.get(key, {}).get("needs-ceo", 0)} need you</div>'
+        for key, colour, label in [
+            ("investments", "#0f6f58", "Investments (Investment Analyst)"),
+            ("governance", "#f0a020", "Governance and operations (Chief of Staff)"),
+            ("my-office", "#1d5fb0", "My office (EA)")])
+    body = (
+        '<input class="msearch" placeholder="Search or ask the agent">'
+        f'<h2>Good morning. {total} things need you.</h2>{overdue_line}'
+        f'<div class="mar">{area_cards}</div>'
+        + group("Overdue", overdue) + group("Today", today) + group("This week", rest))
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ihsan</title><link rel="stylesheet" href="/static/mobile.css"></head>
+<body data-surface="mobile-workspace">
+<main class="mwrap">{body}</main>
+<nav class="mbar" data-bar="workspace">
+<a href="/m" class="on">Home</a>
+<a href="#speak" class="mspeak" data-speak="true">&#127908;<small>Speak</small></a>
+<a href="#record" data-record="true">Record</a>
+<a href="#more">More</a>
+</nav>
+</body></html>"""

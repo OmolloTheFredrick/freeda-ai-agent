@@ -155,6 +155,9 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             elif page is not None:
                 self._send_html(chromify(BANNER + page(loop, today), self.path, counts=counts,
                                          total=total, today_label=label))
+            elif self.path in ("/m", "/m/"):
+                from .surfaces.mobile_workspace import render_mobile_home
+                self._send_html(render_mobile_home(scan))
             elif self.path.startswith("/portal"):
                 self._send_html(render_portal_page(self.path))
             elif self.path in SUBPAGES:
@@ -173,7 +176,7 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
         def _send_static(self, path: str) -> None:
             name = path.rsplit("/", 1)[-1]
             asset = Path(__file__).parent / "static" / name
-            if not asset.exists() or name not in ("ihsan.css", "ihsan.js", "portal.css"):
+            if not asset.exists() or name not in ("ihsan.css", "ihsan.js", "portal.css", "mobile.css"):
                 self.send_error(404)
                 return
             body = asset.read_bytes()
