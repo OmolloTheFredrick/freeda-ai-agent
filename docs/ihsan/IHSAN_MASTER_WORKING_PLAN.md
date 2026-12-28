@@ -12,6 +12,61 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 — seventh update (commit 9e33765, branch feat/ihsan-master-plan)
+
+**The per-surface visual pass is complete.** The final three surfaces — the
+function pages (commit 5c2cee4), the board portal (d84911b) and the settings
+and recording pages (9e33765) — have been compared pixel by pixel against the
+design PDFs, joining the home page, the phone home, the review panel and the
+More screen. Every surface in the prototype has now passed. 917 ihsan tests
+green, ruff clean.
+
+What the final passes found and fixed:
+
+- **The memo-route dots had no CSS at all** — the design's signature six-dot
+  route visual rendered as empty invisible spans. Styled as the design draws
+  them, honest about the "not started" position (no memo is in flight in the
+  demo, and none was faked). This is the clearest proof of what only pixel
+  comparison catches: every test and validator passed while a designed feature
+  was literally invisible.
+- **The right-rail collapse was general, not home-only** — two conflicting CSS
+  rules had flattened the side column into a bottom row on every desktop
+  surface. Fixed once, scoped to all.
+- **The folded routine line now composes honestly** — counts derived from the
+  items themselves ("3 done today, 2 in progress, 1 waiting on others"), and
+  the closing "Nothing needed from you" judgment appears only when true. The
+  CoS demo state exercises both branches.
+- **The board portal was framed but unfed** — messages rail threads, the
+  nine-paper agenda pack rows with For-decision/For-information pills and
+  read/new/updated states, and the updates card, all fed from seeded state
+  coherent with the rest of the demo.
+- **The recording picker offered nothing** — the "Which meeting?" section
+  rendered empty: no meetings, no unlisted option, no consent, no start
+  button. Now today's two meetings (the same two every surface carries — one
+  truth), the not-in-calendar option, and the consent checkbox before the
+  start button — consent first because paused-means-nothing-captured is a
+  rule, not a nicety. The other four recording states (recording, paused,
+  ended-with-draft, idle) were already built to the design and are unchanged.
+- **Settings rows named their slugs** where the design names them in words
+  ("Daily briefing", never "daily-briefing"), and the sections carry the
+  design's numbering.
+- **Feeding, derivable-only, throughout:** the EA timeline is the same two
+  meetings the home page carries; the CoS waiting-on count is no longer a
+  written-in zero contradicting the home page's own panel; cards with no
+  backing state stay honestly empty.
+
+The recurring finding across the whole pass, worth recording as the lesson of
+the engagement's prototype phase: every surface exhibited machinery built but
+unfed — renderers written ahead of their data. Text-level verification never
+catches this; only pixel comparison does. The pass was effectively the
+integration wiring the demo always needed.
+
+What remains open is unchanged and none of it is buildable without humans:
+the ERP-gated handlers, the live integrations, the merge decisions, the
+client's open questions, voice input (correctly integration-blocked) and the
+W15 trial itself. The visual pass — the last verification layer the master
+plan required before sign-off — is done.
+
 ## Implementation status, 2026-12-28 — sixth update (commit 502153d, branch feat/ihsan-master-plan)
 
 **The visual pass continues: the phone surfaces.** Second surface after home —
