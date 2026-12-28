@@ -11,6 +11,9 @@ import json
 from datetime import date
 from pathlib import Path
 
+import datetime as dt
+from html import escape as escape_html
+
 from ..board_logistics import CHECKLISTS, MeetingChecklist
 from ..payment_pipeline import PIPELINE_STAGES
 from ..establishment import STAGES, EstablishmentTracker
@@ -70,6 +73,232 @@ def new_companies_content(state_root: Path, today: date) -> str:
     return "".join(parts)
 
 
+def resolutions_content(state_root: Path, today: date) -> str:
+    """Written resolutions with their signatory progress — the kernel's rules
+    visible: the conflict question before any signature, all directors or it
+    does not pass."""
+    from ..resolutions import demo_resolution, WrittenResolution, Signatory
+    path = state_root / "resolutions.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+        resolutions = []
+        for entry in raw:
+            r = WrittenResolution(resolution_id=entry["resolution_id"], title=entry["title"],
+                                  text=entry["text"], attachments=[tuple(a) for a in entry["attachments"]],
+                                  due=entry.get("due", ""))
+            for sig in entry["signatories"]:
+                signer = Signatory(name=sig["name"], conflict_declared=sig["conflict_declared"],
+                                   interest_answered=sig["interest_answered"])
+                if sig.get("signed_at"):
+                    signer.signed_at = dt.datetime.fromisoformat(sig["signed_at"])
+                r.signatories.append(signer)
+            resolutions.append(r)
+    else:
+        # the spec's own illustrative resolution, seeded once — then real state
+        resolutions = [demo_resolution()]
+        payload = [{"resolution_id": r.resolution_id, "title": r.title, "text": r.text,
+                    "attachments": [list(a) for a in r.attachments], "due": r.due,
+                    "signatories": [{"name": s2.name, "conflict_declared": s2.conflict_declared,
+                                     "interest_answered": s2.interest_answered,
+                                     "signed_at": s2.signed_at.isoformat() if s2.signed_at else None}
+                                    for s2 in r.signatories]}
+                   for r in resolutions]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, indent=2))
+    cards = []
+    for r in resolutions:
+        status = r.status()
+        rows = []
+        for signer in r.signatories:
+            if signer.signed:
+                mark, state = icon("check", 12), f"signed {signer.signed_at.strftime('%b %-d')}"
+            elif signer.interest_answered:
+                mark, state = icon("half", 12), "conflict question answered — signature waiting"
+            else:
+                mark, state = icon("empty", 12), "the conflict question comes first"
+            rows.append(f'<li class="reg-row">{mark} <b>{escape_html(signer.name)}</b>'
+                        f'<small>{state}</small></li>')
+        attachments = " · ".join(f"{label} ({pages}pp)" for label, pages in r.attachments)
+        outcome = ('<p class="reg-passed">Passed — every director has signed.</p>' if status["passed"]
+                   else f'<p class="reg-waiting">{status["signed"]} of {status["of"]} signed — '
+                        f'it passes when all have signed, not a majority.</p>')
+        cards.append(
+            f'<article class="reg-card"><h3>{escape_html(r.title)}</h3>'
+            f'<p class="reg-text">{escape_html(r.text)}</p>'
+            f'<p class="reg-meta">{escape_html(attachments)} · due {escape_html(r.due)}</p>'
+            f'<ul class="reg-signers">{"".join(rows)}</ul>{outcome}</article>')
+    return ('<section class="subpage-content" data-content="resolutions">'
+            + "".join(cards) + "</section>")
+
+
+def declarations_content(state_root: Path, today: date) -> str:
+    """The declarations register — annual honesty with teeth: an interest that
+    touches a matter excludes the member from it, automatically."""
+    from ..declarations import Declaration
+    path = state_root / "declarations.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        raw = [
+            {"member": "[Chair]", "year": today.year, "signed_on": str(today.replace(month=1, day=12)),
+             "interests": [{"category": "directorship", "detail": "director of [advisory firm]"}],
+             "exclusions": []},
+            {"member": "[Member 2]", "year": today.year, "signed_on": str(today.replace(month=1, day=12)),
+             "interests": [{"category": "shareholding", "detail": "family holding in [logistics company]"}],
+             "exclusions": ["deal: [logistics company]"]},
+            {"member": "[Member 3]", "year": today.year, "signed_on": None,
+             "interests": [], "exclusions": []},
+        ]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    cards = []
+    for entry in raw:
+        interests = "".join(f'<li class="reg-row"><b>{escape_html(i["category"])}</b>'
+                            f'<small>{escape_html(i["detail"])}</small></li>'
+                            for i in entry["interests"]) or '<li class="reg-row"><small>nothing declared yet</small></li>'
+        if entry["signed_on"]:
+            state = f'signed {escape_html(entry["signed_on"])}'
+            mark = icon("check", 12)
+        else:
+            state = "this year's declaration is waiting — annual, and again whenever something changes"
+            mark = icon("empty", 12)
+        exclusions = "".join(f'<li class="reg-exclusion">out of {escape_html(x)} — automatically</li>'
+                             for x in entry["exclusions"])
+        cards.append(
+            f'<article class="reg-card"><h3>{mark} {escape_html(entry["member"])}</h3>'
+            f'<p class="reg-meta">{entry["year"]} · {state}</p>'
+            f'<ul class="reg-signers">{interests}</ul>'
+            + (f'<ul class="reg-exclusions">{exclusions}</ul>' if exclusions else "")
+            + "</article>")
+    return ('<section class="subpage-content" data-content="declarations">'
+            '<p class="reg-intro">Visible to every board member, the CEO and the Chief of Staff '
+            "function — the declarations are not secret, they are the point.</p>"
+            + "".join(cards) + "</section>")
+
+
+def minutes_content(state_root: Path, today: date) -> str:
+    """Minutes waiting for approval, in the Ihsan template, with the fixed
+    timeline visible: the hour for the draft, three working days for the
+    action list, fourteen for the members, ten from receipt for feedback."""
+    from ..minutes import DraftMinutes
+    path = state_root / "minutes.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        stopped = dt.datetime.combine(today - dt.timedelta(days=1), dt.time(12, 30))
+        raw = [{"meeting": "Audit committee — December catch-up",
+                "attended": ["[Chair]", "[Member 2]", "[Secretary]"],
+                "decisions": ["the external audit timetable is confirmed for February",
+                              "the vetting remediation report moves to the January meeting"],
+                "actions": [{"owner": "[Secretary]", "what": "circulate the confirmed timetable", "due": "this week"},
+                            {"owner": "[CoS]", "what": "chase the vetting evidence from [supplier]"}],
+                "drafted_at": (stopped + dt.timedelta(minutes=42)).isoformat(),
+                "recording_stopped_at": stopped.isoformat(), "approved": False}]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    cards = []
+    for entry in raw:
+        minutes = DraftMinutes(
+            meeting=entry["meeting"], attended=entry["attended"], decisions=entry["decisions"],
+            actions=entry["actions"], drafted_at=dt.datetime.fromisoformat(entry["drafted_at"]),
+            recording_stopped_at=dt.datetime.fromisoformat(entry["recording_stopped_at"]),
+            approved=entry.get("approved", False))
+        hour = ("drafted within the hour" if minutes.within_the_hour()
+                else "drafted LATE — the hour is the rule")
+        state = "approved" if minutes.approved else "waiting for approval — minutes are never sent unapproved"
+        rendered = escape_html(minutes.render_template())
+        cards.append(
+            f'<article class="reg-card"><h3>{escape_html(minutes.meeting)}</h3>'
+            f'<p class="reg-meta">{hour} · {state}</p>'
+            f'<pre class="minutes-template">{rendered}</pre></article>')
+    timeline = ('<p class="reg-intro">The fixed timeline: draft within the hour · action list within '
+                'three working days · draft to members within fourteen days · feedback within ten days '
+                'of receipt.</p>')
+    return ('<section class="subpage-content" data-content="minutes">' + timeline
+            + "".join(cards) + "</section>")
+
+
+def commitments_content(state_root: Path, today: date) -> str:
+    """Everything awaiting a reply, with the universal sequence visible:
+    first chaser after two working days, second after two more, then it
+    comes to the CEO."""
+    from ..chases import ChaseService
+    path = state_root / "chases.json"
+    service = ChaseService()
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        raw = [
+            {"request_id": "req-ministry-letter", "item_id": "demo-chase-1", "recipient": "[Ministry] registry office",
+             "subject": "the registration confirmation for [new company]",
+             "sent_on": str(today - dt.timedelta(days=5))},
+            {"request_id": "req-auditor-data", "item_id": "demo-chase-2", "recipient": "[Audit firm] engagement partner",
+             "subject": "the outstanding data request items", "sent_on": str(today - dt.timedelta(days=2))},
+            {"request_id": "req-landlord-repair", "item_id": "demo-chase-3", "recipient": "[Landlord] facilities",
+             "subject": "the office repair completion date", "sent_on": str(today - dt.timedelta(days=9))},
+        ]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    sent_dates = []
+    for entry in raw:
+        sent = dt.date.fromisoformat(entry["sent_on"])
+        sent_dates.append(sent)
+        service.track(entry["request_id"], item_id=entry["item_id"], recipient=entry["recipient"],
+                      subject=entry["subject"], sent_on=sent)
+    # replay the days the runtime loop would have scanned — the state machine
+    # advances exactly as it would have had the loop run every day, no shortcuts
+    day = min(sent_dates) if sent_dates else today
+    while day < today:
+        service.scan(day)
+        day += dt.timedelta(days=1)
+    rows = []
+    for entry in raw:
+        awaiting = service._awaiting[entry["request_id"]]
+        state = awaiting.state
+        due_now = state.due_action(today)      # a pure peek — nothing is recorded here
+        if state.escalated:
+            text, css = "no answer after both chasers — it sits with you now", "chase-escalated"
+        elif due_now == "draft-first-chase":
+            text, css = "first chaser drafted today — waiting for your approval", "chase-due"
+        elif due_now == "draft-second-chase":
+            text, css = "second chaser drafted today — waiting for your approval", "chase-due"
+        elif due_now == "tell-the-ceo":
+            text, css = "silence after both chasers — it comes to you today", "chase-escalated"
+        elif state.chases_sent == 0:
+            text, css = "inside the first two working days — waiting", "chase-quiet"
+        elif state.chases_sent == 1:
+            text, css = "first chaser sent — the second follows after two more working days", "chase-quiet"
+        else:
+            text, css = "second chaser sent — silence itself escalates after two more", "chase-quiet"
+        rows.append(
+            f'<li class="reg-row {css}"><b>{escape_html(entry["recipient"])}</b>'
+            f'<small>{escape_html(entry["subject"])} — sent {escape_html(entry["sent_on"])} · {text}</small></li>')
+    return ('<section class="subpage-content" data-content="commitments">'
+            '<p class="reg-intro">The universal sequence: two working days, a first chaser; two more, '
+            'a second; then silence itself is escalated. Chases are drafts — nothing is sent without '
+            'approval.</p><ul class="reg-signers">'
+            + "".join(rows) + "</ul></section>")
+
+
+def protected_time_content(state_root: Path, today: date) -> str:
+    """The protected-time rules in force — the page is the rules, taken from
+    the kernel constants rather than written out afresh."""
+    from .. import protected_time as pt
+    rows = [
+        ("No meetings before", pt.NO_MEETINGS_BEFORE.strftime("%-H:%M"), "the morning starts with the briefing, not a diary"),
+        ("Focus time", f"{pt.FOCUS_START.strftime('%-H:%M')}–{pt.FOCUS_END.strftime('%-H:%M')}", "protected every day — nothing books over it"),
+        ("Family time", f"{pt.FAMILY_START.strftime('%-H:%M')}–{pt.FAMILY_END.strftime('%H:%M')}, Fridays from {pt.FRIDAY_FAMILY_START.strftime('%-H:%M')}", "the agent declines for her"),
+        ("Evenings", f"{pt.EVENING_START.strftime('%-H:%M')}–{pt.EVENING_END.strftime('%H:%M')} are working time", "by her own rule — they are not protected"),
+        ("Quiet hours", f"{pt.NIGHT_START.strftime('%-H:%M')}–{pt.NIGHT_END.strftime('%H:%M')}", "only Critical breaks through"),
+        ("Prayer buffer", f"{pt.PRAYER_BUFFER_MINUTES} minutes", "around " + ", ".join(pt.PRAYERS)),
+    ]
+    rows_html = "".join(f'<li class="reg-row"><b>{escape_html(label)} · {escape_html(when)}</b>'
+                        f'<small>{escape_html(note)}</small></li>' for label, when, note in rows)
+    return ('<section class="subpage-content" data-content="protected-time">'
+            '<p class="reg-intro">The rules as they stand — they change in Settings, not here.</p>'
+            f'<ul class="reg-signers">{rows_html}</ul></section>')
+
+
 def enrichments(state_root: Path, today: date) -> dict[str, str]:
     """Path -> real content html, for every subpage that has a kernel today."""
     return {
@@ -84,6 +313,11 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
         "/p/governance/people-hr/payroll": payroll_content(state_root),
         "/p/governance/procurement/orders-contracts": procurement_content(state_root),
         "/p/governance/group-finance-after-the-erp/payments-to-approve": payments_content(state_root),
+        "/p/governance/board-committees/decisions-resolutions": resolutions_content(state_root, today),
+        "/p/governance/registers-records-of-facts/declarations-of-interest": declarations_content(state_root, today),
+        "/p/my-office/meetings-minutes/minutes-to-approve": minutes_content(state_root, today),
+        "/p/my-office/commitments-follow-ups": commitments_content(state_root, today),
+        "/p/my-office/calendar/protected-time-rules": protected_time_content(state_root, today),
     }
 
 

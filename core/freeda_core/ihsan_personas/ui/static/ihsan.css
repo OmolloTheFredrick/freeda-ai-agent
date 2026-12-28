@@ -492,3 +492,24 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 .undo-countdown { font-size: 13px; color: #8a5c00; }
 .approved-note { font-size: 14px; color: #0f6f58; font-weight: 600; }
 .undo-note { font-size: 12px; color: #5a6572; margin-top: 8px; }
+
+/* the registers and records — kernel state on the page */
+.reg-card { max-width: 720px; margin: 14px auto; background: #fff; border: 1px solid #e2e6ea;
+  border-radius: 10px; padding: 16px 22px; }
+.reg-card h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.reg-text { font-size: 14px; line-height: 1.5; color: #3d4652; }
+.reg-meta { font-size: 13px; color: #5a6572; margin: 4px 0 10px; }
+.reg-intro { max-width: 720px; margin: 10px auto; font-size: 13px; color: #5a6572; }
+.reg-signers { list-style: none; padding: 0; margin: 0; }
+.reg-row { display: flex; align-items: baseline; gap: 8px; padding: 7px 0;
+  border-top: 1px solid #f0f2f4; font-size: 14px; }
+.reg-row small { color: #5a6572; font-size: 12.5px; }
+.reg-exclusions { list-style: none; padding: 0; margin: 8px 0 0; }
+.reg-exclusion { font-size: 13px; color: #b3261e; font-weight: 600; }
+.reg-passed { color: #0f6f58; font-weight: 600; font-size: 14px; }
+.reg-waiting { color: #8a5c00; font-size: 13.5px; }
+.minutes-template { white-space: pre-wrap; font-size: 13.5px; line-height: 1.5;
+  background: #f8f9fa; border-radius: 8px; padding: 14px; }
+.chase-quiet { opacity: 0.75; }
+.chase-due b { color: #8a5c00; }
+.chase-escalated b { color: #b3261e; }
