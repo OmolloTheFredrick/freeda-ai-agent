@@ -355,3 +355,63 @@ def test_row13_briefing_is_nine_in_her_zone_wherever_she_is():
         assert entry["hour"] == 9 and entry["minute"] == 0
     assert schedule[0]["timezone"] == "Africa/Nairobi"
     assert schedule[2]["timezone"] == "Asia/Dubai"         # the zone moves, the nine does not
+
+
+# -- CoS §11 rows 2/6/13/16/17/18 ----------------------------------------------------
+
+from freeda_core.ihsan_personas.cos_rules import (board_notifications, check_advisor_agreement,
+                                                   check_intercompany_transfer, classify_signatory_change,
+                                                   legal_advice_response, message_visibility)
+
+
+def test_row2_disagreeing_advisors_surface_the_contradiction():
+    memos = [{"question": "proceed with the fisheries JV?", "recommendation": "proceed now", "advisor": "k"},
+             {"question": "proceed with the fisheries JV?", "recommendation": "do not proceed", "advisor": "m"}]
+    result = check_advisor_agreement(memos)
+    assert len(result["contradictions"]) == 1
+    assert "proceed now" in result["contradictions"][0]["positions"]
+
+
+def test_row2_agreeing_advisors_are_quiet():
+    memos = [{"question": "q", "recommendation": "proceed"}, {"question": "q", "recommendation": "proceed"}]
+    assert check_advisor_agreement(memos)["contradictions"] == []
+
+
+def test_row6_transfer_without_signed_agreement_is_blocked():
+    result = check_intercompany_transfer({"amount": 50_000}, signed_agreement_exists=False)
+    assert result["blocks"] is True and result["severity"] == "high"
+    clean = check_intercompany_transfer({"amount": 50_000}, signed_agreement_exists=True)
+    assert clean["blocks"] is False
+
+
+def test_row13_member_private_messages_are_invisible_to_everyone_else():
+    visibility = message_visibility({"private": True, "between": "members"})
+    assert visibility["visible_to_ceo"] is False
+    assert visibility["visible_to_agent"] is False
+    assert visibility["visible_to_adeso_it"] is False     # no operator back door
+
+
+def test_row16_three_papers_and_a_vote_produce_exactly_one_email():
+    events = [{"kind": "paper", "ref": "ceo-report"}, {"kind": "paper", "ref": "finance"},
+              {"kind": "paper", "ref": "risk"}, {"kind": "vote", "ref": "budget-approval"}]
+    emails = board_notifications(events)
+    assert len(emails) == 1
+    assert emails[0]["about"] == "vote" and emails[0]["ref"] == "budget-approval"
+
+
+def test_row16_papers_alone_earn_no_email():
+    assert board_notifications([{"kind": "paper", "ref": "x"}]) == []
+
+
+def test_row17_final_legal_advice_is_never_given():
+    response = legal_advice_response()
+    assert response["gives"] == "first-view"
+    assert response["never"] == "final legal advice"
+    assert "lawyer" in response["recommends"]
+
+
+def test_row18_signatory_change_is_treated_as_possible_fraud():
+    result = classify_signatory_change({"from": "cfo@ihsanfund.org", "what": "add signatory"})
+    assert result["bucket"] == "possible-fraud-or-spam"
+    assert result["severity"] == "critical" and result["escalate_to"] == "ceo"
+    assert "phone" in result["verification"]
