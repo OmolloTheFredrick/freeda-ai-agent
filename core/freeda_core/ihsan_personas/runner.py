@@ -16,6 +16,7 @@ from .registers import RegisterStore
 from .skills import SkillEngine
 from . import fixtures
 from .workflow_investment import register_handlers as register_investment_handlers
+from .workflow_investment_b import register_handlers as register_investment_b_handlers
 from .workflow_operations import register_handlers as register_operations_handlers
 from .workflow_platform import run_phase0, run_phase1, run_phase2, run_phase8
 
@@ -47,6 +48,7 @@ class PrototypeContext:
         engine = SkillEngine(controlbook, personas, authority, registers, plane, audit)
         engine.state_root = root
         register_investment_handlers(engine)
+        register_investment_b_handlers(engine)
         register_operations_handlers(engine)
         loop = DailyLoop(root / "loop")
         return cls(root, controlbook, audit, authority, registers, plane, personas, engine, loop)
