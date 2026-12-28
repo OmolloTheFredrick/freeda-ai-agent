@@ -7,7 +7,35 @@ main{max-width:1020px;margin:auto;padding:28px 16px}.two{display:grid;grid-templ
 .tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}td,th{text-align:left;padding:10px 8px;border-top:1px solid #e3e7ef}th{font-size:12px;color:#5b6478}.ln{height:7px;border-radius:5px;background:#dfe4ee;margin:11px 0}.ph{max-width:350px;margin:auto;border:1px solid #cfd6e2}.role{text-align:center;padding:14px}
 @media(max-width:800px){.two{grid-template-columns:1fr}header input{width:100%;margin:6px 0 0}}
 .tw{-webkit-overflow-scrolling:touch}.two2{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}.ph{max-width:100%}
-@media(max-width:640px){header{padding:12px 14px;gap:4px}header a{padding:6px 9px;font-size:13.5px}header input{margin:4px 0 0}main{padding:18px 14px}h1{font-size:24px}.hero{padding:18px}.card{padding:14px}.row{flex-wrap:wrap;gap:8px 10px;align-items:flex-start}.row>.x{flex:1 1 200px}.row>.tag{width:62px;padding-top:2px}.row>.mu,.row>.b{margin-left:auto}.row>.mu+.b{margin-left:0}.role{padding:14px 10px}}</style></head><body><header id="h"></header><main id="m"></main><footer class="role mu">Preview as: <a href="#home">Member</a> · <a href="#chair">Board chair</a> · <a href="#ic">Committee chair</a> · <a href="#cfo">Adeso CFO</a> · <a href="#day">Meeting day</a> · <a href="#phone">Phone</a> · <a href="#urgent">Urgent message (CEO)</a></footer><div id="toast" role="status"></div><script>var $=function(s){return document.querySelector(s)};function say(m){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(function(){t.style.display='none'},2500)}
+@media(max-width:640px){header{padding:12px 14px;gap:4px}header a{padding:6px 9px;font-size:13.5px}header input{margin:4px 0 0}main{padding:18px 14px}h1{font-size:24px}.hero{padding:18px}.card{padding:14px}.row{flex-wrap:wrap;gap:8px 10px;align-items:flex-start}.row>.x{flex:1 1 200px}.row>.tag{width:62px;padding-top:2px}.row>.mu,.row>.b{margin-left:auto}.row>.mu+.b{margin-left:0}.role{padding:14px 10px}}/* polish: spacing, type and rhythm */
+body{font:14px/1.5 Inter,system-ui,sans-serif}
+header{padding:16px 26px;gap:8px}
+header a{padding:8px 13px}
+main{padding:32px 20px 56px}
+.two{gap:20px}
+.g{gap:18px}
+.two2{gap:18px;margin:16px 0}
+.hero{padding:26px 28px;margin-bottom:18px}
+.card{padding:18px 20px}
+.card h2{margin:0 0 10px}
+.row{padding:12px 0}
+.note{padding:12px 16px;margin:12px 0}
+.tabs button{padding:8px 16px;margin:0 8px 12px 0}
+.tw{padding:10px 14px}
+table{min-width:600px}
+td,th{padding:12px 10px}
+th{font-size:12.5px}
+@media(max-width:800px){header{padding:14px 16px}}
+@media(max-width:640px){
+ header{padding:14px;gap:6px}
+ header a{padding:7px 10px;font-size:13.5px}
+ main{padding:20px 14px 48px}
+ .hero{padding:20px 18px;margin-bottom:16px}
+ .card{padding:16px 14px}
+ .tw{padding:8px 12px}
+ .tabs button{padding:7px 14px;margin:0 6px 10px 0}
+}
+</style></head><body><header id="h"></header><main id="m"></main><footer class="role mu">Preview as: <a href="#home">Member</a> · <a href="#chair">Board chair</a> · <a href="#ic">Committee chair</a> · <a href="#cfo">Adeso CFO</a> · <a href="#day">Meeting day</a> · <a href="#phone">Phone</a> · <a href="#urgent">Urgent message (CEO)</a></footer><div id="toast" role="status"></div><script>var $=function(s){return document.querySelector(s)};function say(m){var t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(function(){t.style.display='none'},2500)}
 var who='[Board member name]',ini='BM';
 function card(h,body,c){return '<div class="card '+(c||'')+'">'+(h?'<h2>'+h+'</h2>':'')+body+'</div>'}
 function rows(s,fn){return s.split(';;').map(function(r){return fn(r.split('|'))}).join('')}
