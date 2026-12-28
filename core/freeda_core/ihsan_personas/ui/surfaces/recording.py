@@ -24,7 +24,23 @@ def render_recording(state: str, *, meeting: dict | None = None,
         parts.append("<h1>Record a meeting</h1>")
         parts.append("<p>In-person meetings. For Teams, the agent joins by itself.</p>")
         parts.append('<section class="meeting-picker" data-source="calendar">'
-                     "<h2>Which meeting?</h2></section>")
+                     "<h2>Which meeting?</h2>")
+        # the design's picker: today's meetings as cards, then the unlisted
+        # option, then consent — it is a rule, not a nicety, because paused
+        # means nothing captured and consent comes before any of it
+        for m in minutes.get("pickable_meetings", []):
+            parts.append(
+                f'<button class="meeting-choice" data-meeting="{escape(str(m.get("title", "")))}">'
+                f'<b>{escape(str(m.get("title", "")))}</b>'
+                f'<small>{escape(str(m.get("detail", "")))}</small></button>')
+        parts.append('<button class="meeting-choice unlisted" data-meeting="">'
+                     "<b>A meeting not in my calendar</b>"
+                     "<small>You can name it afterwards</small></button>")
+        parts.append('<p class="consent-line"><label><input type="checkbox" data-consent="true"> '
+                     "<b>Everyone knows it is being recorded</b> — say it at the start; "
+                     "the invitation already mentions it.</label></p>")
+        parts.append('<button class="start-recording" data-action="start-recording">Start recording</button>')
+        parts.append("</section>")
     elif state in ("ready", "recording", "paused"):
         title = escape(str(meeting.get("title", "Meeting")))
         attendees = int(meeting.get("attendees", 0))

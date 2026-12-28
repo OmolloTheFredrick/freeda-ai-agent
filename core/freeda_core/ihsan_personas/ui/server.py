@@ -175,7 +175,13 @@ def compose_record(loop: DailyLoop, today: date) -> str:
     meeting this is — in-person only, because for Teams the agent joins by
     itself."""
     from .surfaces.recording import render_recording
-    return render_recording("pick-meeting")
+    # the picker offers today's meetings — the same two the home page, the
+    # calendar and the EA timeline carry: one truth about her day
+    meetings = [
+        {"title": "IC preparation", "detail": "10:00 · from your calendar"},
+        {"title": "Audit committee chair call", "detail": "14:00 · from your calendar"},
+    ]
+    return render_recording("pick-meeting", minutes={"pickable_meetings": meetings})
 
 
 def compose_settings(loop: DailyLoop, today: date) -> str:

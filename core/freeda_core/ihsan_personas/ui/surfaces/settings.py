@@ -33,16 +33,18 @@ def render_settings(store: SettingsStore) -> str:
     for section in SECTIONS:
         parts.append(f'<a href="#{escape(section.lower().replace(" ", "-"))}">{escape(section)}</a>')
     parts.append("</nav>")
-    for section in SECTIONS:
+    for number, section in enumerate(SECTIONS, start=1):
         parts.append(f'<section class="settings-section" id="{escape(section.lower().replace(" ", "-"))}">'
-                     f"<h2>{escape(section)}</h2>")
+                     f"<h2>{number}. {escape(section)}</h2>")
         rows = [s for s in store.settings.values() if s.section == section]
         for setting in rows:
             who = PERMISSION_WORDS[setting.permission]
             value = escape(str(setting.value))
+            # the design names settings in words — the key is its slug form
+            display = setting.key.replace("-", " ").capitalize()
             parts.append(
                 f'<div class="setting-row" data-key="{escape(setting.key)}">'
-                f"<strong>{escape(setting.key)}</strong>"
+                f"<strong>{escape(display)}</strong>"
                 f'<p class="what-it-does">{escape(setting.what_it_does)}</p>'
                 f'<span class="current-value">{value}</span>'
                 f'<span class="who-can-change">{escape(who)}</span>')

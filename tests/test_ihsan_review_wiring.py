@@ -350,3 +350,29 @@ def test_portal_updates_carry_the_dated_notices():
     html = portal_home_html()
     assert "Q1 quarterly meeting held" in html
     assert "Screening note approved: [fisheries joint venture]" in html
+
+
+# ---- settings and recording visual passes ----
+
+def test_settings_name_in_words_never_slugs():
+    """The design names settings in words — 'Daily briefing', never the
+    'daily-briefing' slug — and the sections are numbered as the nav is."""
+    from freeda_core.ihsan_personas.ui.server import compose_settings, settings_store
+    loop, today = demo()
+    html = compose_settings(loop, today)
+    assert "Daily briefing" in html
+    assert "<strong>daily-briefing</strong>" not in html
+    assert "1. Your day" in html
+
+
+def test_recording_picker_offers_todays_meetings_with_consent():
+    """The picker's meetings are the same two every surface carries; consent
+    is a checkbox before the start button — it is a rule, not a nicety."""
+    from freeda_core.ihsan_personas.ui.server import compose_record
+    loop, today = demo()
+    html = compose_record(loop, today)
+    assert "IC preparation" in html
+    assert "Audit committee chair call" in html
+    assert "A meeting not in my calendar" in html
+    assert 'data-consent="true"' in html
+    assert html.index('data-consent="true"') < html.index("start-recording")

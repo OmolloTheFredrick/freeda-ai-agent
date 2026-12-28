@@ -593,3 +593,13 @@ body[data-page="/cos"] .chrome-content > main > .right-column {
 section[data-panel="today"] li { display: flex; gap: 12px; padding: 6px 0; }
 section[data-panel="today"] li::before { content: attr(data-time); flex: 0 0 44px;
   font-weight: 700; font-size: 13px; color: var(--ink); }
+
+/* the recording picker as the design draws it */
+.meeting-choice { display: block; width: 100%; text-align: left; background: #fff;
+  border: 1px solid #cfd6e2; border-radius: 10px; padding: 12px 14px; margin: 8px 0; cursor: pointer; }
+.meeting-choice b { display: block; font-size: 14.5px; }
+.meeting-choice small { color: #5b6478; }
+.meeting-choice.unlisted { border-style: dashed; }
+.consent-line { background: #fdf6e3; border: 1px solid #ecd9a8; border-radius: 10px; padding: 10px 14px; font-size: 13.5px; }
+.start-recording, button[data-action="start-recording"] { background: #b3261e; color: #fff; border: none;
+  border-radius: 10px; padding: 13px 22px; font-weight: 700; font-size: 15px; cursor: pointer; width: 100%; }
