@@ -144,9 +144,9 @@ h4 { font-size: 17px; font-weight: 600; letter-spacing: -.012em; }
 .isnot-grid article { position: relative; min-height: 170px; padding: 24px; border-radius: var(--r); border: 1px solid var(--line); background: linear-gradient(180deg,#0c1530,#08101f); transition: transform .7s var(--ease), border-color .4s; transform-style: preserve-3d; }
 .isnot-grid article:nth-child(2) { transition-delay: .05s; } .isnot-grid article:nth-child(3) { transition-delay: .1s; } .isnot-grid article:nth-child(4) { transition-delay: .15s; } .isnot-grid article:nth-child(5) { transition-delay: .2s; } .isnot-grid article:nth-child(6) { transition-delay: .25s; }
 .isnot-grid b { display: block; font-size: 21px; font-weight: 600; margin-bottom: 8px; color: #fff; }
-.isnot-grid b::before { content: '✓ '; color: var(--ok); }
+.isnot-grid b::before { content: ''; display: inline-block; width: 0.85em; height: 0.85em; margin-right: 0.2em; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234ade80' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 12.5 10 18 19.5 6.5'/></svg>") no-repeat center / contain; color: var(--ok); }
 .isnot-grid s { display: none; text-decoration: none; font-size: 21px; font-weight: 600; margin-bottom: 8px; color: #fecdd3; }
-.isnot-grid s::before { content: '✕ '; color: var(--err); }
+.isnot-grid s::before { content: ''; display: inline-block; width: 0.85em; height: 0.85em; margin-right: 0.2em; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23fb7185' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M18 6 6 18'/><path d='m6 6 12 12'/></svg>") no-repeat center / contain; color: var(--err); }
 .isnot-grid span { color: #b0bde0; font-size: 15px; }
 .isnot-grid .n { display: none; }
 .isnot-grid[data-side="not"] article { border-color: rgba(251,113,133,.22); }
@@ -438,7 +438,7 @@ h4 { font-size: 17px; font-weight: 600; letter-spacing: -.012em; }
 .price span { font: 400 13px var(--sans); color: var(--mute); font-style: normal; }
 .plan ul { list-style: none; display: grid; gap: 10px; margin-bottom: 26px; flex: 1; }
 .plan li { padding-left: 22px; position: relative; color: #d3dcf7; font-size: 14.5px; }
-.plan li::before { content: '✓'; position: absolute; left: 0; color: var(--acc); }
+.plan li::before { content: ''; position: absolute; left: 0; width: 0.85em; height: 0.85em; top: 0.25em; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236a96ff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 12.5 10 18 19.5 6.5'/></svg>") no-repeat center / contain; color: var(--acc); }
 .plan .btn { justify-content: center; }
 .note { margin-top: 22px; text-align: center; font-size: 13.5px; color: var(--mute); }
 

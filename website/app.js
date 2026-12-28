@@ -162,7 +162,7 @@ const demo = (() => {
   async function think(id, h, steps) {
     const { f, b } = fold(h.body, '<span class="spin"></span>', 'Thought process', '0 steps', '', true);
     for (let i = 0; i < steps.length; i++) { b.innerHTML += `<div>› ${esc(steps[i])}</div>`; $('i', f).textContent = `${i + 1} steps`; scroll(); await wait(id, 420); }
-    $('.ico', f).textContent = '✦'; f.classList.remove('open');
+    $('.ico', f).innerHTML = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 2v6m0 8v6M2 12h6m8 0h6" opacity=".0"/><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/></svg>'; f.classList.remove('open');
   }
   async function tools(id, h, calls) {
     const { f, b } = fold(h.body, '<span class="spin"></span>', 'Tool calls', '0', '', true);
@@ -171,10 +171,10 @@ const demo = (() => {
       const [name, res, bad] = calls[i];
       const row = document.createElement('div'); row.innerHTML = `<span class="t-run">●</span> ${esc(name)}`; b.appendChild(row); scroll();
       await wait(id, 520);
-      row.innerHTML = `<span class="${bad ? 't-run' : 't-ok'}">${bad ? '✕' : '✓'}</span> ${esc(name)} <span style="color:#66739a">→ ${esc(res)}</span>`;
+      row.innerHTML = `<span class="${bad ? 't-run' : 't-ok'}">${bad ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>' : '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>'}</span> ${esc(name)} <span style="color:#66739a">→ ${esc(res)}</span>`;
       $('i', f).textContent = i + 1;
     }
-    $('.ico', f).textContent = '✓'; $('.ico', f).classList.add('ok'); await wait(id, 300); f.classList.remove('open');
+    $('.ico', f).innerHTML = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>'; $('.ico', f).classList.add('ok'); await wait(id, 300); f.classList.remove('open');
   }
   async function say(id, h, html, phone) {
     const md = document.createElement('div'); md.className = 'md'; h.body.appendChild(md);
@@ -183,7 +183,7 @@ const demo = (() => {
     md.innerHTML = out; if (phone) { h.pb.innerHTML += `<p>${phone}</p>`; } scroll();
   }
   function meta(h, model, tps) {
-    add(`<span class="acts">👍 👎 ⧉ ↗</span><span class="m">${esc(model)}</span><span>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span>⚡ ${tps} tok/s</span>`, 'meta', h.body);
+    add(`<span class="acts"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88z"/></svg> <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88z"/></svg> <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg></span><span class="m">${esc(model)}</span><span>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg> ${tps} tok/s</span>`, 'meta', h.body);
   }
   function ask(id, h, tag, title, desc, choices) {
     return new Promise((resolve, reject) => {
@@ -192,8 +192,8 @@ const demo = (() => {
       h.set('Waiting for you'); app.classList.remove('busy'); $('#orbState').textContent = 'Waiting for approval…';
       const done = (x, where) => {
         if (id !== run) return reject(new Cancel());
-        c.classList.add('done'); pc.classList.add('done'); $('.res', c).textContent = `✓ ${x} — ${where}`;
-        pc.innerHTML += `<small style="color:#4ade80">✓ ${x}</small>`;
+        c.classList.add('done'); pc.classList.add('done'); $('.res', c).innerHTML = `<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> ${x} — ${where}`;
+        pc.innerHTML += `<small style="color:#4ade80"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> ${x}</small>`;
         h.set('Working…'); app.classList.add('busy'); $('#orbState').textContent = 'Working…'; resolve(x);
       };
       $$('button', c).forEach(b => b.addEventListener('click', () => done(b.textContent, 'approved on Mac')));
@@ -205,11 +205,11 @@ const demo = (() => {
   const S = {
     async briefing(id) {
       info({ mode: 'Chat', model: 'Local · mlx/qwen3-8b', tools: 0, ctx: 8, related: [] });
-      const h = head(); fold(h.body, '🛡', 'System &amp; injected prompts', null, 'identity.md · self digest (612 tok)<br>working memory · Goal / Decisions / Open items<br>situation · Tue 09:00 Nairobi', false);
+      const h = head(); fold(h.body, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>', 'System &amp; injected prompts', null, 'identity.md · self digest (612 tok)<br>working memory · Goal / Decisions / Open items<br>situation · Tue 09:00 Nairobi', false);
       await think(id, h, ['Read the situation block', 'Collect overnight job results', 'Summarise Jira, email and M-Pesa', 'Check yesterday’s reflection']);
       await tools(id, h, [['career.shortlist()', '4 matches, 2 ≥ 80'], ['jira.mine()', '6 open · 1 blocked'], ['gmail.unread()', '3 need replies'], ['mpesa.summary(since="yesterday")', 'KES 12,400'], ['calendar.today()', '3 events']]);
       info({ ctx: 24, related: ['Calendar · 3 events', 'DUKA-142', 'career/shortlist.md'] });
-      await say(id, h, `<h5>Good morning, Amani ☀️</h5><ul><li><b>Career</b> — 4 new roles overnight; 2 score above 80. Top: <i>Senior Backend Engineer, Kilimo Data (remote)</i>.</li><li><b>Jira</b> — <code>DUKA-142</code> is blocked on review; standup at 10:00.</li><li><b>Email</b> — 3 need replies; the Kisumu distributor is urgent.</li><li><b>M-Pesa</b> — 3 transactions since yesterday, <code>KES 12,400</code> total.</li><li><b>Research</b> — I looked into USSD gateway pricing; notes are in the Duka project.</li><li><b>Reflection</b> — I misread a deadline yesterday, so I added a lesson.</li><li><b>Goals</b> — Ship Duka v1.2 by Friday: 2 of 5 done.</li></ul><p>Shall I start the two strong applications?</p>`, 'Morning briefing ready · 2 strong job leads');
+      await say(id, h, `<h5>Good morning, Amani <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></h5><ul><li><b>Career</b> — 4 new roles overnight; 2 score above 80. Top: <i>Senior Backend Engineer, Kilimo Data (remote)</i>.</li><li><b>Jira</b> — <code>DUKA-142</code> is blocked on review; standup at 10:00.</li><li><b>Email</b> — 3 need replies; the Kisumu distributor is urgent.</li><li><b>M-Pesa</b> — 3 transactions since yesterday, <code>KES 12,400</code> total.</li><li><b>Research</b> — I looked into USSD gateway pricing; notes are in the Duka project.</li><li><b>Reflection</b> — I misread a deadline yesterday, so I added a lesson.</li><li><b>Goals</b> — Ship Duka v1.2 by Friday: 2 of 5 done.</li></ul><p>Shall I start the two strong applications?</p>`, 'Morning briefing ready · 2 strong job leads');
       meta(h, 'mlx/qwen3-8b · local', '38.2');
     },
     async plate(id) {
@@ -235,7 +235,7 @@ const demo = (() => {
       await tools(id, h, a === 'Open only' ? [['browser.open(profile="career")', 'form loaded']] : [['browser.open(profile="career")', 'form loaded'], ['form.fill()', '9 / 9 fields'], ['form.attach("cv_v3.pdf")', 'uploaded']]);
       const b = await ask(id, h, 'Approval · 2 of 2', 'Submit the application?', 'The form is ready and a screenshot is saved. Nothing is sent until you say so.', ['Submit now', 'Leave open', 'Cancel']);
       const msg = { 'Submit now': '<p>Submitted at 09:07 and logged in your career tracker. I’ll check for a reply on Monday.</p>', 'Leave open': '<p>The form is still open in the career window for you to review.</p>', 'Cancel': '<p>Cancelled. Nothing was sent.</p>' }[b];
-      await say(id, h, msg, b === 'Submit now' ? 'Application submitted ✓' : b);
+      await say(id, h, msg, b === 'Submit now' ? 'Application submitted <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>' : b);
       h.set('Done'); meta(h, 'claude-sonnet · no-train', '58.0');
     },
     async remember(id) {
@@ -266,7 +266,7 @@ const demo = (() => {
     async code(id) {
       info({ mode: 'Code', model: 'OpenCode · deepseek-v4.1-flash', ctx: 18, related: [] });
       await user(id, 'tests/test_cart.py is failing. Fix it.');
-      const h = head(); fold(h.body, '🛡', 'System &amp; injected prompts', null, 'code grant: duka/ (read, edit) · shell: pytest only<br>taint: none');
+      const h = head(); fold(h.body, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>', 'System &amp; injected prompts', null, 'code grant: duka/ (read, edit) · shell: pytest only<br>taint: none');
       await think(id, h, ['Run the failing test', 'Find the VAT rounding path', 'Propose a minimal fix']);
       await tools(id, h, [['shell: pytest tests/test_cart.py', '1 failed', true], ['read duka/cart.py', '142 lines']]);
       await ask(id, h, 'Permission · OpenCode', 'Allow an edit to duka/cart.py?', '+3 −1 · switch VAT maths to Decimal with ROUND_HALF_UP', ['Allow once', 'Allow for session', 'Deny'])
@@ -302,7 +302,7 @@ const demo = (() => {
       const h = head();
       await tools(id, h, [['self_inspect()', '14 checks'], ['self_debug(last="24h")', '1 warning'], ['self_config(read=true)', 'ok']]);
       info({ ctx: 22, related: ['logs/freeda.log', 'budget.json'] });
-      await say(id, h, `<table><tr><th>Component</th><th>Status</th></tr><tr><td>Memory DB</td><td>✓ 2,431 items · FTS5 healthy</td></tr><tr><td>Model router</td><td>✓ 5 brains · 1 fallback today</td></tr><tr><td>Scheduler</td><td>✓ 7 jobs · last run 06:00</td></tr><tr><td>Telegram bridge</td><td>⚠ reconnecting (2 retries)</td></tr><tr><td>Budget</td><td>✓ $0.18 of $0.50 today</td></tr></table><p>One thing to fix: the Telegram token expires in 3 days. Shall I draft the renewal steps?</p>`, '13 ✓ · 1 warning (Telegram)');
+      await say(id, h, `<table><tr><th>Component</th><th>Status</th></tr><tr><td>Memory DB</td><td><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> 2,431 items · FTS5 healthy</td></tr><tr><td>Model router</td><td><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> 5 brains · 1 fallback today</td></tr><tr><td>Scheduler</td><td><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> 7 jobs · last run 06:00</td></tr><tr><td>Telegram bridge</td><td><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".5" fill="currentColor"/></svg> reconnecting (2 retries)</td></tr><tr><td>Budget</td><td><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> $0.18 of $0.50 today</td></tr></table><p>One thing to fix: the Telegram token expires in 3 days. Shall I draft the renewal steps?</p>`, '13 <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> · 1 warning (Telegram)');
       h.set('Done'); meta(h, 'mlx/qwen3-8b · local', '39.9');
     }
   };
@@ -324,16 +324,16 @@ const demo = (() => {
 /* ---------- Day timeline ---------- */
 (() => {
   const D = [
-    ['03:00', 3, '💰', 'Budget check', 'Cora checks yesterday’s spend against your caps and resets today’s research budget.', ['scheduler', 'budget'], 'Budget check'],
-    ['06:00', 6, '💼', 'Career agent', 'She searches overnight listings with Exa, scores each against your profile and preferences, and shortlists the best.', ['career', 'exa', 'memory'], 'Career agent'],
-    ['07:00', 7, '🪞', 'Reflection', 'She reviews yesterday’s turns: what went well, what you corrected, and which lessons to propose.', ['reflection', 'lessons'], 'Reflection'],
-    ['08:00', 8, '🗺', 'Planner', 'Calendar, Jira, email and goals become a ranked plan for the day.', ['planner', 'jira', 'gmail'], 'Planner'],
-    ['08:05', 8.1, '🧭', 'Situation block', 'Now, Today and Related are refreshed, so every surface starts the day with the same context.', ['situation'], 'Situation block'],
-    ['09:00', 9, '☀️', '“Good morning, Amani…”', 'The briefing arrives on your Mac, phone or Telegram, wherever you are first.', ['briefing', 'all surfaces'], 'Greeting'],
-    ['09:05', 9.1, '✅', 'Apply, with two cards', 'You tap “Open and fill”, review, then “Submit now”. Nothing is sent without both.', ['approvals'], 'Apply'],
-    ['13:00', 13, '🤫', 'Mostly quiet', 'From 10 to 17 she works only when asked, keeps the thread, and holds non-urgent pings during focus blocks.', ['listening'], 'Idle hours'],
-    ['23:00', 23, '🌙', 'Lessons sweep', 'Lessons older than 30 days expire unless they were verified three times.', ['lessons', 'memory'], 'Lessons sweep'],
-    ['Sun', 18, '🗳', 'Weekly retrospective', '“Here’s what I learned about you this week.” You choose Ratify, Skip or Edit for each proposed principle.', ['self-model', 'user model'], 'Retrospective']
+    ['03:00', 3, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="9"/><path d="M14.83 9.17A3 3 0 0 0 12 8H11a2.5 2.5 0 0 0 0 5h2a2.5 2.5 0 0 1 0 5h-1a3 3 0 0 1-2.83-2.17"/><path d="M12 6v1m0 10v1"/></svg>', 'Budget check', 'Cora checks yesterday’s spend against your caps and resets today’s research budget.', ['scheduler', 'budget'], 'Budget check'],
+    ['06:00', 6, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>', 'Career agent', 'She searches overnight listings with Exa, scores each against your profile and preferences, and shortlists the best.', ['career', 'exa', 'memory'], 'Career agent'],
+    ['07:00', 7, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>', 'Reflection', 'She reviews yesterday’s turns: what went well, what you corrected, and which lessons to propose.', ['reflection', 'lessons'], 'Reflection'],
+    ['08:00', 8, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14"/><path d="M15 6v14"/></svg>', 'Planner', 'Calendar, Jira, email and goals become a ranked plan for the day.', ['planner', 'jira', 'gmail'], 'Planner'],
+    ['08:05', 8.1, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8z"/></svg>', 'Situation block', 'Now, Today and Related are refreshed, so every surface starts the day with the same context.', ['situation'], 'Situation block'],
+    ['09:00', 9, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>', '“Good morning, Amani…”', 'The briefing arrives on your Mac, phone or Telegram, wherever you are first.', ['briefing', 'all surfaces'], 'Greeting'],
+    ['09:05', 9.1, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-5.5"/></svg>', 'Apply, with two cards', 'You tap “Open and fill”, review, then “Submit now”. Nothing is sent without both.', ['approvals'], 'Apply'],
+    ['13:00', 13, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><path d="m2 2 20 20"/></svg>', 'Mostly quiet', 'From 10 to 17 she works only when asked, keeps the thread, and holds non-urgent pings during focus blocks.', ['listening'], 'Idle hours'],
+    ['23:00', 23, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>', 'Lessons sweep', 'Lessons older than 30 days expire unless they were verified three times.', ['lessons', 'memory'], 'Lessons sweep'],
+    ['Sun', 18, '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m8 12 2.5 2.5L16 9"/></svg>', 'Weekly retrospective', '“Here’s what I learned about you this week.” You choose Ratify, Skip or Edit for each proposed principle.', ['self-model', 'user model'], 'Retrospective']
   ];
   const r = $('#dayRange'), card = $('#dayCard'), ticks = $('#ticks'), sky = $('#sky'), sun = $('#sun');
   ticks.innerHTML = D.map((d, i) => `<li><button data-i="${i}">${d[0]}</button></li>`).join('');
@@ -364,7 +364,7 @@ const demo = (() => {
     ['Working memory', 'A scratchpad for the task at hand, kept to 6% of the context window. It has six sections, and it survives compaction and restarts.',
       [['goal', 'Ship Duka v1.2 by Friday', 'task'], ['decision', 'USSD deferred to v1.3', '28 Nov'], ['constraint', 'No new dependencies', 'stated'], ['open', 'DUKA-142 review', 'jira'], ['finding', 'VAT float bug', 'tests'], ['ref', 'RELEASE.md', 'file']], null],
     ['Long-term memory', 'Local SQLite with full-text search. There are six kinds of memory, and each one records where it came from, how sure Cora is, and when it expires.',
-      [['preference', 'No Nairobi CBD roles', 'stated · 1 Dec'], ['fact', 'Accountant is Wanjiku', 'stated · Oct'], ['lesson', 'Confirm deadlines in the user’s timezone', 'correction · 3/3 ✓'], ['event', 'Duka v1.1 shipped', '14 Nov'], ['intent', 'Wants to learn Rust', 'observed'], ['project_note', 'Duka uses FastAPI', 'repo']], null],
+      [['preference', 'No Nairobi CBD roles', 'stated · 1 Dec'], ['fact', 'Accountant is Wanjiku', 'stated · Oct'], ['lesson', 'Confirm deadlines in the user’s timezone', 'correction · 3/3 <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>'], ['event', 'Duka v1.1 shipped', '14 Nov'], ['intent', 'Wants to learn Rust', 'observed'], ['project_note', 'Duka uses FastAPI', 'repo']], null],
     ['Procedural skills', 'How-to knowledge that Cora reuses: recipes she was taught or learned to do reliably.',
       [['skill', 'Reconcile M-Pesa statements', 'used 14×'], ['skill', 'Release a Duka build', 'used 6×'], ['skill', 'Draft a client email in your tone', 'used 31×']], null],
     ['Episodic archive', 'The full record underneath it all. Ask “When did we decide that, and why?” and she answers with the source turn.',
@@ -401,7 +401,7 @@ const demo = (() => {
       $$(`.edge`, g).filter(e => e.dataset.a === id || e.dataset.b === id).forEach(e => e.classList.add('burn'));
       await sleep(260);
     }
-    $('#graphOut').textContent = '✓ Removed 3 items, 2 lessons, 1 event · Kisumu and Duka untouched';
+    $('#graphOut').innerHTML = '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> Removed 3 items, 2 lessons, 1 event · Kisumu and Duka untouched';
     btn.disabled = false; btn.textContent = 'Reset'; doneF = true;
   });
 })();
@@ -421,7 +421,7 @@ const demo = (() => {
   show(0);
   const out = $('#ratifyOut');
   $$('#ratify [data-r]').forEach(b => b.addEventListener('click', () => {
-    out.textContent = { ok: '✓ Ratified · takes effect tomorrow 09:00 · principle v14 · rollback available', skip: '↷ Skipped · I won’t ask again for 4 weeks', edit: '✎ Opened for editing · nothing changes until you ratify' }[b.dataset.r];
+    out.innerHTML = { ok: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg> Ratified · takes effect tomorrow 09:00 · principle v14 · rollback available', skip: '↷ Skipped · I won’t ask again for 4 weeks', edit: '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg> Opened for editing · nothing changes until you ratify' }[b.dataset.r];
     if (b.dataset.r === 'ok') show(1);
   }));
 })();
@@ -475,7 +475,7 @@ const demo = (() => {
   const sb = $('#speechBtn');
   sb.addEventListener('click', () => {
     const on = sb.getAttribute('aria-pressed') !== 'true';
-    sb.setAttribute('aria-pressed', on); sb.textContent = on ? '🔊' : '🔇'; sb.parentElement.firstChild.textContent = on ? 'Speech on ' : 'Speech off ';
+    sb.setAttribute('aria-pressed', on); sb.innerHTML = on ? '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>' : '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m23 9-6 6"/><path d="m17 9 6 6"/></svg>'; sb.parentElement.firstChild.textContent = on ? 'Speech on ' : 'Speech off ';
   });
 })();
 
@@ -549,10 +549,10 @@ $$('canvas.globe').forEach(globe);
   const ACT = {
     ask: () => { setOpen(true); },
     terminal: () => reply('', 'Opening a terminal… On your Mac this is a real shell with stacked tabs. Try <code>freeda brain</code> or <code>freeda radio capital</code>.'),
-    radio: () => reply('', '📻 Tuning <b>Capital FM</b>… Cora Radio streams Kenyan stations live: Capital, Ghetto Radio, Radio Jambo, Classic 105 and more.'),
-    music: () => reply('', '🎵 Cora Music picks up where you left off. Ask “play something for focus” and she queues it.'),
-    video: () => reply('', '🎬 Cora Video opens in a mini player that floats above your work.'),
-    movie: () => reply('', '🍿 Movie night: she finds it, checks the runtime against your calendar, and dims the orb.'),
+    radio: () => reply('', '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="2" y="8" width="20" height="12" rx="2"/><circle cx="8" cy="14" r="2"/><path d="M8 12v4m10-4h4m-4 4h4"/><path d="m4 8 12-5"/></svg> Tuning <b>Capital FM</b>… Cora Radio streams Kenyan stations live: Capital, Ghetto Radio, Radio Jambo, Classic 105 and more.'),
+    music: () => reply('', '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg> Cora Music picks up where you left off. Ask “play something for focus” and she queues it.'),
+    video: () => reply('', '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg> Cora Video opens in a mini player that floats above your work.'),
+    movie: () => reply('', '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="2" y="2" width="20" height="20" rx="2.18"/><path d="M7 2v20"/><path d="M17 2v20"/><path d="M2 12h20"/><path d="M2 7h5"/><path d="M2 17h5"/><path d="M17 17h5"/><path d="M17 7h5"/></svg> Movie night: she finds it, checks the runtime against your calendar, and dims the orb.'),
     workspace: () => { setFan(false); go('#demo'); },
     ide: () => { setFan(false); go('#demo'); demo.play('code'); },
     github: () => reply('', 'Your repos, PRs and CI at a glance. Code mode can open a branch, fix a failing test and leave the commit to you.'),
@@ -562,7 +562,7 @@ $$('canvas.globe').forEach(globe);
 
   const A = [
     [/^\/mode\s+(\w+)/i, m => { const md = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); $('#moMode').textContent = md + ' Mode'; return `Switched to <b>${esc(md)}</b> mode. In code mode I hand the turn to OpenCode, Codex or Copilot.`; }],
-    [/radio|capital|jambo/i, () => '📻 Tuning <b>Capital FM</b>… (on your Mac this opens Cora Radio.)'],
+    [/radio|capital|jambo/i, () => '<svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.125em"><rect x="2" y="8" width="20" height="12" rx="2"/><circle cx="8" cy="14" r="2"/><path d="M8 12v4m10-4h4m-4 4h4"/><path d="m4 8 12-5"/></svg> Tuning <b>Capital FM</b>… (on your Mac this opens Cora Radio.)'],
     [/plate|today|schedule/i, () => '10:00 standup · 11:30 Kisumu distributor call · 14:00 focus block · 3 email drafts waiting. Want the full plan in the workspace?'],
     [/price|cost|plan|pay/i, () => 'Basic, Pro and Enterprise, a flat monthly price in KES with no per-token surprises. <a href="#plans">See the plans ↓</a>'],
     [/privacy|private|data|local|train/i, () => 'Your memory lives on your Mac. You pick the policy per model: <b>local</b>, <b>no-train</b>, or <b>any</b>, and secrets are redacted first. <a href="#router">See the router ↓</a>'],
