@@ -155,6 +155,8 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
             elif page is not None:
                 self._send_html(chromify(BANNER + page(loop, today), self.path, counts=counts,
                                          total=total, today_label=label))
+            elif self.path.startswith("/portal"):
+                self._send_html(render_portal_page(self.path))
             elif self.path in SUBPAGES:
                 meta = SUBPAGES[self.path]
                 area_items = [i for i in scan.needs_you.all_active()
@@ -171,7 +173,7 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
         def _send_static(self, path: str) -> None:
             name = path.rsplit("/", 1)[-1]
             asset = Path(__file__).parent / "static" / name
-            if not asset.exists() or name not in ("ihsan.css", "ihsan.js"):
+            if not asset.exists() or name not in ("ihsan.css", "ihsan.js", "portal.css"):
                 self.send_error(404)
                 return
             body = asset.read_bytes()
@@ -222,6 +224,82 @@ def build_demo_loop(state_root: Path | str, today: date) -> DailyLoop:
                            explanation="Screening note complete. Risk: medium.",
                            source="Projects · In pipeline"))
     return loop
+
+
+
+def demo_member(chair: bool = False):
+    from .surfaces.portal import MemberContext
+    return MemberContext(name="[Board chair]" if chair else "[Board member name]",
+                         groups=("board",), is_chair=chair,
+                         papers_read=3, papers_total=6, unread_messages=4)
+
+
+def render_portal_page(path: str) -> str:
+    """The portal's demo pages — the spec's own example state, fed by the
+    kernels wherever a kernel exists."""
+    from .surfaces.portal import ForYouItem, render_portal_home
+    from .surfaces.portal_screens import (
+        render_chair_approval, render_meeting_day, render_paper, render_signing,
+    )
+    if path in ("/portal", "/portal/"):
+        items = [
+            ForYouItem("wr-1", "Written resolution: bank account for [new company]",
+                       "sign", due="Due Jan 3", kind="3 of 5 directors have signed"),
+            ForYouItem("doi-1", "Declaration of interest 2027", "declare",
+                       due="Due Jan 15", kind="Once a year, and whenever something changes"),
+            ForYouItem("pack-1", "Board pack for January 19", "read",
+                       due="By Jan 19", kind="You have read 3 of 6 papers; 3 more are coming"),
+        ]
+        return render_portal_home(demo_member(), items,
+                                  {"title": "Board meeting · January 19, 10:00",
+                                   "when": "in 26 days",
+                                   "detail": "[Place] and Teams"})
+    if path == "/portal/sign":
+        from ..resolutions import demo_resolution
+        return render_signing(demo_member(), demo_resolution())
+    if path == "/portal/approve":
+        from ..chair_queue import demo_queue
+        return render_chair_approval(demo_member(chair=True), demo_queue().items[0])
+    if path == "/portal/paper":
+        paper = {"crumb": "Board meeting · January 19 · Agenda item 7 · Paper 7 of 9",
+                 "title": "Group finance report",
+                 "subtitle": "For information · To November 30, reviewed by the Adeso CFO · 10 pages",
+                 "updated": "December 23",
+                 "update_summary": "The cash forecast on page 4 was corrected. Nothing else changed.",
+                 "section": "4. Cash position and forecast", "page": "4 of 10"}
+        return render_paper(demo_member(), paper)
+    if path == "/portal/day":
+        meeting = {"date": "January 19", "title": "Board meeting, 10:00",
+                   "where": "[Place] and Teams · weak internet? Dial in: [number], code [code]",
+                   "agenda": [
+                       ("10:00", "Opening, quorum and declarations of interest"),
+                       ("10:10", "Draft minutes of October 14, for adoption", "Draft minutes"),
+                       ("10:20", "Action list", "Action list"),
+                       ("10:30", "CEO report", "CEO report", "1"),
+                       ("11:15", "Investment committee report", "Investment committee report", "2"),
+                       ("12:00", "Group finance report", "Group finance report", "1"),
+                       ("12:30", "Lunch and prayer"),
+                       ("13:30", "Strategy progress", "Strategy progress"),
+                       ("14:30", "Reserved matters and resolutions", "Investment policy, first draft"),
+                       ("15:20", "Any other business and close"),
+                   ],
+                   "logistics": [
+                       ("Venue", "[Venue], [address] · Map"),
+                       ("Your pick-up", "08:45 from [hotel]"),
+                       ("Prayer space", "Room [x], next to the meeting room"),
+                       ("Printed pack", "Your numbered copy is at your seat; it is collected at the end"),
+                       ("On the day, call", "[Name], [number]"),
+                   ]}
+        return render_meeting_day(demo_member(), meeting)
+    if path in ("/portal/meetings", "/portal/documents", "/portal/messages", "/portal/members"):
+        from .surfaces.portal import portal_chrome
+        member = demo_member()
+        tab = path.rsplit("/", 1)[-1].capitalize()
+        return portal_chrome(member,
+                             f"<h1>{tab}</h1><p class=\"mu\">This section fills from live data, "
+                             "not from fixture theatre.</p>", current_tab=tab)
+    from .surfaces.portal import portal_chrome
+    return portal_chrome(demo_member(), "<h1>Not found</h1>", current_tab="Home")
 
 
 def serve(state_root: Path | str = ".ihsan-demo", port: int = 8765, today: date | None = None) -> None:

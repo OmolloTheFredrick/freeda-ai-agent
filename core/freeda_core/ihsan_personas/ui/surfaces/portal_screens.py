@@ -1,0 +1,164 @@
+"""The portal's working screens — signing, approving, reading, meeting day.
+
+Every screen is fed by its kernel: the resolution screen renders whatever
+the resolution record holds, the approval card whatever the chair queue
+checked. The mockup's words are the spec's words; the data is ours.
+"""
+from __future__ import annotations
+
+from html import escape
+
+from ...resolutions import WrittenResolution
+from ...chair_queue import ChairQueueItem
+from .portal import COMMENT_DEFAULT, COMMENT_VISIBILITY, MemberContext, portal_chrome
+
+
+def _pill(text: str, kind: str = "") -> str:
+    cls = f"p {kind}".strip()
+    return f'<span class="{cls}">{escape(text)}</span>'
+
+
+def render_signing(member: MemberContext, resolution: WrittenResolution) -> str:
+    """The written-resolution screen: the full text, the attachments, the
+    conflict question before the Sign button exists, and the live signatory
+    checklist — who has signed, rendered from the record, never hard-coded."""
+    status = resolution.status()
+    attachments = " · ".join(
+        f'<a href="#doc">{escape(label)} ({pages} page{"s" if pages != 1 else ""})</a>'
+        for label, pages in resolution.attachments)
+    signatory_rows = []
+    for signer in resolution.signatories:
+        state = _pill("Signed", "ok") if signer.signed else _pill("Not yet")
+        signatory_rows.append(
+            f'<div class="row"><div class="x"><b>{escape(signer.name)}</b></div>{state}</div>')
+    resolution_card = (
+        '<div class="card"><h2>The resolution</h2>'
+        f'<p>{escape(resolution.text)}</p>'
+        f'<p>{attachments}</p>'
+        '<div class="conflict-check">Before you sign: do you have an interest in this matter? '
+        '<b>No</b> · <a href="#declare">Yes, declare it</a></div>'
+        '<button class="b dk" data-action="sign">Sign electronically</button> '
+        '<button class="b">Add a comment</button>'
+        '<p class="note">Signing opens the electronic signature service. Your signature is recorded '
+        'with the date and time; you get a copy by email.</p></div>')
+    checklist_card = (
+        f'<div class="card"><h2>Who has signed · {status["signed"]} of {status["of"]}</h2>'
+        + "".join(signatory_rows)
+        + '<p class="note">Reminders go after 2 working days. A vote between meetings looks the '
+          'same, with Approve, Reject or Abstain and a comment instead of Sign.</p></div>')
+    content = (
+        f'<span class="mu">For you · Sign · due {escape(resolution.due)}</span>'
+        f'<h1>{escape(resolution.title)}</h1>'
+        '<p class="mu">The directors resolve without a meeting. It passes when all '
+        f'{status["of"]} directors have signed.</p>'
+        f'<div class="two">{resolution_card}{checklist_card}</div>')
+    return portal_chrome(member, content, current_tab="Home")
+
+
+def render_chair_approval(member: MemberContext, item: ChairQueueItem) -> str:
+    """The chair approval card: the request on the left, the verification
+    ticks on the right — checked before it came to you."""
+    r = item.request
+    fields = [("Purpose", r.purpose), ("Dates", r.dates), ("Paid by", r.paid_by),
+              ("Estimate", r.estimate), ("Cash advance", r.cash_advance)]
+    rows = "".join(
+        f'<div class="row"><div class="x"><b>{escape(label)}</b><small>{escape(value)}</small></div></div>'
+        for label, value in fields)
+    links = " ".join(f'<a href="#doc">{escape(a)}</a>' for a in r.attachments)
+    request_card = (
+        '<div class="card"><h2>The request</h2>' + rows + f'<p>{links}</p>'
+        '<button class="b dk" data-action="approve">Approve</button> '
+        '<button class="b" data-action="edit">Edit</button> '
+        '<button class="b" data-action="reject">Reject</button>'
+        '<p class="note">You have 15 seconds to undo. Your approval is recorded with what you saw '
+        'and when; that record is your sign-off. It is reported to the CEO the same day.</p></div>')
+    ticks = "".join(f'<p><span class="tick">&#10003;</span>{escape(check)}</p>' for check in item.checks)
+    checks_card = (
+        '<div class="card"><h2>Checked before it came to you</h2>' + ticks
+        + '<p class="note">You see only the documents attached to this request, nothing else '
+          'from the CEO&#8217;s workspace.</p></div>')
+    content = (
+        '<span class="mu">For you · Approve</span>'
+        f'<h1>CEO trip request: {escape(r.destination)}</h1>'
+        '<p class="mu">The CEO never approves her own trips. You approve them, until the finance '
+        'policy says otherwise.</p>'
+        f'<div class="two">{request_card}{checks_card}</div>')
+    return portal_chrome(member, content, current_tab="Home")
+
+
+def render_paper(member: MemberContext, paper: dict) -> str:
+    """The paper reader: previous/next, the updated line with Show changes,
+    the watermarked canvas, and the single comment box with the three-tier
+    visibility — Only me the default, always."""
+    title = escape(str(paper.get("title", "")))
+    line_count = 22
+    lines = "".join(f'<div class="ln" style="width:{60 + (i * 17) % 38}%"></div>'
+                    for i in range(line_count))
+    watermark = escape(member.name)
+    radios = []
+    for choice in COMMENT_VISIBILITY:
+        checked = " checked" if choice == COMMENT_DEFAULT else ""
+        hint = {"Only me": "A private note. Deleted 30 days after the meeting.",
+                "People I choose": "Members you pick. If you include the CEO, her AI assistant "
+                                   "also reads it. Kept 7 years.",
+                "Everyone who can see this paper": "Including the CEO and her AI assistant. "
+                                                   "Kept 7 years."}[choice]
+        radios.append(f'<label class="row"><input type="radio" name="w"{checked}>'
+                      f'<div class="x"><b>{escape(choice)}</b><small>{escape(hint)}</small></div></label>')
+    updated = ""
+    if paper.get("updated"):
+        updated = (f'<div class="note"><b>Updated {escape(str(paper["updated"]))}.</b> '
+                   f'{escape(str(paper.get("update_summary", "")))} '
+                   '<a href="#changes">Show changes</a></div>')
+    doc_card = (
+        '<div class="card"><button class="b">Highlight</button> '
+        f'<span class="mu">Saved to read without internet &#10003; · Page {escape(str(paper.get("page", "4 of 10")))}</span>'
+        f'<h2 style="margin-top:20px">{escape(str(paper.get("section", "")))}</h2>'
+        + lines +
+        f'<p class="mu" style="text-align:center">{watermark} · Confidential</p></div>')
+    comments_card = (
+        '<div class="card"><h2>Comments and notes</h2>'
+        '<textarea rows="2" style="width:100%" placeholder="Write a comment or a note"></textarea>'
+        '<p class="mu">Who sees this</p>' + "".join(radios)
+        + '<button class="b dk">Save</button></div>')
+    content = (
+        f'<span class="mu">{escape(str(paper.get("crumb", "")))}</span>'
+        f'<h1>{title}</h1>'
+        f'<p class="mu">{escape(str(paper.get("subtitle", "")))}</p>'
+        '<p><button class="b">&#8592; Previous paper</button> '
+        '<button class="b dk">Next paper &#8594;</button></p>'
+        + updated + f'<div class="two">{doc_card}{comments_card}</div>')
+    return portal_chrome(member, content, current_tab="Documents")
+
+
+def render_meeting_day(member: MemberContext, meeting: dict) -> str:
+    """Meeting-day home: the hero with Join on Teams, the agenda linked to
+    papers with private-note counts, and the in-person logistics card."""
+    agenda_rows = []
+    for entry in meeting.get("agenda", []):
+        time_, item = entry[0], entry[1]
+        paper_link = entry[2] if len(entry) > 2 else ""
+        notes = entry[3] if len(entry) > 3 else ""
+        link_html = f'<a href="#paper">{escape(paper_link)} &#8594;</a>' if paper_link else ""
+        notes_html = f'<small>Your notes: {escape(str(notes))}</small>' if notes else ""
+        agenda_rows.append(
+            f'<div class="row"><small>{escape(time_)}</small><div class="x"><b>{escape(item)}</b>'
+            f'{link_html}</div>{notes_html}</div>')
+    logistics = "".join(
+        f'<div class="row"><div class="x"><b>{escape(k)}</b><small>{escape(v)}</small></div></div>'
+        for k, v in meeting.get("logistics", []))
+    hero = (
+        '<div class="hero"><div>Today · ' + escape(str(meeting.get("date", "")))
+        + f'<h1>{escape(str(meeting.get("title", "Board meeting")))}</h1>'
+        + escape(str(meeting.get("where", "")))
+        + '</div><button class="b" data-action="join-teams">Join on Teams</button></div>')
+    agenda_card = ('<div class="card"><h2>Agenda and papers</h2>'
+                   '<p class="note">Press a paper to open it with your notes.</p>'
+                   + "".join(agenda_rows) + "</div>")
+    rail = ('<div class="g"><div class="card"><h2>If you are attending in person</h2>'
+            + logistics + "</div>"
+            '<div class="card"><h2>Recording</h2><p class="mu">The meeting is recorded for the '
+            'minutes, with everyone&#8217;s consent. Draft minutes come to you within 14 days '
+            'for your comments.</p></div></div>')
+    content = hero + f'<div class="two">{agenda_card}{rail}</div>'
+    return portal_chrome(member, content, current_tab="Meetings")

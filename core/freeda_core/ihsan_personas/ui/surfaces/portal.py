@@ -1,19 +1,18 @@
-"""The board portal — the second view of the same app.
+"""The board portal — the second view of the same app, as the mockup draws it.
 
 Build List §12: board and committee members see only the portal, never the
-agent workspace. Navy colour. For you: everything waiting for the member,
-each with its due date and one button — sign, vote, approve (chairs only),
-comment, declare, or read. Minutes are never voted on in the portal: members
-comment, the board adopts at the next meeting. "Continue reading" opens the
-next unread paper where the member stopped. The agent never reads members-
-only discussions or private notes.
+agent workspace. Navy. For you: everything waiting for the member, each with
+its due date and one button — sign, vote, approve (chairs only), comment,
+declare, or read. Minutes are never voted on in the portal: members comment,
+the board adopts at the next meeting. The agent never reads members-only
+discussions or private notes.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from html import escape
 
-PORTAL_NAVY = "#0F1F55"
+PORTAL_NAVY = "#0f1d55"
 
 # the six For-you actions — exactly one button per item, nothing else exists
 FOR_YOU_ACTIONS = frozenset({"sign", "vote", "approve", "comment", "declare", "read"})
@@ -52,54 +51,93 @@ class MemberContext:
     unread_messages: int = 0
 
 
+def portal_chrome(member: MemberContext, content: str, *, current_tab: str = "Home",
+                  title: str = "Ihsan board portal") -> str:
+    """The navy frame every portal page wears: the brand, the five tabs with
+    the unread count on Messages, the search box on every page, Help, and the
+    member's name and initials. Members never see the agent workspace."""
+    tabs = []
+    for entry in PORTAL_MENU:
+        on = ' class="on"' if entry == current_tab else ""
+        badge = ""
+        if entry == "Messages" and member.unread_messages:
+            badge = f' <span class="unread">{member.unread_messages}</span>'
+        href = "/portal" if entry == "Home" else f"/portal/{entry.lower()}"
+        tabs.append(f'<a href="{href}"{on}>{entry}{badge}</a>')
+    initials = "".join(part[0] for part in member.name.split()[:2]).upper() or "M"
+    return (
+        "<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        f"<title>{escape(title)}</title><link rel=\"stylesheet\" href=\"/static/portal.css\"></head>"
+        "<body data-surface=\"board-portal\">"
+        "<header><b style=\"margin-right:8px\">Ihsan Fund · Board portal</b>"
+        + "".join(tabs)
+        + "<input type=\"search\" placeholder=\"Search papers, minutes and documents\">"
+          "<a href=\"#help\">Help</a>"
+          f"<span class=\"mu\" style=\"color:#c6cdee\">{escape(member.name)} · {escape(initials)}</span>"
+          "</header>"
+        f"<main>{content}</main>"
+        "</body></html>")
+
+
 def render_for_you(items: list[ForYouItem]) -> str:
     rows = []
     for item in items:
         item.validate()
         rows.append(
-            f'<li class="for-you-item" data-action-kind="{escape(item.action)}">'
-            f'<span class="what">{escape(item.what)}</span>'
-            f'<span class="due">{escape(item.due)}</span>'
-            f'<button class="one-button" data-action="{escape(item.action)}">{escape(item.action).capitalize()}</button></li>')
-    return f'<ul class="for-you">{"".join(rows)}</ul>' if rows else '<p class="for-you-empty">Nothing waiting.</p>'
+            f'<div class="row"><span class="tag">{escape(item.action)}</span>'
+            f'<div class="x"><b>{escape(item.what)}</b><small>{escape(item.kind)}</small></div>'
+            f'<small>{escape(item.due)}</small>'
+            f'<button class="b dk one-button" data-action="{escape(item.action)}">'
+            f'{escape(item.action).capitalize()}</button></div>')
+    if not rows:
+        return '<div class="card top"><h2>For you</h2><p class="mu">Nothing waiting.</p></div>'
+    return ('<div class="card top"><h2>For you · ' + str(len(rows)) + "</h2>"
+            + "".join(rows)
+            + '<p class="note">Ihsan emails you only when something here needs you, and only once '
+              'a day at most. Reminders go after 2 working days.</p></div>')
 
 
 def render_portal_home(member: MemberContext, items: list[ForYouItem],
                        next_meeting: dict | None = None) -> str:
-    menu = "".join(
-        f'<li data-entry="{escape(e)}">{escape(e)}'
-        + (f' <span class="unread">{member.unread_messages}</span>' if e == "Messages" and member.unread_messages else "")
-        + "</li>" for e in PORTAL_MENU)
-    progress = (f'<p class="reading-progress">You have read {member.papers_read} of {member.papers_total}</p>'
-                if member.papers_total else "")
+    """The portal home as the mockup draws it: the welcome line, the For-you
+    card left, the messages rail right."""
+    waiting = f"{len(items)} things are waiting for you" if items else "Nothing is waiting for you"
+    when = escape(str(next_meeting.get("when", ""))) if next_meeting else ""
+    sub = (f"Next board meeting {when}. <b>{waiting}.</b>" if next_meeting
+           else f"<b>{waiting}.</b>")
+    left = render_for_you(items)
+    progress = ""
+    if member.papers_total:
+        progress = (f'<p class="reading-progress">You have read {member.papers_read} of '
+                    f'{member.papers_total}</p>')
+        if member.papers_read < member.papers_total:
+            progress += ('<a href="#next-unread" data-action="continue-reading" class="b dk">'
+                         'Continue reading</a>')
+    rail = ""
+    if member.unread_messages:
+        rail = (f'<div class="card top"><h2>Messages · {member.unread_messages} unread</h2>'
+                '<p class="note">Messages to you come first.</p>'
+                '<a href="#msg">All messages &#8594;</a></div>')
     meeting = ""
     if next_meeting:
-        meeting = (f'<section data-panel="next-meeting"><h2>{escape(str(next_meeting.get("title", "Next meeting")))}</h2>'
-                   f'<p>{escape(str(next_meeting.get("when", "")))}</p>'
-                   f'<a href="#join" data-action="join-teams">Join on Teams</a>'
-                   f'<a href="#calendar" data-action="add-to-calendar">add to calendar</a></section>')
-    continue_reading = ('<a href="#next-unread" data-action="continue-reading">Continue reading</a>'
-                        if member.papers_total and member.papers_read < member.papers_total else "")
-    return f"""<!doctype html>
-<html><head><title>Ihsan board portal</title></head>
-<body data-surface="board-portal" style="--portal-colour:{PORTAL_NAVY}">
-<nav class="portal-menu"><ul>{menu}</ul></nav>
-<header><h1>Welcome, {escape(member.name)}</h1>
-<p>{len(items)} things waiting</p></header>
-<main>
-{render_for_you(items)}
-{meeting}
-{progress}
-{continue_reading}
-</main>
-</body></html>"""
+        meeting_title = escape(str(next_meeting.get("title", "Board meeting")))
+        meeting_detail = escape(str(next_meeting.get("detail", "")))
+        meeting = (f'<div class="card"><h2>{meeting_title}</h2>'
+                   f'<p class="mu">{meeting_detail}</p>'
+                   '<a class="b dk" href="#join" data-action="join-teams">Join on Teams</a> '
+                   '<a href="#calendar" data-action="add-to-calendar">Add to calendar</a></div>')
+    content = (f'<h1>Welcome, {escape(member.name)}</h1><p class="mu">{sub}</p>'
+               '<div class="two"><div class="g">' + left + meeting + progress + "</div>"
+               '<div class="g">' + rail + "</div></div>")
+    return portal_chrome(member, content, current_tab="Home")
 
 
 def validate_portal_html(html: str) -> list[str]:
     violations: list[str] = []
     if 'data-surface="board-portal"' not in html:
         violations.append("not the board portal")
-    if PORTAL_NAVY not in html:
+    if "portal.css" not in html and PORTAL_NAVY not in html:
         violations.append("the portal is navy")
     for entry in PORTAL_MENU:
         if entry not in html:

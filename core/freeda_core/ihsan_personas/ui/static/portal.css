@@ -1,0 +1,15 @@
+/* the board portal's design, ported verbatim from the client mockup */
+:root{--n:#0f1d55}*{box-sizing:border-box}body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;background:#f4f6fb;color:#141a2b}a{color:#1b5fa8;font-weight:600}button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}h1{margin:4px 0;font-size:28px}h2{font-size:17px;margin:0 0 8px}
+.card{background:#fff;border:1px solid #e3e7ef;border-radius:12px;padding:16px 18px}.row{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #e3e7ef}.row>.x{flex:1;min-width:0}.row b,.x b{display:block}small,.mu{color:#5b6478;font-size:12.5px}small{display:block}
+.b{border:1px solid #cfd6e2;background:#fff;border-radius:8px;padding:8px 16px;font-weight:600}.dk{background:var(--n);border-color:var(--n);color:#fff}.p{border-radius:99px;background:#e9ecf2;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}.ok{background:#dcf3e6;color:#176b45}.bl{background:#e3f0fb;color:#1b5fa8}.pu{background:#ebe7fb;color:#4a3aa7}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:9}header{background:var(--n);color:#fff;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:14px 24px}header a{color:#dbe2fa;text-decoration:none;padding:7px 12px;border-radius:7px}header a.on{background:#2b3970;color:#fff}header input{margin-left:auto;background:#2b3970;border:0;border-radius:8px;padding:8px 14px;color:#fff;width:280px}
+main{max-width:1020px;margin:auto;padding:28px 16px}.two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}.g{display:grid;gap:16px}.two2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start;margin:14px 0}.top{border-top:4px solid var(--n)}.tag{width:70px;font-size:11px;font-weight:700;color:var(--n);text-transform:uppercase}
+.hero{background:var(--n);color:#fff;border-radius:14px;padding:22px 26px;margin-bottom:16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}.note{background:#eef1fa;border-radius:8px;padding:10px 14px;margin:10px 0}.tabs button{border:1px solid #cfd6e2;background:#fff;border-radius:99px;padding:7px 16px;margin:0 6px 12px 0}.tabs .on{background:var(--n);color:#fff}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}td,th{text-align:left;padding:10px 8px;border-top:1px solid #e3e7ef}th{font-size:12px;color:#5b6478}.ln{height:7px;border-radius:5px;background:#dfe4ee;margin:11px 0}.ph{max-width:350px;margin:auto;border:1px solid #cfd6e2}.role{text-align:center;padding:14px}
+@media(max-width:800px){.two{grid-template-columns:1fr}header input{width:100%;margin:6px 0 0}}
+
+/* server-rendered adaptations beyond the mockup file */
+.foryou-note{background:#eef1fa;border-radius:8px;padding:10px 14px;margin:10px 0;color:#5b6478;font-size:12.5px}
+.conflict-check{background:#eef1fa;border-radius:8px;padding:10px 14px;margin:10px 0}
+.conflict-check b{margin-right:6px}
+.tick{color:#176b45;margin-right:4px}

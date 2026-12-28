@@ -21,7 +21,7 @@ def test_each_item_has_exactly_one_button():
     items = [ForYouItem("1", "written resolution: signatory change", "sign", due="Jan 22"),
              ForYouItem("2", "resolution between meetings", "vote", due="Jan 25")]
     html = render_portal_home(member(), items)
-    assert html.count('class="one-button"') == 2
+    assert html.count('one-button') == 2   # one button per item, no more
     assert 'data-action="sign"' in html and 'data-action="vote"' in html
 
 
