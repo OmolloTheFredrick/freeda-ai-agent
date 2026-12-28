@@ -9,9 +9,30 @@ from pathlib import Path
 from typing import Any, Callable
 
 
+def _jsonable(value: Any) -> Any:
+    """Convert real artifact objects into a stable serialisable form: dataclasses
+    to their field dicts, dates and datetimes to ISO strings, sets to sorted
+    lists. Anything else passes through for json to handle or reject."""
+    import dataclasses
+    from datetime import date as _date, datetime as _datetime
+
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: _jsonable(getattr(value, f.name)) for f in dataclasses.fields(value)}
+    if isinstance(value, (_datetime, _date)):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted(_jsonable(v) for v in value)
+    return value
+
+
 def canonical_json(value: Any) -> str:
     """Stable JSON used for audit hashes and artifact hashes."""
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return json.dumps(_jsonable(value), sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
 
 
 def utc_now() -> str:

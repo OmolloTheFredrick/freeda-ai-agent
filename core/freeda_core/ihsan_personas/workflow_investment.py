@@ -1,6 +1,8 @@
 """Investment Analyst offline skill handlers and phase workflows."""
 from __future__ import annotations
 
+from .deal_lessons import ScreeningReview, TerminatedDeal
+
 import re
 from pathlib import Path
 from typing import Any
@@ -61,6 +63,27 @@ def deal_intake_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict
     ):
         if ("no " + phrase) in text.lower() or phrase not in text.lower():
             missing.append(label)
+    # the lessons of the dead are read before the living are screened:
+    # terminated deals in the same sector carry lessons, and a screening note
+    # is incomplete while any of them is neither reviewed nor consciously set
+    # aside. The gate feeds the same missing-items mechanism as every other
+    # gap — nothing proceeds past a lesson nobody has read.
+    terminated = [TerminatedDeal(project=str(d.get("project", "")),
+                                 sector=str(d.get("sector", "")),
+                                 how_it_ended=str(d.get("how_it_ended", "closed")),
+                                 lessons=str(d.get("lessons", "")))
+                  for d in inputs.get("terminated deals") or []]
+    review = ScreeningReview(deal_id="deal-001", sector=str(facts["sector"]))
+    for project, verdict in (inputs.get("lesson reviews") or {}).items():
+        if str(verdict).strip().lower() == "reviewed":
+            review.review(str(project))
+        else:
+            review.set_aside_with_reason(str(project), str(verdict))
+    lessons_check = review.completeness_check(terminated)
+    relevant_lessons = [d for d in terminated if d.sector == facts["sector"] and d.lessons]
+    if relevant_lessons and not lessons_check["complete"]:
+        missing.append("lessons of terminated " + str(facts["sector"]) + " deals unreviewed: "
+                       + "; ".join(lessons_check["missing"]))
     mining = any(row["code"] == "mining-opportunity" for row in flags)
     if mining:
         recommendation = "Decline: mining is an automatic exclusion"
@@ -77,7 +100,13 @@ def deal_intake_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict
         "verified and no unknown figure is invented.\n"
         f"Board threshold: {threshold}.\n"
         "Missing information: " + ("; ".join(missing) if missing else "none identified") + ".\n"
-        f"Recommendation: {recommendation}."
+        + ("Lessons from terminated " + str(facts["sector"]) + " deals: "
+           + "; ".join(f"{d.project} — {d.lessons} "
+                       + ("(reviewed)" if d.project in review.lessons_reviewed
+                          else "(set aside: " + review.set_aside[d.project] + ")" if d.project in review.set_aside
+                          else "(NOT REVIEWED)")
+                       for d in relevant_lessons) + ".\n" if relevant_lessons else "")
+        + f"Recommendation: {recommendation}."
     )
     deal_id = "deal-001"
     folder = "https://sharepoint.example.invalid/sites/ihsan/deals/deal-001"
@@ -101,7 +130,8 @@ def deal_intake_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict
     return {"outputs": [{"name": "two-page screening note", "type": "report",
                          "classification": "restricted", "text": note}],
             "record_writes": rows, "escalations": flags,
-            "recommendation": recommendation, "missing": missing}
+            "recommendation": recommendation, "missing": missing,
+            "lessons": lessons_check}
 
 
 def financial_model_handler(inputs: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

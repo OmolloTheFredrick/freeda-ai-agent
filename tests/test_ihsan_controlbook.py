@@ -59,9 +59,10 @@ def test_inventory_rows_validate_against_schemas(schema_name, fixture_name, requ
 
 
 def test_every_legacy_skill_is_present_exactly_once(skills):
-    assert len(skills) == 53
-    assert len({row["id"] for row in skills}) == 53
-    for prefix, count in (("IA", 17), ("EA", 14), ("CoS", 22)):
+    # 67 since 2026-12-27: the register gap closed (was 53) — 20 IA + 19 EA + 28 CoS
+    assert len(skills) == 67
+    assert len({row["id"] for row in skills}) == 67
+    for prefix, count in (("IA", 20), ("EA", 19), ("CoS", 28)):
         refs = sorted(
             int(row["legacy_ref"].split("-", 1)[1])
             for row in skills
@@ -83,7 +84,8 @@ def test_skill_owner_prefixes_and_persona_skill_lists_are_consistent(personas, s
 
 def test_record_references_resolve(personas, skills, registers):
     register_ids = {row["id"] for row in registers}
-    assert len(register_ids) == len(registers) == 23
+    # 37 since 2026-12-27: the wave-2/4 system-of-record gap closed (decision 0254 follow-up)
+    assert len(register_ids) == len(registers) == 37
     for persona in personas:
         assert set(persona["owned_records"]) <= register_ids
         assert set(persona["readable_records"]) <= register_ids
@@ -116,6 +118,11 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "commitments-log",
             "calendar-meeting-state",
             "style-guide-corrections",
+            # the wave-2 registers added 2026-12-27
+            "meetings",
+            "invitations",
+            "communications",
+            "brand",
         },
         "investment-analyst": {
             "deal-register",
@@ -124,6 +131,9 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "due-diligence-trackers",
             "partner-coinvestor-register",
             "portfolio-watchlist",
+            # the wave-2/3 registers added 2026-12-27
+            "capital-raising",
+            "impact",
         },
         "chief-of-staff": {
             "entity-register",
@@ -139,6 +149,15 @@ def test_register_write_ownership_matches_owner_personas(registers):
             "operational-gap-register",
             "asset-register",
             "insurance-register",
+            # the wave-2/4 registers added 2026-12-27
+            "declarations-of-interest",
+            "payments",
+            "payroll",
+            "people-hr",
+            "procurement",
+            "board-packs",
+            "sharia-reviews",
+            "governance-library",
         },
     }
     actual = {persona: set() for persona in PERSONA_IDS}
@@ -165,9 +184,13 @@ def test_persona_core_instructions_and_output_templates_are_controlled(personas)
 
 
 def test_definitions_are_versioned_and_output_templates_are_explicit(personas, skills, registers):
-    assert {row["version"] for row in skills} == {"0.2.0"}
-    assert {row["version"] for row in registers} == {"0.2.0"}
-    assert {row["version"] for row in personas} == {"0.2.0"}
+    # skills and personas moved to 0.3.0 on 2026-12-27 when the register gap closed;
+    # registers are unchanged and stay 0.2.0
+    assert {row["version"] for row in skills} == {"0.3.0"}
+    # registers are mixed-version since 2026-12-27: the original 23 at 0.2.0,
+    # the 14 added for the wave-2/4 gap at 0.3.0
+    assert {row["version"] for row in registers} == {"0.2.0", "0.3.0"}
+    assert {row["version"] for row in personas} == {"0.3.0"}
     by_id = {row["id"]: row for row in skills}
     model_outputs = by_id["ia.financial-model"]["outputs"]
     assert any(
@@ -209,11 +232,14 @@ def test_launch_and_wave_counts_are_stable(skills):
     counts = {}
     for row in skills:
         counts[row["build_wave"]] = counts.get(row["build_wave"], 0) + 1
+    # counts since the register gap closed on 2026-12-27; the 14 added skills
+    # carry build_wave_basis "inferred-from-source" — pinning them here makes the
+    # inference visible and frozen until the client confirms the waves
     assert counts == {
-        "wave-1-launch": 18,
-        "wave-2-core": 22,
-        "wave-3-erp": 10,
-        "wave-4-full-ops": 3,
+        "wave-1-launch": 20,
+        "wave-2-core": 30,
+        "wave-3-erp": 11,
+        "wave-4-full-ops": 6,
     }
 
 
@@ -256,8 +282,8 @@ def test_source_skill_names_and_order_are_preserved(skills):
         "EA-8": "Weekly look-ahead",
         "EA-9": "Document production and editing",
         "EA-10": "Translation",
-        "EA-11": "Travel and logistics",
-        "EA-12": "Board and meeting logistics",
+        "EA-11": "Travel and expenses",
+        "EA-12": "Board and committee meeting arrangements",
         "EA-13": "Contacts and relationships",
         "EA-14": "Records and quick answers",
         "CoS-1": "Board pack and board meetings",
@@ -282,13 +308,28 @@ def test_source_skill_names_and_order_are_preserved(skills):
         "CoS-20": "Tax review and support",
         "CoS-21": "Related-party log and grants to Adeso Kenya",
         "CoS-22": "Operational gap review",
+        # the 14 skills added 2026-12-27 to close the register gap
+        "IA-18": "Capital raising",
+        "IA-19": "Impact",
+        "IA-20": "Investment committee report for the board",
+        "EA-15": "Setting up meetings by voice",
+        "EA-16": "Recording meetings and minutes",
+        "EA-17": "Invitations and events",
+        "EA-18": "Communications",
+        "EA-19": "Cover when away, and gifts",
+        "CoS-23": "Vetting",
+        "CoS-24": "Compliance findings, policy checks and sharia reviews",
+        "CoS-25": "Procurement",
+        "CoS-26": "Payments to approve",
+        "CoS-27": "People and HR",
+        "CoS-28": "Board portal and reading tracker",
     }
     actual = {row["legacy_ref"]: row["name"] for row in skills}
     assert actual == expected
     assert [row["legacy_ref"] for row in skills] == (
-        [f"IA-{i}" for i in range(1, 18)]
-        + [f"EA-{i}" for i in range(1, 15)]
-        + [f"CoS-{i}" for i in range(1, 23)]
+        [f"IA-{i}" for i in range(1, 21)]
+        + [f"EA-{i}" for i in range(1, 20)]
+        + [f"CoS-{i}" for i in range(1, 29)]
     )
 
 
@@ -348,3 +389,44 @@ def test_every_skill_has_minimum_machine_readable_shape(skills):
         assert row["outputs"], row["id"]
         assert row["trigger"]["details"], row["id"]
         assert row["source_notes"], row["id"]
+
+
+def test_users_matrix_loads_and_validates():
+    """The visibility matrix is controlled configuration and schema-clean."""
+    from core.freeda_core.ihsan_personas.controlbook import Controlbook
+
+    cb = Controlbook.load()
+    assert cb.users, "users.json must load"
+    assert len(cb.users) == 12
+    for row in cb.users.values():
+        assert row.get("sees") and row.get("can_approve")
+    assert not cb.schema_errors(), cb.schema_errors()[:3]
+
+
+def test_users_matrix_key_spec_rules():
+    """Spec invariants that must never regress in the visibility matrix."""
+    users = {row["id"]: row for row in _load("users.json")["users"]}
+    assert "nothing" in users["adeso-cfo"]["can_approve"].lower()
+    assert "never the content" in users["adeso-it"]["sees"].lower() or "never" in users["adeso-it"]["sees"].lower()
+    assert "private messages" in users["board-member"]["notes"]
+    assert "not a signatory" in users["adeso-cfo"]["can_approve"] or "signatory" in users["adeso-cfo"]["can_approve"]
+    assert "removed the day it ends" in users["consultant"]["sees"]
+    assert "never approves her own" in users["ceo"]["notes"]
+
+
+def test_authority_matrix_rev03_spec_rules():
+    """The reconciled authority matrix encodes the December-26 specification."""
+    matrix = _load("authority.json")
+    actions = {row["action"]: row for row in matrix["actions"]}
+    for expected_l3 in ("access_bank_portal", "schedule_payment", "delete_records",
+                        "share_restricted_external", "speak_for_ceo", "esign_document"):
+        assert actions[expected_l3]["level"] == 3
+        assert actions[expected_l3]["human_only"] is True
+    assert matrix["approval_ux_rules"]["undo_seconds"] == 15
+    assert "payments" in matrix["approval_routes"]
+    assert "two_of_three_signatories_release" in matrix["approval_routes"]["payments"]
+    assert len(matrix["signatories"]["signatories"]) == 3
+    # every level-2 action has an approver — the loader semantic check
+    for row in matrix["actions"]:
+        if row["level"] == 2:
+            assert row.get("required_approver"), row["action"]

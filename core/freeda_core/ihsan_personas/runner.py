@@ -9,13 +9,21 @@ from typing import Any
 from .audit import AuditJournal
 from .authority import AuthorityService
 from .controlbook import Controlbook
+from .daily_loop import DailyLoop
 from .integrations import MockIntegrationPlane
 from .personas import PersonaRuntime
 from .registers import RegisterStore
 from .skills import SkillEngine
 from . import fixtures
 from .workflow_investment import register_handlers as register_investment_handlers
+from .workflow_investment_b import register_handlers as register_investment_b_handlers
 from .workflow_operations import register_handlers as register_operations_handlers
+from .workflow_operations_b import register_handlers as register_operations_b_handlers
+from .workflow_cos import register_handlers as register_cos_handlers
+from .workflow_wave1 import register_handlers as register_wave1_handlers
+from .workflow_wave2 import register_handlers as register_wave2_handlers
+from .workflow_wave2b import register_handlers as register_wave2b_handlers
+from .workflow_wave2c import register_handlers as register_wave2c_handlers
 from .workflow_platform import run_phase0, run_phase1, run_phase2, run_phase8
 
 
@@ -31,6 +39,7 @@ class PrototypeContext:
     plane: MockIntegrationPlane
     personas: PersonaRuntime
     engine: SkillEngine
+    loop: DailyLoop
 
     @classmethod
     def build(cls, state_root: Path | str | None = None,
@@ -45,8 +54,16 @@ class PrototypeContext:
         engine = SkillEngine(controlbook, personas, authority, registers, plane, audit)
         engine.state_root = root
         register_investment_handlers(engine)
+        register_investment_b_handlers(engine)
         register_operations_handlers(engine)
-        return cls(root, controlbook, audit, authority, registers, plane, personas, engine)
+        register_operations_b_handlers(engine)
+        register_cos_handlers(engine)
+        register_wave1_handlers(engine)
+        register_wave2_handlers(engine)
+        register_wave2b_handlers(engine)
+        register_wave2c_handlers(engine)
+        loop = DailyLoop(root / "loop")
+        return cls(root, controlbook, audit, authority, registers, plane, personas, engine, loop)
 
     def activate(self, persona_id: str, *, mode: str = "work",
                  records: set[str] | None = None):

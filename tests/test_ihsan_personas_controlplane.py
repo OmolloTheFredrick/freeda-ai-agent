@@ -21,7 +21,7 @@ def test_controlbook_loads_and_validates_the_inventory():
     controlbook = Controlbook.load()
     report = controlbook.validation_report()
     assert report["valid"] is True
-    assert report["counts"] == {"personas": 3, "skills": 53, "registers": 23, "lifecycles": 2}
+    assert report["counts"] == {"personas": 3, "skills": 67, "registers": 37, "lifecycles": 2}  # 67 since the register gap closed 2026-12-27
     assert report["schema_errors"] == []
     assert report["reference_errors"] == []
     parameters = controlbook.parameters()
