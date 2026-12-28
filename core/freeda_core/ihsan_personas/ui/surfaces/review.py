@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from html import escape
 
-from ..approval_ux import CARD_ACTIONS, UNDO_SECONDS
-from ..items import Item
+from ...approval_ux import CARD_ACTIONS, UNDO_SECONDS
+from ...items import Item
 
 # the button labels exactly as the spec writes them
 BUTTON_LABELS = {

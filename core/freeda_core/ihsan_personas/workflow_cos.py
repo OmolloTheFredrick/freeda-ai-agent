@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .surfaces.pack import PACK_ORDER
+from .board_pack import PACK_ORDER
 
 CONFIDENTIAL = "confidential"
 

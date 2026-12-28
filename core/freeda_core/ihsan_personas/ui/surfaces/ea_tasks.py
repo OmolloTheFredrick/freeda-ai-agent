@@ -16,9 +16,9 @@ from dataclasses import dataclass, field
 from html import escape
 
 from ..design_system import FUNCTIONS
-from ..escalation import CRITICAL, IMPORTANT, effective_urgency
-from ..items import Item
-from ..scan_cycle import ScanResult
+from ...escalation import CRITICAL, IMPORTANT, effective_urgency
+from ...items import Item
+from ...scan_cycle import ScanResult
 
 AGENT_EMAIL = "ihsan@ihsanfund.org"
 

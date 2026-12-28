@@ -14,8 +14,8 @@ from datetime import time
 from html import escape
 
 from ..design_system import FUNCTIONS, HOME_BAND
-from ..escalation import effective_urgency
-from ..scan_cycle import ScanResult
+from ...escalation import effective_urgency
+from ...scan_cycle import ScanResult
 
 
 CARD_ROUTES = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}

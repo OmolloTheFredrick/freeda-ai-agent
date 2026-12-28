@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from html import escape
 
 from ..design_system import FUNCTIONS
-from ..escalation import CRITICAL, IMPORTANT, effective_urgency
-from ..scan_cycle import ScanResult
+from ...escalation import CRITICAL, IMPORTANT, effective_urgency
+from ...scan_cycle import ScanResult
 
 # the one-time card's two groups, contents fixed by the spec
 SETUP_RESTRUCTURE = (

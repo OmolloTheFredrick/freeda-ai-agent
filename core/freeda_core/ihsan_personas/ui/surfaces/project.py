@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from html import escape
 
-from ..escalation import CRITICAL, IMPORTANT, effective_urgency
+from ...escalation import CRITICAL, IMPORTANT, effective_urgency
 
 PIPELINE_STAGES = ("Identified", "Screening", "Due diligence", "Committee", "Legal and close")
 TABS = ("Overview", "Notes", "Model", "Due diligence", "Decisions", "Contracts", "Files")

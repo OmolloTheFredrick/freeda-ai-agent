@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from html import escape
 
-from ..voice_loop import VoiceRequest, repeat_back_text, Glossary
+from ...voice_loop import VoiceRequest, repeat_back_text, Glossary
 
 SPEAK_STATES = ("idle", "listening", "read-back", "confirmed")
 

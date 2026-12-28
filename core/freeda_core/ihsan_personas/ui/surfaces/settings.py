@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from html import escape
 
-from ..settings import CEO_ALONE, CEO_AND_ADESO_IT, SECTIONS, SettingsStore
+from ...settings import CEO_ALONE, CEO_AND_ADESO_IT, SECTIONS, SettingsStore
 
 PERMISSION_WORDS = {
     CEO_ALONE: "You alone",

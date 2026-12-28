@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from html import escape
 
-from ..scan_cycle import ScanResult
+from ...scan_cycle import ScanResult
 from .menu import MenuBadges, render_menu
 from .portal import PORTAL_MENU, PORTAL_NAVY
 

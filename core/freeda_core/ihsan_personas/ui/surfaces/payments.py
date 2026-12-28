@@ -16,7 +16,7 @@ from __future__ import annotations
 from datetime import date
 from html import escape
 
-from ..payments import PaymentRequest, check_payment
+from ...payments import PaymentRequest, check_payment
 
 # how each block reads in plain words — the rule id never shows raw
 BLOCK_WORDING = {

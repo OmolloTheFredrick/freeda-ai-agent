@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date
 from html import escape
 
-from ..payments import VETTING_CHECKS, VettingRecord
+from ...payments import VETTING_CHECKS, VettingRecord
 
 CATEGORIES = tuple(VETTING_CHECKS.keys())
 

@@ -6,7 +6,7 @@ loop state, card actions route through the interactions layer (never around
 it), and every page carries the prototype banner because a demo that looks
 like production is a lie with good typography.
 
-Run:  python -m freeda_core.ihsan_personas.server [port]
+Run:  python -m freeda_core.ihsan_personas.ui.server [port]
 Then: http://localhost:8765/
 """
 from __future__ import annotations
@@ -16,9 +16,9 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from .interactions import CardActions
-from .items import Item
-from .daily_loop import DailyLoop
+from ..interactions import CardActions
+from ..items import Item
+from ..daily_loop import DailyLoop
 from .surfaces.chrome import chromify
 from .surfaces.home import render_home
 
@@ -89,7 +89,7 @@ def compose_pipeline(loop: DailyLoop, today: date) -> str:
 
 
 def compose_settings(loop: DailyLoop, today: date) -> str:
-    from .settings import CEO_ALONE, CEO_AND_ADESO_IT, Setting, SettingsStore
+    from ..settings import CEO_ALONE, CEO_AND_ADESO_IT, Setting, SettingsStore
     from .surfaces.settings import render_settings
     store = SettingsStore()
     store.add(Setting(key="briefing-time", section="Your day",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from html import escape
 
-from ..scan_cycle import ScanResult
+from ...scan_cycle import ScanResult
 from .home import render_home
 
 BOTTOM_BAR = ("Home", "Speak", "Record", "More")

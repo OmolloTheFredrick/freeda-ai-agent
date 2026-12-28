@@ -12,20 +12,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from html import escape
 
+from ...board_pack import PACK_ORDER
+
 from .portal import COMMENT_DEFAULT, COMMENT_VISIBILITY
 
-# the fixed pack order — the spec's nine papers, never reshuffled
-PACK_ORDER = (
-    "agenda",
-    "draft minutes of the last meeting",
-    "action list",
-    "CEO report",
-    "investment committee report",
-    "audit and risk committee report",
-    "group finance report",
-    "strategy progress",
-    "reserved matters and resolutions",
-)
+
 
 PAPER_PURPOSES = ("For decision", "For information")
 PAPER_STATES = ("read", "new", "updated", "coming-soon")
