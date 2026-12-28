@@ -39,22 +39,58 @@ def top_bar(today_label: str = "", place: str = "Nairobi") -> str:
 
 
 def sidebar(current: str, counts: dict[str, int] | None = None, total: int = 0) -> str:
+    """The sidebar as the mockups draw it: the three functions as expandable
+    trees, colour squares, the subpages as real links inside them. Progressive
+    disclosure — the tree containing the page you are on opens; the others
+    stay folded but open on click (plain <details>, no script needed)."""
+    from .menu import MENU, SECTION_TITLES
+    from .subpage import slugify
     counts = counts or {}
     rows = [f'<a class="nav-row {"nav-current" if current == "/" else ""}" href="/">Dashboard</a>']
     badge = f'<span class="red-count">{total}</span>' if total else ""
     rows.append(f'<a class="nav-row nav-needs" href="/">Needs you {badge}</a>')
+    task_routes = {"investments": "/ia", "governance": "/cos", "my-office": "/ea"}
     for function, (colour, label, subtitle) in FUNCTION_COLOURS.items():
-        route = ROUTE_FOR_FUNCTION[function]
-        active = "nav-current" if current == route else ""
+        in_section = current == task_routes[function] or current.startswith(f"/p/{function}/")
+        opened = " open" if in_section else ""
+        title = SECTION_TITLES.get(function, f"{label} ({subtitle})")
         count = counts.get(function, 0)
+        sec_badge = f'<span class="red-count small">{count}</span>' if count else ""
         rows.append(
-            f'<a class="nav-row nav-function {active}" href="{route}">'
+            f'<details class="nav-tree"{opened} data-function="{function}">'
+            f'<summary class="nav-row nav-function">'
             f'<span class="fn-chip" style="background:{colour}"></span>'
-            f'{escape(label)}<small> ({escape(subtitle)})</small>'
-            f'<span class="nav-arrow">&#9656;</span></a>')
+            f'<span class="nav-label">{escape(label)}<small> ({escape(subtitle)})</small></span>'
+            f'{sec_badge}</summary>')
+        for entry_label, subpages in MENU[function]:
+            if not subpages:
+                # single pages: the tasks pages have routes; the rest are
+                # plain rows until their pages exist — no dead links
+                if entry_label.endswith("tasks"):
+                    href = task_routes[function]
+                    active = "nav-current" if current == href else ""
+                    rows.append(f'<a class="nav-row nav-entry {active}" href="{href}">{escape(entry_label)}</a>')
+                else:
+                    rows.append(f'<span class="nav-row nav-entry nav-plain">{escape(entry_label)}</span>')
+                continue
+            in_entry = any(current == f"/p/{function}/{slugify(entry_label)}/{slugify(sub)}"
+                           for sub in subpages)
+            entry_opened = " open" if in_entry else ""
+            rows.append(f'<details class="nav-subtree"{entry_opened}>'
+                        f'<summary class="nav-row nav-entry">{escape(entry_label)}'
+                        f'<span class="nav-arrow">&#9656;</span></summary>')
+            for sub in subpages:
+                href = f"/p/{function}/{slugify(entry_label)}/{slugify(sub)}"
+                active = "nav-current" if current == href else ""
+                rows.append(f'<a class="nav-row nav-sub {active}" href="{href}">{escape(sub)}</a>')
+            rows.append("</details>")
+        rows.append("</details>")
     rows.append('<a class="nav-row nav-external" href="/more">Files and documents <span class="ext">&#8599;</span></a>')
     rows.append(f'<a class="nav-row {"nav-current" if current == "/activity-log" else ""}" href="/activity-log">Activity log</a>')
     rows.append(f'<a class="nav-row {"nav-current" if current == "/settings" else ""}" href="/settings">Settings</a>')
+    rows.append('<footer class="nav-footer">'
+                '<p>Backup approver: committee chair (payments: board chair)</p>'
+                '<p><a href="/more">Help and tour</a></p></footer>')
     return f'<nav class="chrome-sidebar">{"".join(rows)}</nav>'
 
 

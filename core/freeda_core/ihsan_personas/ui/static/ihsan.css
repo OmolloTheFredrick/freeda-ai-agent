@@ -79,15 +79,15 @@ ul, ol { list-style: none; }
 .chrome-content { flex: 1; padding: 18px 22px; max-width: 1180px; }
 
 /* ---- the renderer's own top strip becomes in-page content, not chrome ---- */
-.chrome-content > header.band:has(.top-bar) {
+.chrome-content header.band:has(.top-bar) {
   background: #eef1f6 !important; border-radius: var(--radius);
   padding: 18px 22px; margin-bottom: 16px; color: var(--ink) !important;
   position: relative;
 }
-.chrome-content > header.band:has(.top-bar) .top-bar { display: none; }  /* chrome owns the real one */
-.chrome-content > header.band:has(.top-bar) h1 { display: none; }        /* 'Needs you' heads the list below */
-.chrome-content > header.band:has(.top-bar) p.greeting { margin: 0; font-size: 21px; font-weight: 700; }
-.chrome-content > header.band:has(.top-bar) .what-is-this {
+.chrome-content header.band:has(.top-bar) .top-bar { display: none; }  /* chrome owns the real one */
+.chrome-content header.band:has(.top-bar) h1 { display: none; }        /* 'Needs you' heads the list below */
+.chrome-content header.band:has(.top-bar) p.greeting { margin: 0; font-size: 21px; font-weight: 700; }
+.chrome-content header.band:has(.top-bar) .what-is-this {
   position: absolute; top: 20px; right: 22px; font-size: 13px;
   color: var(--blue); font-weight: 500;
 }
@@ -238,48 +238,48 @@ a.colour-card:hover { filter: brightness(1.06); }
 
 /* ---- function page bands: light with the function's colour as a top edge,
    dark ink — the mockups are unambiguous: the colour is an accent, not a fill ---- */
-.chrome-content > header.band:not(:has(.top-bar)) {
+.chrome-content header.band:not(:has(.top-bar)) {
   background: var(--card) !important; border-radius: var(--radius);
   padding: 16px 22px; margin-bottom: 16px; color: var(--ink) !important;
   border-top: 4px solid var(--line);
   position: relative;
 }
-.chrome-content > header.band:not(:has(.top-bar)) h1 { margin: 2px 0; font-size: 22px; color: var(--ink); }
-.chrome-content > header.band:not(:has(.top-bar)) .where {
+.chrome-content header.band:not(:has(.top-bar)) h1 { margin: 2px 0; font-size: 22px; color: var(--ink); }
+.chrome-content header.band:not(:has(.top-bar)) .where {
   font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
 }
-.chrome-content > header.band:not(:has(.top-bar)) a { color: var(--blue); }
-.chrome-content > header.band:not(:has(.top-bar)) p { color: var(--ink-soft); margin: 2px 0; }
-.chrome-content > header.band .updated { font-size: 12px; opacity: .8; margin-left: 8px; color: var(--ink-soft); }
+.chrome-content header.band:not(:has(.top-bar)) a { color: var(--blue); }
+.chrome-content header.band:not(:has(.top-bar)) p { color: var(--ink-soft); margin: 2px 0; }
+.chrome-content header.band .updated { font-size: 12px; opacity: .8; margin-left: 8px; color: var(--ink-soft); }
 
 /* the function accent colours on the band's top edge, driven by the page */
-body[data-page="/ia"] .chrome-content > header.band:not(:has(.top-bar)),
-body[data-page^="/p/investments"] .chrome-content > header.band:not(:has(.top-bar)) { border-top-color: var(--green); }
-body[data-page="/ia"] .chrome-content > header.band .where,
-body[data-page^="/p/investments"] .chrome-content > header.band .where { color: var(--green); }
-body[data-page="/cos"] .chrome-content > header.band:not(:has(.top-bar)),
-body[data-page^="/p/governance"] .chrome-content > header.band:not(:has(.top-bar)) { border-top-color: var(--amber); }
-body[data-page="/cos"] .chrome-content > header.band .where,
-body[data-page^="/p/governance"] .chrome-content > header.band .where { color: var(--amber); }
-body[data-page="/ea"] .chrome-content > header.band:not(:has(.top-bar)),
-body[data-page^="/p/my-office"] .chrome-content > header.band:not(:has(.top-bar)) { border-top-color: var(--blue); }
-body[data-page="/ea"] .chrome-content > header.band .where,
-body[data-page^="/p/my-office"] .chrome-content > header.band .where { color: var(--blue); }
+body[data-page="/ia"] .chrome-content header.band:not(:has(.top-bar)),
+body[data-page^="/p/investments"] .chrome-content header.band:not(:has(.top-bar)) { border-top-color: var(--green); }
+body[data-page="/ia"] .chrome-content header.band .where,
+body[data-page^="/p/investments"] .chrome-content header.band .where { color: var(--green); }
+body[data-page="/cos"] .chrome-content header.band:not(:has(.top-bar)),
+body[data-page^="/p/governance"] .chrome-content header.band:not(:has(.top-bar)) { border-top-color: var(--amber); }
+body[data-page="/cos"] .chrome-content header.band .where,
+body[data-page^="/p/governance"] .chrome-content header.band .where { color: var(--amber); }
+body[data-page="/ea"] .chrome-content header.band:not(:has(.top-bar)),
+body[data-page^="/p/my-office"] .chrome-content header.band:not(:has(.top-bar)) { border-top-color: var(--blue); }
+body[data-page="/ea"] .chrome-content header.band .where,
+body[data-page^="/p/my-office"] .chrome-content header.band .where { color: var(--blue); }
 
 /* filter boxes: white count cards with a coloured top edge, not pills on colour */
-.chrome-content > header.band .boxes {
+.chrome-content header.band .boxes {
   display: flex; gap: 10px; margin-top: 0;
   position: absolute; top: 14px; right: 18px;
 }
-.chrome-content > header.band .box {
+.chrome-content header.band .box {
   background: var(--card); color: var(--ink); border: 1px solid var(--line);
   border-top: 3px solid var(--line); border-radius: 8px;
   min-width: 64px; padding: 8px 12px; text-align: center;
   font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.3;
 }
-.chrome-content > header.band .box[data-filter="critical"] { border-top-color: var(--red); }
-.chrome-content > header.band .box[data-filter="important"] { border-top-color: #534AB7; }
-.chrome-content > header.band .box:hover { background: #f4f6fb; }
+.chrome-content header.band .box[data-filter="critical"] { border-top-color: var(--red); }
+.chrome-content header.band .box[data-filter="important"] { border-top-color: #534AB7; }
+.chrome-content header.band .box:hover { background: #f4f6fb; }
 
 /* ---- function page groups: same card grammar as home's bands ---- */
 section[data-group], section[data-panel] {
@@ -340,3 +340,25 @@ li[data-type="alert"] .btn-act, li[data-type="deadline"] .btn-act {
 li.item .source-link { font-size: 12px; color: var(--blue); text-decoration: none; margin-left: 0; }
 .group-rule { float: right; font-size: 11.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
 .type-chip { white-space: nowrap; }
+
+/* the sidebar trees: details/summary, indentation, the open arrow rotating */
+.chrome-sidebar details.nav-tree > summary { list-style: none; cursor: pointer; }
+.chrome-sidebar details.nav-tree > summary::-webkit-details-marker { display: none; }
+.chrome-sidebar .nav-label { flex: 1; }
+.chrome-sidebar .nav-row { display: flex; align-items: center; gap: 7px; padding: 7px 14px;
+    color: var(--ink); text-decoration: none; font-size: 13px; }
+details.nav-subtree { margin-left: 12px; }
+details.nav-subtree > summary { list-style: none; cursor: pointer; font-size: 12.5px; color: var(--ink-soft); }
+details.nav-subtree > summary::-webkit-details-marker { display: none; }
+details.nav-subtree .nav-arrow { margin-left: auto; transition: transform .15s; font-size: 9px; color: var(--ink-soft); }
+details.nav-subtree[open] > summary .nav-arrow { transform: rotate(90deg); }
+a.nav-sub { padding-left: 28px; font-size: 12px; color: var(--ink-soft); display: flex; }
+a.nav-sub.nav-current, a.nav-entry.nav-current { background: #eef2f8; color: var(--ink);
+    font-weight: 600; border-right: 3px solid var(--blue, #1f5fa8); }
+a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
+.nav-plain { color: var(--ink-soft); }
+.nav-footer { margin-top: auto; padding: 12px 14px; border-top: 1px solid #e4e8ef; }
+.nav-footer p { margin: 0 0 4px; font-size: 11px; color: #5b6470; line-height: 1.4; }
+.nav-footer a { color: #1f5fa8; text-decoration: none; }
+.chrome-sidebar { display: flex; flex-direction: column; overflow-y: auto; }
+.red-count.small { font-size: 10px; padding: 0 5px; }

@@ -100,16 +100,13 @@ def render_subpage_frame(function: str, entry: str, subpage: str, items: list) -
     exists, carries its function colour and its place in the menu, shows any
     real items in its area, and says plainly what it is — a shell that the
     live data will fill, not a fake dashboard."""
-    from ..design_system import FUNCTIONS
-    spec = FUNCTIONS[function]
-    rows = "".join(
-        f'<li class="item item-{i.function}"><span class="type-chip">{escape(i.type_label)}</span>'
-        f'<span class="item-body"><span class="item-title">{escape(i.title)}</span></span></li>'
-        for i in items)
+    from .itemrow import render_item_row
+    import datetime as _dt
+    rows = "".join(render_item_row(i, _dt.date.today()) for i in items)
     listing = (f'<ul class="subpage-items">{rows}</ul>' if rows
                else '<p class="empty-note">Nothing here yet — this page fills from live data, not from fixture theatre.</p>')
     return (f'<main class="subpage" data-function="{escape(function)}" data-entry="{escape(entry)}">'
-            f'<header class="band" style="background:{spec["colour"]};color:{spec["text"]}">'
+            f'<header class="band" data-function="{escape(function)}">'
             f'<span class="where">{escape(entry)}</span><h1>{escape(subpage)}</h1>'
             f'<a href="#what">What is this?</a></header>'
             f'{listing}'
