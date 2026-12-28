@@ -22,3 +22,39 @@ document.addEventListener('click', (event) => {
   document.querySelectorAll('.ln-change').forEach((el) => el.classList.toggle('shown'));
   toggle.textContent = toggle.textContent.includes('Show') ? 'Hide changes' : 'Show changes';
 });
+
+// signing and approving are not decorations: each press posts to the server,
+// the kernel answers — including refusing — and the page re-renders the record
+async function portalPost(path, payload) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  return response.json();
+}
+
+document.addEventListener('click', async (event) => {
+  const interest = event.target.closest('[data-interest]');
+  if (interest) {
+    const result = await portalPost('/portal/api/interest', {answer: interest.dataset.interest});
+    if (!result.error) window.location.reload();
+    return;
+  }
+  const sign = event.target.closest('[data-action="sign"]');
+  if (sign) {
+    const result = await portalPost('/portal/api/sign', {});
+    if (result.refused) {
+      sign.insertAdjacentText('afterend', ' ' + result.refused);
+      return;
+    }
+    window.location.reload();
+    return;
+  }
+  const chair = event.target.closest('[data-chair-action]');
+  if (chair) {
+    const result = await portalPost('/portal/api/chair-action',
+      {action: chair.dataset.chairAction, request: chair.dataset.request});
+    if (!result.refused) window.location.reload();
+  }
+});

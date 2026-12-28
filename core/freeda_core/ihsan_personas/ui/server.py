@@ -200,6 +200,17 @@ def make_handler(loop: DailyLoop, actions: CardActions, today: date):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if self.path.startswith("/portal/api/"):
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                result = perform_portal_action(self.path, payload)
+                body = json.dumps(result).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/action":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length) or b"{}")
@@ -269,6 +280,52 @@ def demo_member(chair: bool = False):
                          papers_read=3, papers_total=6, unread_messages=4)
 
 
+_PORTAL_RECORDS: dict = {}
+
+
+def portal_records() -> dict:
+    """The demo portal's live records: one resolution and one chair queue,
+    created once and mutated by the signing and approving posts — a click
+    changes the record, and the next render shows it changed."""
+    if "resolution" not in _PORTAL_RECORDS:
+        from ..resolutions import demo_resolution
+        from ..chair_queue import demo_queue
+        _PORTAL_RECORDS["resolution"] = demo_resolution()
+        _PORTAL_RECORDS["chair_queue"] = demo_queue()
+    return _PORTAL_RECORDS
+
+
+def perform_portal_action(path: str, payload: dict) -> dict:
+    """The portal's posts, each answered by its kernel. The kernel's refusal
+    is the answer when the rules refuse — the UI never overrides it."""
+    from datetime import datetime as dt
+    records = portal_records()
+    if path == "/portal/api/interest":
+        answer = str(payload.get("answer", ""))
+        if answer not in ("yes", "no"):
+            return {"error": "the question is yes or no"}
+        records["resolution"].answer_interest("You", has_interest=(answer == "yes"))
+        return {"recorded": "interest answered", "conflict": answer == "yes"}
+    if path == "/portal/api/sign":
+        try:
+            records["resolution"].sign("You", dt.now())
+        except Exception as refusal:
+            return {"refused": str(refusal)}
+        return {"signed": True, "status": records["resolution"].status()}
+    if path == "/portal/api/chair-action":
+        action = str(payload.get("action", ""))
+        request_id = str(payload.get("request", ""))
+        try:
+            record = records["chair_queue"].act(
+                request_id, action, dt.now(),
+                what_seen="the request, its attachments, and the four verification ticks")
+        except Exception as refusal:
+            return {"refused": str(refusal)}
+        return {"recorded": record.action, "request": record.request_id,
+                "undo_seconds": 15}
+    return {"error": f"no portal action at {path}"}
+
+
 def render_portal_page(path: str) -> str:
     """The portal's demo pages — the spec's own example state, fed by the
     kernels wherever a kernel exists."""
@@ -290,11 +347,22 @@ def render_portal_page(path: str) -> str:
                                    "when": "in 26 days",
                                    "detail": "[Place] and Teams"})
     if path == "/portal/sign":
-        from ..resolutions import demo_resolution
-        return render_signing(demo_member(), demo_resolution(), access=demo_access_member())
+        return render_signing(demo_member(), portal_records()["resolution"],
+                              access=demo_access_member())
     if path == "/portal/approve":
-        from ..chair_queue import demo_queue
-        return render_chair_approval(demo_member(chair=True), demo_queue().items[0])
+        queue = portal_records()["chair_queue"]
+        acted = {a.request_id: a for a in queue.actions if not a.undone}
+        open_items = [i for i in queue.items if i.request.request_id not in acted]
+        if not open_items:
+            from .surfaces.portal import portal_chrome
+            done = acted[list(acted)[-1]] if acted else None
+            detail = (f'<p class="note">You {done.action}d it — recorded with what you saw and '
+                      'when, reported to the CEO today.</p>' if done else "")
+            return portal_chrome(demo_member(chair=True),
+                                 '<h1>Nothing waiting</h1><div class="card"><p>The queue is empty — '
+                                 'the honest state, not a placeholder.</p></div>' + detail,
+                                 current_tab="Home")
+        return render_chair_approval(demo_member(chair=True), open_items[0])
     if path == "/portal/paper":
         paper = {"crumb": "Board meeting · January 19 · Agenda item 7 · Paper 7 of 9",
                  "title": "Group finance report",

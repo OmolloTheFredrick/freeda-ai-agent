@@ -30,6 +30,7 @@ def render_signing(member: MemberContext, resolution: WrittenResolution,
     status = resolution.status()
     may_sign = may(access, "sign") if access is not None else True
     conflicted = (access is not None and resolution.resolution_id in access.declared_conflicts)
+    viewer = next((sg for sg in resolution.signatories if sg.name == "You"), None)
     attachments = " · ".join(
         f'<a href="#doc">{escape(label)} ({pages} page{"s" if pages != 1 else ""})</a>'
         for label, pages in resolution.attachments)
@@ -43,12 +44,9 @@ def render_signing(member: MemberContext, resolution: WrittenResolution,
         f'<p>{escape(resolution.text)}</p>'
         f'<p>{attachments}</p>'
         '<div class="conflict-check">Before you sign: do you have an interest in this matter? '
-        '<b>No</b> · <a href="#declare">Yes, declare it</a></div>'
-        + ('<p class="note">You are excluded from this resolution — your declared conflict '
-           'is on record.</p>' if conflicted else
-           '<button class="b dk" data-action="sign">Sign electronically</button> '
-           if may_sign else
-           '<p class="note">Your role does not sign resolutions — you can read and comment.</p>')
+        '<button class="b sm" data-interest="no">No</button> '
+        '<button class="b sm" data-interest="yes">Yes, declare it</button></div>'
+        + signing_controls(viewer, may_sign, conflicted)
         + '<button class="b">Add a comment</button>'
         '<p class="note">Signing opens the electronic signature service. Your signature is recorded '
         'with the date and time; you get a copy by email.</p></div>')
@@ -66,6 +64,23 @@ def render_signing(member: MemberContext, resolution: WrittenResolution,
     return portal_chrome(member, content, current_tab="Home")
 
 
+def signing_controls(viewer, may_sign: bool, conflicted: bool) -> str:
+    """What the signing area shows depends on the record, in this order:
+    excluded for a declared conflict; a role that does not sign; already
+    signed; the question unanswered so the button stays asleep; awake."""
+    if conflicted or (viewer is not None and viewer.conflict_declared):
+        return ('<p class="note">You are excluded from this resolution — your declared conflict '
+                'is on record.</p>')
+    if not may_sign:
+        return '<p class="note">Your role does not sign resolutions — you can read and comment.</p>'
+    if viewer is not None and viewer.signed:
+        return '<p><span class="p ok">Signed</span> your signature is recorded with the date and time.</p>'
+    if viewer is not None and not viewer.interest_answered:
+        return ('<button class="b dk" disabled>Sign electronically</button> '
+                '<span class="note">the conflict question comes first</span> ')
+    return '<button class="b dk" data-action="sign">Sign electronically</button> '
+
+
 def render_chair_approval(member: MemberContext, item: ChairQueueItem) -> str:
     """The chair approval card: the request on the left, the verification
     ticks on the right — checked before it came to you."""
@@ -78,9 +93,9 @@ def render_chair_approval(member: MemberContext, item: ChairQueueItem) -> str:
     links = " ".join(f'<a href="#doc">{escape(a)}</a>' for a in r.attachments)
     request_card = (
         '<div class="card"><h2>The request</h2>' + rows + f'<p>{links}</p>'
-        '<button class="b dk" data-action="approve">Approve</button> '
-        '<button class="b" data-action="edit">Edit</button> '
-        '<button class="b" data-action="reject">Reject</button>'
+        f'<button class="b dk" data-chair-action="approve" data-request="{escape(item.request.request_id)}">Approve</button> '
+        f'<button class="b" data-chair-action="edit" data-request="{escape(item.request.request_id)}">Edit</button> '
+        f'<button class="b" data-chair-action="reject" data-request="{escape(item.request.request_id)}">Reject</button>'
         '<p class="note">You have 15 seconds to undo. Your approval is recorded with what you saw '
         'and when; that record is your sign-off. It is reported to the CEO the same day.</p></div>')
     ticks = "".join(f'<p><span class="tick">&#10003;</span>{escape(check)}</p>' for check in item.checks)

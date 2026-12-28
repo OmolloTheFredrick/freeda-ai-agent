@@ -80,6 +80,7 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
         "/p/my-office/board-committee-meetings/committee-quarterly-meetings":
             board_checklist_content(state_root, "committee"),
         "/p/governance/people-hr/payroll": payroll_content(state_root),
+        "/p/governance/procurement/orders-contracts": procurement_content(state_root),
         "/p/governance/group-finance-after-the-erp/payments-to-approve": payments_content(state_root),
     }
 
@@ -159,6 +160,16 @@ def render_process_stepper(steps, states, label, colour):
     return render_stepper(
         [{"name": step, "state": states.get(step, "not-started")} for step in steps],
         colour=colour, label=label)
+
+
+def procurement_content(state_root: Path) -> str:
+    """The orders-and-contracts page: the five derived steps, honestly empty —
+    no procurement case is open in the demo, and the bar says so."""
+    states: dict = {}
+    content = render_process_stepper(PROCUREMENT_STEPS, states, "Procurement", "var(--amber)")
+    return (f'<section class="subpage-content" data-content="procurement">{content}'
+            '<p class="empty-note">Nothing is being procured — the steps fill when a real '
+            'request opens, not before.</p></section>')
 
 
 def payroll_content(state_root: Path) -> str:

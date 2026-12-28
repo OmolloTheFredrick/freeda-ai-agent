@@ -105,3 +105,74 @@ def test_reader_tools_are_live_not_dead():
     assert "ln-change" in html and "portal.js" in html
     js = open("core/freeda_core/ihsan_personas/ui/static/portal.js").read()
     assert "highlight-armed" in js and "ln-change" in js
+
+
+# ---- the signing and approving posts are the kernels, not theatre
+@pytest.fixture(autouse=False)
+def fresh_portal():
+    from freeda_core.ihsan_personas.ui.server import _PORTAL_RECORDS
+    _PORTAL_RECORDS.clear()
+    yield
+    _PORTAL_RECORDS.clear()
+
+
+def test_the_sign_button_sleeps_until_the_question_is_answered(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    html = render_portal_page("/portal/sign")
+    assert "disabled" in html and "conflict question comes first" in html
+    assert 'data-interest="no"' in html and 'data-interest="yes"' in html
+
+
+def test_signing_without_answering_is_refused_by_the_kernel(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action
+    result = perform_portal_action("/portal/api/sign", {})
+    assert "conflict question" in result["refused"]
+
+
+def test_the_full_signing_flow_changes_the_record(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, render_portal_page
+    perform_portal_action("/portal/api/interest", {"answer": "no"})
+    result = perform_portal_action("/portal/api/sign", {})
+    assert result["signed"] and result["status"]["signed"] == 4
+    html = render_portal_page("/portal/sign")
+    assert "your signature is recorded" in html and "Who has signed · 4 of 5" in html
+
+
+def test_declaring_an_interest_excludes_without_a_button(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, render_portal_page
+    perform_portal_action("/portal/api/interest", {"answer": "yes"})
+    html = render_portal_page("/portal/sign")
+    assert "excluded from this resolution" in html and 'data-action="sign"' not in html
+
+
+def test_double_signing_is_refused(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action
+    perform_portal_action("/portal/api/interest", {"answer": "no"})
+    perform_portal_action("/portal/api/sign", {})
+    assert "already signed" in perform_portal_action("/portal/api/sign", {})["refused"]
+
+
+def test_chair_actions_land_in_the_queue_kernel(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, render_portal_page
+    result = perform_portal_action("/portal/api/chair-action",
+                                   {"action": "approve", "request": "trip-city2-feb"})
+    assert result["recorded"] == "approve" and result["undo_seconds"] == 15
+    html = render_portal_page("/portal/approve")
+    assert "Nothing waiting" in html            # the queue honestly empties
+    from freeda_core.ihsan_personas.ui.server import portal_records
+    from datetime import date
+    report = portal_records()["chair_queue"].ceo_report(date.today())
+    assert any(line["action"] == "approve" for line in report)   # the CEO hears the same day
+
+
+def test_a_non_action_is_refused_verbatim(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action
+    result = perform_portal_action("/portal/api/chair-action", {"action": "shred", "request": "x"})
+    assert "approve, edit or reject" in result["refused"]
+
+
+def test_the_procurement_stepper_is_on_its_page(tmp_path):
+    from freeda_core.ihsan_personas.ui.subpage_content import enrichments
+    content = enrichments(tmp_path, date(2026, 12, 28))
+    html = content["/p/governance/procurement/orders-contracts"]
+    assert "Nothing is being procured" in html and "Order and contract" in html

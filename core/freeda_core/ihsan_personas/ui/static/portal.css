@@ -40,3 +40,7 @@ body.highlight-armed .ln{cursor:crosshair}
 .ln-change{display:none;background:#fde8e8}
 .ln-change.shown{display:block}
 [data-highlight-tool].dk{background:var(--n);color:#fff}
+
+/* the sleeping button and the small answer buttons of the conflict question */
+.b:disabled{opacity:.45;cursor:not-allowed}
+.b.sm{padding:4px 10px;font-size:12.5px}
