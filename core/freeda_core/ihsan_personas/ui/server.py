@@ -79,14 +79,29 @@ def compose_calendar(loop: DailyLoop, today: date) -> str:
 def compose_pipeline(loop: DailyLoop, today: date) -> str:
     from .surfaces.pipeline import render_pipeline
     from .surfaces.project import ProjectData
+    # the mockup's own three rows — the spec's example state, verbatim
+    from freeda_core.ihsan_personas.items import Item
+    fish = ProjectData(name="[Fish processing plant]", stage="Screening",
+                       last_movement=today, on=today, sector="Fish processing",
+                       next_step="Your decision on the screening note", held_by="You",
+                       updated="December 23")
+    fish.items.append(Item(item_id="screen-note", function="investments",
+                           type_label="decision", title="Screening note decision",
+                           urgency="important", needs_ceo=True))
     projects = [
-        ProjectData(name="Fisheries JV", stage="Screening", last_movement=today, on=today,
-                    summary="Cold-chain fisheries pilot, Kismayo"),
-        ProjectData(name="Water utility", stage="Due diligence",
-                    last_movement=date.fromisoformat("2026-12-01"), on=today,
-                    summary="Peri-urban water distribution"),
+        fish,
+        ProjectData(name="[Fisheries joint venture]", stage="Due diligence",
+                    last_movement=date.fromisoformat("2026-12-10"), on=today,
+                    sector="Fisheries", next_step="Land title explained; site report",
+                    held_by="[Partner], [consultant]", updated="December 10"),
+        ProjectData(name="[Livestock feedlot]", stage="Identified",
+                    last_movement=today, on=today, sector="Livestock",
+                    next_step="First screen by December 31", held_by="Agent",
+                    updated="December 18"),
     ]
-    return render_pipeline(projects, declined=[{"name": "Mining concession", "reason": "excluded sector"}])
+    return render_pipeline(projects, declined=[{"deal": "Mining concession",
+                                                "reason": "excluded sector",
+                                                "date": "October 2026"}])
 
 
 _SETTINGS_STORE = None
@@ -104,6 +119,23 @@ def settings_store():
             store.add(setting)
         _SETTINGS_STORE = store
     return _SETTINGS_STORE
+
+
+def compose_speak(loop: DailyLoop, today: date) -> str:
+    """The speak page in its honest idle state: the microphone is here, the
+    listening is not — voice input arrives with the integration, and the page
+    says so rather than pretending to hear."""
+    from .surfaces.speak import render_speak_panel
+    from ..voice_loop import Glossary
+    return render_speak_panel(None, "idle", Glossary())
+
+
+def compose_record(loop: DailyLoop, today: date) -> str:
+    """The recording page opens where the spec says it opens: picking which
+    meeting this is — in-person only, because for Teams the agent joins by
+    itself."""
+    from .surfaces.recording import render_recording
+    return render_recording("pick-meeting")
 
 
 def compose_settings(loop: DailyLoop, today: date) -> str:
@@ -146,6 +178,8 @@ ROUTES = {
     "/calendar": compose_calendar,
     "/pipeline": compose_pipeline,
     "/settings": compose_settings,
+    "/speak": compose_speak,
+    "/record": compose_record,
     "/activity-log": compose_activity_log,
 }
 

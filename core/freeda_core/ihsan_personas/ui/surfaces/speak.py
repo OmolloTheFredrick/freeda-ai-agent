@@ -35,6 +35,9 @@ def render_speak_panel(request: VoiceRequest | None, state: str, glossary: Gloss
     if state not in SPEAK_STATES:
         raise ValueError(f"'{state}' is not a speak state")
     body = ""
+    if state == "idle":
+        body = ('<p class="mu">Press Speak and ask. Nothing is listening until you press — '
+                'the microphone is yours, never the room&#8217;s.</p>')
     if state == "listening":
         body = '<p class="listening" data-state="listening">Listening…</p>'
     elif state in ("read-back", "confirmed") and request is not None:

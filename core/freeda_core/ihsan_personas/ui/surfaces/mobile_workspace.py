@@ -63,8 +63,8 @@ def render_mobile_home(scan) -> str:
 <main class="mwrap">{body}</main>
 <nav class="mbar" data-bar="workspace">
 <a href="/m" class="on">Home</a>
-<a href="#speak" class="mspeak" data-speak="true">&#127908;<small>Speak</small></a>
-<a href="#record" data-record="true">Record</a>
-<a href="#more">More</a>
+<a href="/speak" class="mspeak" data-speak="true">&#127908;<small>Speak</small></a>
+<a href="/record" data-record="true">Record</a>
+<a href="/more">More</a>
 </nav>
 </body></html>"""

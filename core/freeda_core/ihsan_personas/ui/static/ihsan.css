@@ -403,3 +403,19 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 /* the band's primary action — heavy navy, top-right, only where real */
 .btn-primary { position: absolute; top: 16px; right: 22px; background: var(--navy, #12213a); color: #fff;
   border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 13px; cursor: pointer; }
+
+/* the pipeline stage strip — five stages, the empty ones dimmed */
+.stg{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}
+.stg>div{background:#fff;border:1px solid var(--line,#e3e7ef);border-radius:8px;padding:8px 10px}
+.stg>div.z{opacity:.45}
+.stg small{display:block;color:var(--mu,#5b6478);font-size:11px}
+.stg b{font-size:13px}
+.stg em{display:block;font-style:normal;font-size:18px;font-weight:600}
+.pipeline-table{width:100%;border-collapse:collapse;background:#fff}
+.pipeline-table th{text-align:left;font-size:12px;color:var(--mu,#5b6478);padding:8px 10px;border-bottom:1px solid var(--line,#e3e7ef)}
+.pipeline-table td{padding:10px;border-bottom:1px solid var(--line,#e3e7ef);vertical-align:top}
+.pipeline-table small{display:block;color:var(--mu,#5b6478)}
+.p{display:inline-block;border-radius:99px;font-size:12px;font-weight:600;padding:1px 9px}
+.p.r{background:#fbe4e4;color:#a11818}
+.p.ok{background:#e3f3e6;color:#17693a}
+.p.pu{background:#ece7fb;color:#4b2fae}

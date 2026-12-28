@@ -34,6 +34,10 @@ class ProjectData:
     must_be_true: list[str] = field(default_factory=list)
     decisions: list[dict] = field(default_factory=list)  # from the deal register
     summary: str = ""
+    sector: str = ""
+    next_step: str = ""
+    held_by: str = ""
+    updated: str = ""
 
     def stalled(self) -> bool:
         return (self.on - self.last_movement).days >= STALLED_AFTER_DAYS
