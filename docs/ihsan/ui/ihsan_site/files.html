@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Ihsan Fund · Files and documents</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;background:#f4f6fa;color:#111827}button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}a{color:#1b5fa8;font-weight:600;text-decoration:none}small{color:#5d6677;font-size:12.5px}:focus-visible{outline:2px solid #1b5fa8;outline-offset:2px}[hidden]{display:none!important}
+.g{--c:#0f6f58}.a{--c:#f0a020}.u{--c:#1b5fa8}
+header{background:#fff;border-bottom:1px solid #e3e7ee;padding:13px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}header h1{font-size:19px;margin:0 12px 0 0}#q{flex:1;min-width:200px;padding:11px 14px;border:1px solid #cfd6e2;border-radius:9px}
+.b,select{border:1px solid #cfd6e2;background:#fff;border-radius:8px;padding:8px 12px;font-weight:600}.dk{background:#111827;color:#fff;border-color:#111827}
+.app{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;gap:16px;padding:16px 20px 90px;align-items:start}
+#folders{display:flex;flex-direction:column;gap:3px}#folders button{border:0;background:none;text-align:left;padding:9px 11px;border-radius:7px;display:flex;justify-content:space-between;gap:8px}#folders button[aria-pressed=true]{background:#e4eefa;font-weight:700}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.head,.row{display:grid;grid-template-columns:minmax(0,1fr) 96px 80px 60px;gap:10px;align-items:center}.head{padding:0 12px 6px}.head button{border:0;background:none;text-align:left;padding:4px 0;font-weight:700;font-size:12.5px}
+.row{width:100%;text-align:left;background:#fff;border:1px solid #e3e7ee;border-left:4px solid var(--c);padding:10px 12px;margin-bottom:6px;border-radius:6px}.row[aria-current=true]{border-color:#111827;border-left-color:var(--c);background:#f0f4fa}.row b{display:block;overflow-wrap:anywhere}.row small{display:block}
+.p{background:#eef0f4;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:600;justify-self:start}.Approved,.Final{background:#dcf3e6;color:#176b45}.Draft{background:#fff0cc;color:#8a5300}
+h3{font-size:13px;margin:14px 0 6px}
+#pv{background:#fff;border:1px solid #e3e7ee;border-radius:12px;padding:16px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}#pv h2{font-size:17px;margin:8px 0 4px;overflow-wrap:anywhere}
+.page{border:1px solid #e3e7ee;border-radius:6px;padding:16px;margin:12px 0;white-space:pre-wrap;overflow:auto;max-height:340px;box-shadow:0 2px 8px #0001}.page img{max-width:100%}.page iframe{width:100%;height:310px;border:0}.page table{border-collapse:collapse;width:100%}.page td{border:1px solid #e3e7ee;padding:5px 8px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.x{display:none}
+@media(max-width:1100px){.app{grid-template-columns:minmax(0,1fr) 300px}#folders{grid-column:1/-1;flex-direction:row;overflow-x:auto}#folders button{white-space:nowrap}}
+.ic{width:34px;height:40px;flex:none;color:var(--t,#5d6677)}.ic text{font:700 6.5px Inter,sans-serif;fill:#fff}.nm{display:flex;gap:10px;align-items:center;min-width:0}.nm>span{min-width:0}img.ic{object-fit:cover;border-radius:4px}.none{text-align:center;white-space:normal}.none .ic{width:88px;height:104px;margin:8px auto;display:block}
+main{container-type:inline-size;min-width:0}#list,.row{min-width:0}
+@container (max-width:560px){.head{display:none}.row{grid-template-columns:auto auto 1fr;row-gap:6px}.row>:first-child{grid-column:1/-1}.row>:last-child{justify-self:end}}
+@media(max-width:900px){.app{display:block;padding:12px 12px 90px}#folders{flex-direction:row;overflow-x:auto;margin-bottom:10px}#folders button{white-space:nowrap}#pv{position:fixed;inset:0 0 0 auto;width:min(420px,100%);max-height:none;z-index:60;border-radius:0;display:none;box-shadow:-8px 0 30px #0003}#pv.open{display:block}.x{display:inline-block}}
+@media(max-width:600px){header{padding:12px}header h1{order:-1;width:100%}header>a{order:-2}#q{min-width:0;flex-basis:100%}#add{width:100%}.bar{display:grid;grid-template-columns:1fr 1fr}.bar>*{min-width:0;width:100%;min-height:44px}#pv{width:100%}}
+.th{width:52px;height:64px;flex:none;overflow:hidden;background:#fff;border:1px solid #cfd6e2;border-top:4px solid var(--t);border-radius:4px;padding:3px;font-size:4.5px;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere;display:block}img.ic{width:52px;height:64px}.nm>.w{flex:none;width:52px;display:flex;justify-content:center}
+#fold{background:#fff;border:1px solid #e3e7ee;border-radius:10px;margin-bottom:10px}summary{cursor:pointer;font-weight:700;padding:11px 14px;min-height:44px}#fold details{border-top:1px solid #e3e7ee}#fold details summary{font-weight:600;padding-left:24px}.opts{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 12px 24px}.opts button[aria-pressed=true]{background:#111827;color:#fff}.bar{display:none!important}
+.ic{width:44px;height:52px}img.ic{width:48px;height:52px}dl{display:grid;grid-template-columns:auto minmax(0,1fr);margin:0 0 12px}dt,dd{margin:0;padding:7px 0;border-top:1px solid #e9ecf2}dt{color:#5d6677;padding-right:14px}dd{font-weight:600;overflow-wrap:anywhere}
+</style></head><body>
+<header><a href="/">‹ Home</a><h1>Files and documents</h1><input id="q" type="search" aria-label="Search files" placeholder="Search names and contents"><button class="b dk" id="add">Add a file</button><input type="file" id="up" multiple hidden></header>
+<div class="app"><nav id="folders" aria-label="Folders"></nav><main>
+<details id="fold"><summary></summary><div id="groups"></div></details>
+<div class="bar"><select id="type" aria-label="Type"></select><select id="status" aria-label="Status"></select><select id="access" aria-label="Access"></select>
+<select id="sort" aria-label="Sort by"><option value="date">Sort: modified</option><option value="name">Sort: name</option><option value="type">Sort: type</option><option value="size">Sort: size</option><option value="mine">Sort: my order</option></select><button class="b" id="dir"></button>
+<select id="group" aria-label="Group by"><option value="">No grouping</option><option value="folder">Group by folder</option><option value="status">Group by status</option><option value="type">Group by type</option></select><button class="b" id="clear">Clear filters</button></div>
+<small id="count" role="status"></small><div class="head"><button data-s="name">Name</button><button data-s="date">Modified</button><button data-s="type">Type</button><button data-s="size">Size</button></div><div id="list"></div></main>
+<aside id="pv" aria-label="Preview"></aside></div>
+<script>
+var $=s=>document.querySelector(s),FN={g:'Investments',a:'Governance and operations',u:'My office'};
+/* name|folder|function|status|access|modified|KB|preview (sample data) */
+var F=`Screening note, [project].docx|Projects|g|Final|Confidential|12-24|84|Screening note\n\nSector: [sector]\nRisk: medium\nRecommendation: go to due diligence.
+Due diligence checklist.xlsx|Projects|g|Draft|Confidential|12-23|46|Item;Status\nAudited accounts;Missing\nLicences;Missing\nLand title;Disputed
+Document request to [partner].docx|Projects|g|Draft|Internal|12-24|22|Dear [Name],\n\nCould you please send the last two years of audited accounts and copies of your current licences by [date]?\n\nKind regards,\nDegan
+Endowment proposal, [foundation].pptx|Capital raising|g|Draft|Confidential|12-22|3200|Slide 1: The endowment\nSlide 2: What it funds\nSlide 3: The ask
+Water grant report, [donor].pdf|Capital raising|g|Draft|Internal|12-21|640|Progress on the water grant, with Durdur figures.
+Board pack, January 19.pdf|Board and committees|a|Draft|Restricted|12-23|5100|Agenda\n1. Minutes\n2. CEO report\n3. Finance\n4. Compliance\n5. Investment committee report
+Minutes, October board.docx|Board and committees|a|Approved|Restricted|11-02|96|Minutes of the October meeting.\nDecisions: [decision]
+Compliance calendar.xlsx|Compliance|a|Final|Internal|12-18|58|Item;Due\nLadhan annual return;Dec 27\nSkyview insurance;Jan 1\nBank resolution;Jan 3
+Terms of reference, [consultant].docx|People and HR|a|Draft|Confidential|12-24|38|Terms of reference\n\nSite visit for [project].
+Expense claim, Dubai trip.xlsx|Travel and expenses|u|Final|Confidential|12-23|31|Item;Amount\nFlights;[USD]\nHotel;[USD]
+Reply to [advisor].docx|Correspondence|u|Draft|Internal|12-22|18|Dear [advisor],\n\n[Draft reply on the matter]
+Ihsan brand guide.pdf|Communications|u|Approved|Public|09-14|2400|Logo, colours and type.`.split(/\n(?=[^\n|]+\|[^|\n]+\|[gau]\|)/).map((l,i)=>{var p=l.split('|');return{id:i,name:p[0],folder:p[1],fn:p[2],status:p[3],access:p[4],date:'2026-'+p[5],size:+p[6],text:p[7],type:p[0].split('.').pop().toUpperCase()}});
+var S={folder:'',sel:null,asc:false},order;
+try{order=JSON.parse(localStorage.getItem('ihsan-order'))}catch(e){}
+order=Array.isArray(order)?order:F.map(f=>f.id);
+var rank=f=>{var i=order.indexOf(f.id);return i<0?1e6+f.id:i};
+var el=(t,c,x)=>{var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+var size=k=>k>=1024?(k/1024).toFixed(1)+' MB':Math.max(1,Math.round(k))+' KB';
+var day=d=>new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+var TC={DOCX:'#1b5fa8',DOC:'#1b5fa8',XLSX:'#176b45',CSV:'#176b45',PPTX:'#b4530a',PDF:'#b42318'};
+function icon(f){if(f.url&&/^(PNG|JPE?G|GIF|WEBP)$/.test(f.type)){var im=el('img','ic');im.src=f.url;im.alt='';return im}
+var w=el('span');w.innerHTML='<svg class="ic" viewBox="0 0 34 40" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M5 2h17l8 8v28H5z M22 2v8h8"/><rect x="1" y="21" width="28" height="11" rx="2" fill="currentColor"/><text x="15" y="29" text-anchor="middle"></text></svg>';var v=w.firstChild;v.style.setProperty('--t',TC[f.type]||'#5d6677');v.querySelector('text').textContent=f.type.slice(0,4);return v}
+function options(){[['type','All types'],['status','All statuses'],['access','All access levels']].forEach(([k,all])=>{var s=$('#'+k),v=s.value;s.replaceChildren(new Option(all,''),...[...new Set(F.map(f=>f[k]))].sort().map(x=>new Option(x,x)));s.value=v})}
+function thumb(f){var w=el('span','w');w.append(icon(f));return w}
+var NAMES={type:'Type',status:'Status',access:'Access',sort:'Sort',group:'Group'};
+function fold(){var box=$('#groups'),on=['type','status','access'].filter(k=>$('#'+k).value).length;$('#fold>summary').textContent='Filters and sorting'+(on?' ('+on+' on)':'');
+Object.keys(NAMES).forEach(k=>{var d=$('#f-'+k);if(!d){d=el('details');d.id='f-'+k;d.name='filter';d.append(el('summary'),el('div','opts'));d.ontoggle=()=>{if(d.open)box.querySelectorAll('details').forEach(o=>{if(o!==d)o.open=false})};box.append(d)}
+var s=$('#'+k),o=d.lastChild;d.firstChild.textContent=NAMES[k]+': '+(s.selectedOptions[0]?.text.replace('Sort: ','')||'');
+o.replaceChildren(...[...s.options].map(op=>{var b=el('button','b',op.text.replace('Sort: ',''));b.setAttribute('aria-pressed',s.value==op.value);b.onclick=()=>{s.value=op.value;render();o.children[op.index].focus()};return b}));
+if(k=='sort'&&s.value!='mine'){var r=el('button','b',S.asc?'↑ Ascending':'↓ Descending');r.onclick=()=>{S.asc=!S.asc;render()};o.append(r)}});
+var c=$('#clear2');if(!c){c=el('button','b','Clear filters');c.id='clear2';c.style.margin='10px 14px';c.onclick=()=>$('#clear').click();box.after(c)}}
+function folders(){var n=$('#folders');n.replaceChildren();['',...new Set(F.map(f=>f.folder))].forEach(name=>{var b=el('button');b.append(el('span','',name||'All files'),el('small','',F.filter(f=>!name||f.folder==name).length));b.setAttribute('aria-pressed',S.folder==name);b.onclick=()=>{S.folder=name;render()};n.append(b)})}
+function shown(){var words=$('#q').value.toLowerCase().split(/\s+/).filter(Boolean),k=$('#sort').value;
+return F.filter(f=>(!S.folder||f.folder==S.folder)&&['type','status','access'].every(x=>!$('#'+x).value||f[x]==$('#'+x).value)&&words.every(w=>(f.name+' '+f.folder+' '+(f.text||'')).toLowerCase().includes(w))).sort((a,b)=>{if(k=='mine')return rank(a)-rank(b);var r=k=='size'?a.size-b.size:a[k].localeCompare(b[k]);return S.asc?r:-r})}
+function row(f){var b=el('button','row '+f.fn);b.dataset.id=f.id;b.setAttribute('aria-current',S.sel==f.id);var nm=el('span','nm'),n=el('span');nm.append(thumb(f),n);n.append(el('b','',f.name),el('small','',f.folder+' · '+f.access));b.append(nm,el('small','',day(f.date)),el('span','p '+f.status,f.status),el('small','',size(f.size)));nm.title=f.type+' file';b.onclick=()=>{S.sel=f.id;render();$('#pv').classList.add('open')};
+if($('#sort').value=='mine'){b.draggable=true;b.ondragstart=e=>e.dataTransfer.setData('text',f.id);b.ondragover=e=>e.preventDefault();b.ondrop=e=>{e.preventDefault();var from=+e.dataTransfer.getData('text');move(from,order.indexOf(f.id))}}return b}
+function move(id,to){F.forEach(f=>{if(!order.includes(f.id))order.push(f.id)});var i=order.indexOf(id);if(i<0||to<0||to>=order.length)return;order.splice(i,1);order.splice(to,0,id);try{localStorage.setItem('ihsan-order',JSON.stringify(order))}catch(e){}render()}
+function preview(){var p=$('#pv'),f=F[S.sel];p.replaceChildren();var x=el('button','b x','Close');x.onclick=()=>p.classList.remove('open');p.append(x);if(!f){p.append(el('small','','Choose a file to preview it.'));return}
+p.append(el('h2','',f.name));
+var page=el('div','page'),im;
+if(f.url&&f.type.match(/^(PNG|JPE?G|GIF|WEBP)$/)){im=el('img');im.src=f.url;im.alt=f.name;page.append(im)}
+else if(f.url&&f.type=='PDF'){var fr=el('iframe');fr.src=f.url;fr.title=f.name;page.append(fr)}
+else if(f.type=='XLSX'||f.type=='CSV'){var t=el('table');(f.text||'').split('\n').slice(0,100).forEach(l=>{var tr=t.insertRow();l.split(f.type=='CSV'?',':';').forEach(c=>tr.insertCell().textContent=c)});page.append(t)}
+else if(f.text)page.textContent=f.text;
+else{page.classList.add('none');page.append(icon(f),el('p','','No preview for '+f.type+' files.'+(f.url?' Download it to open.':'')))}
+p.append(page);
+var dl=el('dl'),meta=[['Type',f.type+' file'],['Size',size(f.size)],['Modified',new Date(f.date+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})],['Folder',f.folder],['Function',FN[f.fn]],['Status',f.status],['Access',f.access],['Agent can use it',f.status=='Draft'?'No, it is a draft':'Yes']],add=(k,v)=>dl.append(el('dt','',k),el('dd','',v));
+meta.forEach(m=>add(...m));if(im)im.onload=()=>add('Dimensions',im.naturalWidth+' × '+im.naturalHeight+' px');p.append(el('h3','','Details'),dl);
+var a=el('div','acts');if(f.url){var d=el('a','b','Download');d.href=f.url;d.download=f.name;a.append(d)}
+if($('#sort').value=='mine')[['Move up',-1],['Move down',1]].forEach(([l,n])=>{var b=el('button','b',l);b.onclick=()=>move(f.id,order.indexOf(f.id)+n);a.append(b)});p.append(a)}
+function render(){folders();fold();var k=$('#sort').value,g=$('#group').value,l=$('#list'),items=shown();$('#dir').hidden=k=='mine';$('#dir').textContent=S.asc?'↑ Ascending':'↓ Descending';l.replaceChildren();
+$('#count').textContent=items.length+' of '+F.length+' files'+(k=='mine'?' · drag to reorder, or select a file and use Move up or down':'');
+if(!items.length)l.append(el('p','','No files match. Try another word or clear the filters.'));
+(g?[...new Set(items.map(f=>f[g]))]:['']).forEach(v=>{if(g)l.append(el('h3','',v));items.filter(f=>!g||f[g]==v).forEach(f=>l.append(row(f)))});preview()}
+document.querySelectorAll('select').forEach(s=>s.onchange=render);$('#q').oninput=render;
+$('#dir').onclick=()=>{S.asc=!S.asc;render()};
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{var s=$('#sort');S.asc=s.value==b.dataset.s?!S.asc:b.dataset.s=='name'||b.dataset.s=='type';s.value=b.dataset.s;render()});
+$('#clear').onclick=()=>{['q','type','status','access'].forEach(i=>$('#'+i).value='');S.folder='';render()};
+$('#add').onclick=()=>$('#up').click();
+$('#up').onchange=async e=>{for(const file of e.target.files){var type=file.name.split('.').pop().toUpperCase(),n=F.length;F.push({id:n,name:file.name,folder:'Added now',fn:'u',status:'Draft',access:'Internal',date:new Date().toLocaleDateString('sv'),size:file.size/1024,type,url:URL.createObjectURL(file),text:/^(TXT|MD|CSV)$/.test(type)?(await file.text()).slice(0,20000):''});S.sel=n}e.target.value='';options();render()};
+options();if(innerWidth>900)S.sel=(shown()[0]||{}).id;render();
+</script><script src="nav.js"></script></body></html>
