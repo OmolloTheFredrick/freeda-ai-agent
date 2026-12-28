@@ -12,6 +12,50 @@ Every task cites its source section so nothing can be silently dropped.
 
 ---
 
+## Implementation status, 2026-12-28 (commit fb161d9, branch feat/ihsan-master-plan)
+
+**410 tests green** across 35 ihsan test files. Built so far, all offline and deterministic:
+
+**Kernel (control plane, complete as designed):** authority matrix service; approval
+routes as state machines with enforcement checks inside steps; release gate (routed
+artifacts cannot escape on one approval); escalation engine (2+2+2 working days,
+late-item urgency movement, nothing leaves Critical except by the CEO); chase service
+(external chases are approval-gated drafts, audited by id only); unified item model
+(five status words, Needs-you bands, counts nest); payments machinery (vetting records,
+typed blocks, signatory rules); scan cycle + daily loop (persisted, one-list invariant);
+approval UX (15-second undo window, review panel, same-day chair reporting); voice loop
+(repeat-back, unconfirmed names block acting, no override); email rules (four buckets,
+unknown-sender controls); safety screening (complete text-detectable Workflows §8 table,
+flags never copy sensitive text); interactions layer (the four card actions wired to
+routes, undo windows, chair reports and the item store — `flush_ready` is the only door
+anything leaves through).
+
+**Controlled inventory:** all 67 skills and 37 registers schema-valid and cross-wired
+(decision 0254: extraction findings; decision 0255: wave-2/4 register design). The 14
+originally missing skills were extracted from the persona docs; wave-2/4 systems of
+record designed rather than invented.
+
+**Surfaces (state-to-HTML renderers, each with a validator encoding its spec contract):**
+design-system contract; laptop home; full menu shell (EA 27-subpage count resolved
+against the subpages OCR enumeration); phone shell + More screen; the three function
+main pages (EA/IA/CoS — including the six-dot memo route and the CoS one-time
+setting-up card); the review panel (full draft visible, approve-all is a panel never
+a blind batch); project page + pipeline table; payments surface (blocks in plain words,
+never releases); Speak panel (exactly one microphone); board portal home + For-you list
+(one button per item, minutes never voted) and the nine-paper pack in fixed order.
+
+**Not yet built:** the handler long tail (~59 skills exist in prototype or no form);
+live integrations (M365, the model, e-signature, bank); the remaining designed pages
+(calendar, meeting-day mode, My documents, compliance calendar, the EA subpage tail);
+the W15 trial harness against real users. Everything merged is offline-deterministic;
+nothing sends, signs or releases.
+
+**Test command:** `PYTHONPATH=core:. <venv>/python -m pytest tests/test_ihsan*.py` —
+whole-tree collection hits unrelated pre-existing `FISH_AUDIO_TOKEN` import errors in
+non-ihsan tests.
+
+---
+
 ## 1. Source documents
 
 ### 1.1 Word documents (converted to `client-pack/`)
