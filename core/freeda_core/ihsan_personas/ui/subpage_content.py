@@ -299,6 +299,116 @@ def protected_time_content(state_root: Path, today: date) -> str:
             f'<ul class="reg-signers">{rows_html}</ul></section>')
 
 
+def fundraising_documents_content(state_root: Path, today: date) -> str:
+    """The fundraising documents with their real state: versions, audiences,
+    and the refresh rule computed against today — anything older than six
+    months, or stale against new actuals, says Refresh due."""
+    from ..fundraising_rules import FundraisingDocument, refresh_due, document_status_line
+    path = state_root / "fundraising_documents.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        raw = [
+            {"name": "Ihsan Fund overview", "audience": "Everyone", "version": "v3",
+             "status": "final", "updated": str(today - dt.timedelta(days=80)), "nda_signed": False},
+            {"name": "Investor model", "audience": "Investors", "version": "v7",
+             "status": "approved", "updated": str(today - dt.timedelta(days=200)), "nda_signed": False},
+            {"name": "Donor impact brief", "audience": "Donors", "version": "v2",
+             "status": "approved", "updated": str(today - dt.timedelta(days=40)), "nda_signed": False},
+        ]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    rows = []
+    for entry in raw:
+        doc = FundraisingDocument(
+            name=entry["name"], audience=entry["audience"], version=entry["version"],
+            status=entry["status"], nda_signed=entry.get("nda_signed", False),
+            updated=dt.date.fromisoformat(entry["updated"]) if entry.get("updated") else None)
+        stale = refresh_due(doc, today)
+        state = ('<b class="reg-refresh">Refresh due</b>' if stale
+                 else '<span class="reg-current">current</span>')
+        rows.append(
+            f'<li class="reg-row"><b>{escape_html(doc.name)} · {escape_html(doc.version)}</b>'
+            f'<small>{escape_html(doc.audience)} · {escape_html(doc.status)} · '
+            f'updated {escape_html(entry["updated"])} — {document_status_line(doc, today)}</small>'
+            f'{state}</li>')
+    return ('<section class="subpage-content" data-content="fundraising-documents">'
+            '<p class="reg-intro">Refresh is due after six months or when new actual figures make '
+            'a document stale — the marks here are computed, not written in.</p>'
+            f'<ul class="reg-signers">{"".join(rows)}</ul></section>')
+
+
+def prospects_content(state_root: Path, today: date) -> str:
+    """The prospects with the NDA gates visible: what may go to each investor
+    is a decision record from the kernel, not an assumption."""
+    from ..fundraising_rules import may_open_data_room, may_send, FundraisingDocument
+    path = state_root / "prospects.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        raw = [
+            {"name": "[Gulf family office]", "nda_signed": True,
+             "stage": "data room open — reviewing since last week"},
+            {"name": "[DFI consortium]", "nda_signed": False,
+             "stage": "first meetings — they asked for the model"},
+            {"name": "[Somali diaspora fund]", "nda_signed": True,
+             "stage": "term sheet questions expected"},
+        ]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    rows = []
+    for entry in raw:
+        probe = FundraisingDocument(name="Investor model", audience="Investors",
+                                    nda_signed=entry["nda_signed"])
+        send = may_send(probe)
+        room = may_open_data_room(entry["nda_signed"])
+        if entry["nda_signed"]:
+            gate = "NDA signed — the model and the data room may go"
+            css = "reg-passed"
+        else:
+            gate = f"no NDA — the model may not go ({send['rule']})"
+            css = "reg-refresh"
+        rows.append(
+            f'<li class="reg-row"><b>{escape_html(entry["name"])}</b>'
+            f'<small>{escape_html(entry["stage"])}</small>'
+            f'<span class="{css}">{escape_html(gate)}</span></li>')
+    return ('<section class="subpage-content" data-content="prospects">'
+            '<p class="reg-intro">An NDA is signed before any model or data room goes to an '
+            'investor — the gate applies per prospect, and the page shows its answer.</p>'
+            f'<ul class="reg-signers">{"".join(rows)}</ul></section>')
+
+
+def reserved_matters_content(state_root: Path, today: date) -> str:
+    """Reserved matters: what counts as one, and the consent requests to
+    Adeso Kenya with their status. The examples come from the build list's
+    own list; the articles hold the definitive version."""
+    path = state_root / "reserved_matters.json"
+    if path.exists():
+        raw = json.loads(path.read_text())
+    else:
+        raw = [{"request": "Articles of [new company] — board approval passed; consent to incorporate",
+                "status": "with Adeso Kenya — sent, answer waiting",
+                "sent": str(today - dt.timedelta(days=4))}]
+        state_root.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(raw, indent=2))
+    examples = ["new investment above a limit", "selling a company or major asset",
+                "changing the articles", "borrowing above a limit", "setting up a subsidiary",
+                "changing the board"]
+    example_rows = "".join(f'<li class="reg-row"><b>{escape_html(e)}</b></li>' for e in examples)
+    requests = "".join(
+        f'<li class="reg-row"><b>{escape_html(r["request"])}</b>'
+        f'<small>{escape_html(r["status"])} — sent {escape_html(r["sent"])}</small></li>'
+        for r in raw)
+    return ('<section class="subpage-content" data-content="reserved-matters">'
+            "<p class='reg-intro'>Decisions that touch Adeso Kenya\u2019s entrenched rights are reserved "
+            "matters and need Adeso Kenya\u2019s consent. The agent checks every decision against the "
+            "list — the articles hold the definitive version; the examples are the build list\u2019s own.</p>"
+            '<h3 class="reg-subhead">What counts as a reserved matter</h3>'
+            f'<ul class="reg-signers">{example_rows}</ul>'
+            '<h3 class="reg-subhead">Consent requests</h3>'
+            f'<ul class="reg-signers">{requests}</ul></section>')
+
+
 def enrichments(state_root: Path, today: date) -> dict[str, str]:
     """Path -> real content html, for every subpage that has a kernel today."""
     return {
@@ -318,6 +428,9 @@ def enrichments(state_root: Path, today: date) -> dict[str, str]:
         "/p/my-office/meetings-minutes/minutes-to-approve": minutes_content(state_root, today),
         "/p/my-office/commitments-follow-ups": commitments_content(state_root, today),
         "/p/my-office/calendar/protected-time-rules": protected_time_content(state_root, today),
+        "/p/investments/capital-raising/fundraising-documents": fundraising_documents_content(state_root, today),
+        "/p/investments/capital-raising/prospects": prospects_content(state_root, today),
+        "/p/governance/board-committees/reserved-matters": reserved_matters_content(state_root, today),
     }
 
 

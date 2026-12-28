@@ -89,3 +89,34 @@ def test_seeded_state_persists_as_real_state(tmp_path):
     first = minutes_content(tmp_path, TODAY)
     second = minutes_content(tmp_path, TODAY)
     assert first == second
+
+def test_fundraising_refresh_marks_are_computed_not_written(tmp_path):
+    """The investor model seeded 200 days old must say Refresh due; the
+    40-day donor brief must not — the marks are the kernel's arithmetic."""
+    from freeda_core.ihsan_personas.ui.subpage_content import fundraising_documents_content
+    html = fundraising_documents_content(tmp_path, TODAY)
+    model_row = html.split("Investor model")[1][:400]
+    assert "Refresh due" in model_row
+    brief_row = html.split("Donor impact brief")[1][:400]
+    assert "Refresh due" not in brief_row and "current" in brief_row
+
+
+def test_prospect_gates_are_decision_records(tmp_path):
+    from freeda_core.ihsan_personas.ui.subpage_content import prospects_content
+    html = prospects_content(tmp_path, TODAY)
+    # the prospect without an NDA shows the rule, not just a red mark
+    assert "an investor model never leaves before the NDA is signed" in html   # the kernel's rule
+    assert "An NDA is signed before any model or data room goes" in html       # the build list's, in the intro
+    assert "may not go" in html
+    assert "NDA signed — the model and the data room may go" in html
+
+
+def test_reserved_matters_carry_the_examples_and_the_consent_request(tmp_path):
+    from freeda_core.ihsan_personas.ui.subpage_content import reserved_matters_content
+    html = reserved_matters_content(tmp_path, TODAY)
+    for example in ("new investment above a limit", "setting up a subsidiary", "changing the board"):
+        assert example in html
+    # honesty about authority: the examples are the build list's, the articles are definitive
+    assert "articles hold the definitive version" in html
+    # the consent request is coherent with the establishment tracker's state
+    assert "with Adeso Kenya" in html
