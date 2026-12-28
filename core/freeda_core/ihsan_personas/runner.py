@@ -23,6 +23,7 @@ from .workflow_cos import register_handlers as register_cos_handlers
 from .workflow_wave1 import register_handlers as register_wave1_handlers
 from .workflow_wave2 import register_handlers as register_wave2_handlers
 from .workflow_wave2b import register_handlers as register_wave2b_handlers
+from .workflow_wave2c import register_handlers as register_wave2c_handlers
 from .workflow_platform import run_phase0, run_phase1, run_phase2, run_phase8
 
 
@@ -60,6 +61,7 @@ class PrototypeContext:
         register_wave1_handlers(engine)
         register_wave2_handlers(engine)
         register_wave2b_handlers(engine)
+        register_wave2c_handlers(engine)
         loop = DailyLoop(root / "loop")
         return cls(root, controlbook, audit, authority, registers, plane, personas, engine, loop)
 
