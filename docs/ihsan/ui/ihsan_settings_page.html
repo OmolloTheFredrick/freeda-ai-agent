@@ -38,6 +38,11 @@ dialog ol,dialog ul{padding-left:20px;margin:8px 0}dialog li{margin:6px 0}dialog
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--dk);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw}#toast.on{opacity:1}
 @media(max-width:1000px){.lay{grid-template-columns:1fr}.sl{position:static}.sl nav{display:flex;overflow-x:auto;gap:4px}.sl nav a{white-space:nowrap}.row{grid-template-columns:1fr 120px}.row .v{grid-column:1;grid-row:2}.row .a{grid-row:1;grid-column:2}}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{position:fixed;z-index:20;left:0;width:240px;transform:translateX(-100%);transition:transform .2s}.side.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}#menu{display:inline-flex}.top{flex-wrap:wrap;padding:12px 14px}.srch{order:9;flex:1 1 100%}.dt{display:none}.pg{padding:14px}.sec{padding:16px}}
+/* responsive */
+.band{flex-wrap:wrap}.lay,.sl{min-width:0}.sl nav{-webkit-overflow-scrolling:touch;scrollbar-width:none}.sl nav::-webkit-scrollbar{display:none}.who{max-width:100%;white-space:normal}.leg .who{line-height:1.3}
+@media(max-width:1000px){.lay{grid-template-columns:minmax(0,1fr)}.sl nav{padding:6px}.row .n,.row .v{min-width:0}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.top{position:static}}
+@media(max-width:600px){.top{gap:8px}.top .b{padding:8px 12px}.band{padding:14px 16px}.band h1{font-size:21px}.sec{padding:14px}.row{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:start}.row .n{grid-column:1;grid-row:1}.row .v{grid-column:1;grid-row:2}.row .a{grid-column:2;grid-row:1 / span 2;align-self:start;padding-top:2px}}
 </style>
 </head>
 <body>
@@ -49,7 +54,7 @@ dialog ol,dialog ul{padding-left:20px;margin:8px 0}dialog li{margin:6px 0}dialog
 <a href="ihsan_executive_assistant_pages.html#tasks" style="font-weight:600"><span><i class="sq" style="background:#1d5fb0"></i>My office (EA)<i class="dot"></i></span><span class="ar">▶</span></a>
 <a href="#" data-t="Files and documents is not part of this design set." style="margin-top:8px"><span>Files and documents</span><span class="ar">↗</span></a>
 <a href="#" id="actlog">Activity log</a><a href="#settings" class="on">Settings</a></nav>
-<div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#" id="help2">Help and tour</a></div></aside>
+<div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#" id="help2">Help and tour</a><br><a href="demos.html">← All demos</a></div></aside>
 <main>
 <div class="top"><button class="b" id="menu" aria-label="Menu">☰</button>
 <div class="srch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" aria-label="Search or ask" placeholder="Search or ask: When is the board meeting?"></div>
@@ -172,9 +177,12 @@ $('#q').addEventListener('keydown',function(e){if(e.key==='Enter'){$('#ss').valu
 document.addEventListener('click',function(e){var t=e.target,x;
  if(x=t.closest('[data-change]')){var id=x.dataset.change;if(id==='crit'){openChange('2-0-3')}else if(find(id)[0]==='What counts as Critical'){$('#crit').showModal()}else openChange(id);return}
  if(x=t.closest('[data-close]')){x.closest('dialog').close();return}
- if(x=t.closest('[data-t]')){e.preventDefault();toast(x.dataset.t);return}
+ if(x=t.closest('[data-t]')){e.preventDefault();toast(x.dataset.t);if(t.closest('#side')&&innerWidth<=900)$('#side').classList.remove('open');return}
  if(x=t.closest('[data-sec]')){$$('#sn a').forEach(function(a){a.classList.toggle('on',a===x)});return}
- if(t.closest('#menu')){$('#side').classList.toggle('open')}});
+ if(t.closest('#menu')){$('#side').classList.toggle('open');return}
+ if(t.closest('.side a')&&innerWidth<=900)$('#side').classList.remove('open');
+ if(innerWidth<=900&&!t.closest('#side')&&$('#side').classList.contains('open'))$('#side').classList.remove('open')});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#side').classList.remove('open')});
 if('IntersectionObserver' in window){var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){var i=en.target.id.slice(1);$$('#sn a').forEach(function(a){a.classList.toggle('on',a.dataset.sec===i)})}})},{rootMargin:'-90px 0px -65% 0px'});$$('.sec').forEach(function(s){io.observe(s)})}
 $$('#sn a')[0].classList.add('on');
 })();

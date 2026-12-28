@@ -76,12 +76,25 @@ ol.n{margin:6px 0;padding-left:20px}ol.n li{margin:6px 0}.g3{display:grid;grid-t
 .big{font-size:20px;font-weight:700}.ok3{color:var(--ok);font-weight:600}
 @media(max-width:1100px){.cal5{grid-template-columns:repeat(2,minmax(0,1fr))}.g3,.g2,.bg4,.rl2{grid-template-columns:1fr}}
 .pi{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line)}.pi .p{flex:none;height:fit-content}
+/* responsive */
+.cols,.pc,.stack,.card,.g2,.g3,.bg4,.cal5,.rl2{min-width:0}
+.cols>*,.pc>*,.g2>*,.g3>*,.bg4>*,.cal5>*,.rl2>*,.stack>*{min-width:0}
+.ph{flex-wrap:wrap;gap:6px 12px}.tt{flex-wrap:wrap;gap:4px 16px}.chips{flex-wrap:wrap}.lgd{flex-wrap:wrap}
+.it .tx,.kv span,.kv b{overflow-wrap:anywhere}.tw{-webkit-overflow-scrolling:touch}
+.card .tw{padding:0;border:0;border-radius:0;background:transparent}
+.tc{flex-wrap:wrap}.tc .ac{flex-wrap:wrap}.cg{flex-wrap:wrap}.cg .r{white-space:normal;flex-wrap:wrap}.dc .hh{flex-wrap:wrap}.sp5{max-width:100%}
+@media(max-width:1100px){.cols,.pc,.g2,.g3,.rl2{grid-template-columns:minmax(0,1fr)}.sts,.bc{grid-template-columns:repeat(2,minmax(0,1fr))}.sts.t3{grid-template-columns:repeat(3,minmax(0,1fr))}.bg4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.top{position:static}}
+@media(max-width:640px){.sts,.sts.t3,.bc,.bg4,.cal5,.g2,.g3,.rl2{grid-template-columns:minmax(0,1fr)}.pg{padding:12px}.card{padding:14px}.grp{padding:12px}.band{padding:14px 16px}.band h1{font-size:22px}.it{gap:8px 10px}.it .ty{order:1}.it .due{order:2;margin-left:auto;min-width:0}.it .tx{order:3;flex:1 1 100%}.it>.b{order:4;margin-left:auto}.rt{flex-wrap:wrap}.rt p{flex:1 1 100%;order:3}.kv{flex-wrap:wrap}.kv b{text-align:left}.top{gap:8px}.top .b{padding:8px 12px}table{min-width:520px}.tw{padding:12px}}
+@media(max-width:380px){.band h1{font-size:20px}.bx button{min-width:64px;padding:6px 12px}}
+
+@media(max-width:640px){.top{gap:6px}.top .b{padding:7px 10px;font-size:13px}.av{width:30px;height:30px;font-size:11px}}
 </style>
 </head>
 <body>
 <div class="app">
 <aside class="side" id="side"><div class="org"><div class="lg">I</div><div><b>Ihsan Fund</b><span>Agent workspace</span></div></div><nav class="nv" id="nv"></nav>
-<div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#help" id="help">Help and tour</a></div></aside>
+<div class="foot">Backup approver: committee chair (payments: board chair)<br><a href="#help" id="help">Help and tour</a><br><a href="demos.html">← All demos</a></div></aside>
 <main>
 <div class="top"><button class="b" id="menu" aria-label="Menu">☰</button>
 <div class="srch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" aria-label="Search or ask"></div>
@@ -347,7 +360,9 @@ document.addEventListener('click',function(e){var t=e.target,x;
  if(x=t.closest('[data-draft]')){x.closest('.dc').style.display='none';toast(x.dataset.draft);return}
  if(x=t.closest('[data-t]')){e.preventDefault();toast(x.dataset.t);return}
  if(t.closest('#menu')){$('#side').classList.toggle('open');return}
- if(t.closest('.side a')&&innerWidth<=900)$('#side').classList.remove('open')});
+ if(t.closest('.side a')&&innerWidth<=900)$('#side').classList.remove('open');
+ if(innerWidth<=900&&!t.closest('#side')&&$('#side').classList.contains('open'))$('#side').classList.remove('open')});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')$('#side').classList.remove('open')});
 render();
 })();
 </script>

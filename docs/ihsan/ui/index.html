@@ -1,89 +1,30 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Ihsan Fund · Agent workspace demo</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-:root{--ink:#141a2b;--mu:#5b6478;--line:#e3e7ef;--bg:#f4f6fb;--navy:#0f1d55;--ia:#0f6f58;--cos:#f0a020;--ea:#1d5fb0}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
-header{background:var(--navy);color:#fff;padding:34px 24px 38px}
-header .wrap,main{max-width:1080px;margin:auto}
-.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#aebbe6;margin:0 0 8px}
-h1{margin:0 0 8px;font-size:32px;line-height:1.15;letter-spacing:-.02em}
-header p{margin:0;max-width:680px;color:#dbe2fa;font-size:15px}
-main{padding:28px 24px 56px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:16px}
-.card{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;text-decoration:none;color:inherit;transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease;position:relative;overflow:hidden}
-.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent)}
-.card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(15,29,85,.10);border-color:#cfd6e2}
-.tag{display:inline-block;align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,white);border-radius:99px;padding:3px 9px;margin-bottom:12px}
-.card h2{margin:0 0 6px;font-size:18px;line-height:1.25}
-.card p{margin:0 0 16px;color:var(--mu);font-size:13.5px;flex:1}
-.meta{font-size:12px;color:var(--mu);border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.open{color:var(--accent);font-weight:600;white-space:nowrap}
-.ia{--accent:var(--ia)} .cos{--accent:var(--cos)} .ea{--accent:var(--ea)} .portal{--accent:var(--navy)} .rec{--accent:#b3221a} .set{--accent:#4a3aa7}
-footer{margin-top:26px;font-size:12.5px;color:var(--mu);line-height:1.6}
-.note{background:#eef1fa;border:1px solid #d8def0;border-radius:10px;padding:12px 15px;margin:0 0 20px;font-size:13px;color:#36405a}
-@media(max-width:600px){header{padding:26px 18px 30px}h1{font-size:26px}main{padding:20px 16px 44px}}
-</style>
-</head>
-<body>
-<header>
-  <div class="wrap">
-    <p class="eyebrow">Ihsan Fund · Design prototype</p>
-    <h1>Agent workspace &amp; board portal</h1>
-    <p>Interactive previews of the Executive Assistant, Investment Analyst, Chief of Staff, board portal, meeting recording and settings designs.</p>
-  </div>
-</header>
-<main>
-  <p class="note"><b>Prototype only.</b> Names, deals and figures in brackets are placeholders. Buttons show preview messages or navigate between screens; nothing is sent, saved or connected to a backend.</p>
-  <div class="grid">
-    <a class="card ia" href="ihsan_investment_analyst_pages.html#tasks">
-      <span class="tag">Investments</span>
-      <h2>Investment Analyst</h2>
-      <p>Tasks, pipeline, project pages with the six detail tabs, active holdings, performance and impact, portfolio value, and capital raising.</p>
-      <span class="meta"><span>15 screens</span><span class="open">Open workspace →</span></span>
-    </a>
-    <a class="card ea" href="ihsan_executive_assistant_pages.html#tasks">
-      <span class="tag">My office</span>
-      <h2>Executive Assistant</h2>
-      <p>Tasks, calendar, meetings and minutes, board and committee meetings, email, commitments, contacts, travel and communications.</p>
-      <span class="meta"><span>28 screens</span><span class="open">Open workspace →</span></span>
-    </a>
-    <a class="card cos" href="ihsan_chief_of_staff_pages.html#main">
-      <span class="tag">Governance &amp; operations</span>
-      <h2>Chief of Staff</h2>
-      <p>Tasks plus Companies, compliance, board and committees, registers, risks, advisors and declarations of interest.</p>
-      <span class="meta"><span>20 screens</span><span class="open">Open workspace →</span></span>
-    </a>
-    <a class="card portal" href="ihsan_board_portal.html#home">
-      <span class="tag">Board &amp; committees</span>
-      <h2>Board portal</h2>
-      <p>The member view: board pack, meetings, messages, governance library and member actions. Includes previews as chair, IC chair, CFO and on meeting day.</p>
-      <span class="meta"><span>17 views</span><span class="open">Open portal →</span></span>
-    </a>
-    <a class="card rec" href="ihsan_recording_meetings.html">
-      <span class="tag">Meetings</span>
-      <h2>Recording meetings</h2>
-      <p>Phone journey from choosing a meeting and consent, through live recording and pausing, to a draft minutes screen for approval.</p>
-      <span class="meta"><span>5 screens</span><span class="open">Open flow →</span></span>
-    </a>
-    <a class="card set" href="ihsan_settings_page.html#settings">
-      <span class="tag">Settings</span>
-      <h2>Settings &amp; permissions</h2>
-      <p>Seven sections with search, ownership labels, locked settings and a live preview of the change and activity-log behaviour.</p>
-      <span class="meta"><span>7 sections</span><span class="open">Open settings →</span></span>
-    </a>
-  </div>
-  <footer>
-    Static demo built from the Ihsan Fund design prototypes. Links stay within this folder; no build step is required.
-  </footer>
-</main>
-</body>
-</html>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Ihsan Fund · Home</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;background:#f4f6fa;color:#111827}button,input{font:inherit;color:inherit}button{cursor:pointer}a{text-decoration:none;color:#1b5fb0;font-weight:600}
+.g{--c:#0f6f58}.a{--c:#f0a020}.u{--c:#1b5fa8}.red{color:#b42318}.am{color:#8a5300}small{display:block;color:#5d6677;font-size:12.5px}
+.app{display:grid;grid-template-columns:226px minmax(0,1fr);min-height:100vh}aside{background:#fff;border-right:1px solid #e3e7ee;padding:16px 11px;display:flex;flex-direction:column;gap:5px}aside a{color:#111827;font-weight:400;padding:9px 11px;border-radius:7px;display:flex;justify-content:space-between;align-items:center;gap:8px}aside a.on{background:#eef0f4;font-weight:700}aside a.fn{font-weight:600}i.sq{display:inline-block;width:10px;height:13px;border-radius:3px;background:var(--c);margin-right:7px}.dot{color:#dc2626;font-size:11px}.ct{background:#e5484d;color:#fff;border-radius:99px;padding:0 8px;font-weight:700}.ft{margin-top:auto;font-size:12px;color:#5d6677;padding:11px}
+.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-bottom:1px solid #e3e7ee;padding:13px 26px}.top input{flex:1;min-width:180px;padding:13px 16px;border:1px solid #d3d9e3;border-radius:9px}.b{border:1px solid #d3d9e3;background:#fff;border-radius:9px;padding:11px 18px;font-weight:600;min-height:44px}.dk{background:#111827;color:#fff;border-color:#111827}
+main{padding:24px 26px;max-width:1100px}.band{background:#eceff5;border-left:5px solid #111827;border-radius:10px;padding:14px 22px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}.band h1{font-size:25px;margin:0}.band .r{margin-left:auto;display:flex;gap:14px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 304px;gap:20px;margin-top:20px;align-items:start}.stack{display:grid;gap:14px}.fns{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}.fn3{background:var(--c);color:#fff;border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:10px}.fn3.a{color:#1f1300}.fn3 b{font-size:16px}.fn3 div{display:flex;gap:10px;margin-top:auto;font-weight:700;flex-wrap:wrap}.cr{background:#fff;color:#b42318;border-radius:99px;padding:0 9px;font-size:12px}
+.card{background:#fff;border:1px solid #e3e7ee;border-radius:12px;padding:16px 18px}h2{font-size:17px;margin:0 0 8px}.hd{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hd h2{margin:0 auto 0 0}.chip{border:1px solid #d3d9e3;background:#fff;border-radius:99px;padding:6px 12px;font-weight:500}.chip.on{background:#fdecec;border-color:#e5a3a3;color:#b42318}
+h3{font-size:12.5px;text-transform:uppercase;margin:18px 0 8px;display:flex;justify-content:space-between;align-items:center}
+.it{display:grid;grid-template-columns:100px minmax(0,1fr) 100px 90px;gap:12px;align-items:center;border:1px solid #e9ecf2;border-left:4px solid var(--c);padding:10px 14px;margin-bottom:6px}.it a{font-size:12.5px;color:var(--l,#1b5fa8)}.it.g{--l:#0f6f58}.it.a{--l:#8a5300}.p{background:#eef0f4;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;justify-self:start}.p.al{background:#fdecec;color:#b42318}.due{text-align:right;font-weight:600;font-size:13px}.wt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}.nums div{background:#f4f6fa;border-radius:8px;padding:9px}.nums b{font-size:18px;display:block}.play{border:0;background:none;padding:0;font-weight:600}.play span{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#111827;color:#fff;margin-right:8px}
+.bar,#menu{display:none}#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:9px;display:none;gap:14px;align-items:center;z-index:9;max-width:92vw}#toast button{background:none;border:0;color:#9cc6ff;font-weight:700}
+@media(max-width:1150px){.cols{grid-template-columns:1fr}}
+@media(max-width:760px){.app{display:block}aside{position:fixed;inset:0 auto 0 0;width:260px;z-index:8;transform:translateX(-101%);visibility:hidden;overflow:auto}aside.open{transform:none;visibility:visible;box-shadow:0 0 40px #0005}#menu{display:block}.top{padding:10px 12px}.top .desk,.top .date{display:none}.top input{min-width:0}main{padding:12px 12px 110px}.band h1{font-size:20px}.band .r{margin:0}.fns{gap:7px}.fn3{padding:9px;font-size:12px}.fn3 b{font-size:13px}.it{grid-template-columns:1fr auto;gap:6px}.it .tx{grid-column:1/-1;order:-1}.it .p{grid-column:1/-1;order:-2}.due{text-align:left;align-self:center}.bar{display:flex;position:fixed;inset:auto 0 0;background:#fff;border-top:1px solid #e3e7ee;justify-content:space-around;align-items:center;padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:7}.bar a,.bar button{background:none;border:0;color:#111827;font-weight:600;font-size:12.5px;padding:8px}.bar .mic{background:#111827;color:#fff;width:56px;height:56px;border-radius:50%;font-size:20px}}
+</style></head><body><div class="app"><aside id="side" aria-label="Menu"><div style="padding:0 8px 16px"><b>Ihsan Fund</b><small>Agent workspace</small></div><a class="on" href="#">Dashboard</a><a href="#needs">Needs you <span class="ct">9</span></a><a class="fn g" href="ihsan_investment_analyst_pages.html"><span><i class="sq"></i>Investments (Investment Analyst)</span><span><span class="dot">●</span> ▸</span></a><a class="fn a" href="ihsan_chief_of_staff_pages.html"><span><i class="sq"></i>Governance and operations (Chief of Staff)</span><span><span class="dot">●</span> ▸</span></a><a class="fn u" href="ihsan_executive_assistant_pages.html"><span><i class="sq"></i>My office (EA)</span><span><span class="dot">●</span> ▸</span></a><a href="#">Files and documents</a><a href="#">Activity log</a><a href="ihsan_settings_page.html">Settings</a><div class="ft">Backup approver: investment committee chair<br><a href="#" data-say="Help and tour: not built in this preview." style="display:inline;padding:0;color:#1b5fa8">Help and tour</a></div></aside><div><header class="top"><button class="b" id="menu" aria-label="Open menu">☰</button><input id="q" aria-label="Search or ask" placeholder="Search or ask: When is the board meeting?"><button class="b dk desk" data-say="Listening… (preview)">🎙 Speak</button><button class="b desk" data-file>⇪ Add a file</button><button class="b desk" data-rec><span class="red">●</span> Record</button><span class="date"><small>Thursday, December 24 · Nairobi</small></span><button class="b" aria-label="Urgent notifications" data-say="Urgent: possible fraud, a bank details change request.">🔔<span class="dot">●</span></button><b>CEO</b></header><input type="file" id="f" hidden><main><div class="band"><h1>Good morning. 9 things need you today.</h1><b class="red">1 is overdue.</b><span class="r"><a href="#" data-say="Everything that needs you today, in order of urgency.">What is this?</a><small>Updated 2 minutes ago</small></span></div><div class="cols"><div class="stack"><div class="fns"><a class="fn3 g" href="ihsan_investment_analyst_pages.html"><span><b>Investments</b> (Investment Analyst)</span><div><span class="cr">1 critical</span><span>3 need you</span><span>Open →</span></div></a><a class="fn3 a" href="ihsan_chief_of_staff_pages.html"><span><b>Governance and operations</b> (Chief of Staff)</span><div><span>3 need you</span><span>Open →</span></div></a><a class="fn3 u" href="ihsan_executive_assistant_pages.html"><span><b>My office</b> (EA)</span><div><span class="cr">1 critical</span><span>3 need you</span><span>Open →</span></div></a></div><section class="card" id="needs"><div class="hd"><h2>Needs your attention</h2><button class="chip" aria-pressed="false" data-f="Alert">⚠ Alerts 2</button><button class="chip" aria-pressed="false" data-f="Decision">◇ Decisions 2</button><button class="chip" aria-pressed="false" data-f="Approval">✓ Approvals 3</button><button class="chip" aria-pressed="false" data-f="Deadline">◷ Deadlines 2</button></div><div class="sec"><h3 class="red">Overdue · 1</h3><div class="it u" data-t="Approval"><span class="p">✓ Approval</span><div class="tx"><b>Reply to [advisor] on [matter]</b><small>Draft ready in your voice.</small><a href="#">Email →</a></div><span class="due red">Overdue 1 day</span><button class="b dk" data-act="Review">Review</button></div></div><div class="sec"><h3>Today · 5</h3><div class="it u" data-t="Alert"><span class="p al">⚠ Alert</span><div class="tx"><b>Request to change bank details from [sender]</b><small>Possible fraud. Nothing was done.</small><a href="#">Email →</a></div><span class="due red">Now</span><button class="b" data-act="Open">Open</button></div><div class="it g" data-t="Alert"><span class="p al">⚠ Alert</span><div class="tx"><b>Due diligence red flag on [project]</b><small>Land title dispute, not yet explained.</small><a href="#">Projects · In pipeline →</a></div><span class="due red">Now</span><button class="b" data-act="Open">Open</button></div><div class="it g" data-t="Decision"><span class="p">◇ Decision</span><div class="tx"><b>Should [project] go to due diligence?</b><small>Screening note ready. Risk: medium.</small><a href="#">Projects · In pipeline →</a></div><span class="due">in 2 hours</span><button class="b dk" data-act="Decide">Decide</button></div><div class="it g" data-t="Approval"><span class="p">✓ Approval</span><div class="tx"><b>Send document request to [partner]</b><small>Audited accounts and licences missing.</small><a href="#">Projects · In pipeline →</a></div><span class="due">in 3 hours</span><button class="b dk" data-act="Review">Review</button></div><div class="it a" data-t="Approval"><span class="p">✓ Approval</span><div class="tx"><b>Terms of reference for [consultant]</b><small>Site visit for [project].</small><a href="ihsan_chief_of_staff_pages.html#34">People and consultants →</a></div><span class="due">by 3:00 p.m.</span><button class="b dk" data-act="Review">Review</button></div></div><div class="sec"><h3>This week · 3 <button class="chip" id="fold" aria-expanded="true">Fold ▴</button></h3><div id="week"><div class="it u" data-t="Decision"><span class="p">◇ Decision</span><div class="tx"><b>Pick a new time for your call with [name]</b><small>Clashes with [meeting]. Three times found.</small><a href="#">Calendar →</a></div><span class="due">Monday</span><button class="b dk" data-act="Pick">Pick</button></div><div class="it a" data-t="Deadline"><span class="p">◷ Deadline</span><div class="tx"><b>Annual return for Ladhan</b><small>The lawyer needs your go-ahead to file.</small><a href="ihsan_chief_of_staff_pages.html#3">Legal compliance →</a></div><span class="due">in 3 days</span><button class="b" data-act="Open">Open</button></div><div class="it a" data-t="Deadline"><span class="p">◷ Deadline</span><div class="tx"><b>Board pack for January 5</b><small>3 of 6 papers in. Two contributors chased.</small><a href="ihsan_chief_of_staff_pages.html#8">Board and committees →</a></div><span class="due">in 7 days</span><button class="b" data-act="Open">Open</button></div></div></div></section><section class="card"><div class="wt"><h2>Waiting on others</h2><small>Late or due this week. The agent is chasing these.</small></div><div class="it a" style="display:flex;justify-content:space-between;flex-wrap:wrap"><div><b>[Contributor]: two board papers</b><small>Due December 23</small></div><b class="red">Late · chased twice</b></div><div class="it g" style="display:flex;justify-content:space-between;flex-wrap:wrap"><div><b>[Partner]: audited accounts</b><small>Asked December 18</small></div><b class="red">Late · follow-up sent today</b></div><div class="it g" style="display:flex;justify-content:space-between;flex-wrap:wrap"><div><b>[Consultant]: site report for [project]</b><small>Due December 29</small></div><b class="am">Due this week</b></div><a href="#" data-say="The full waiting list (4) is not in this design.">See everything you are waiting for (4) →</a></section></div><div class="stack"><section class="card"><div class="wt"><h2>Daily briefing</h2><small>9:00 a.m.</small></div><p>2 decisions and 3 approvals today. Board pack due in 7 days. 1 possible fraud attempt stopped.</p><button class="play" data-play><span>▶</span>Listen to the briefing</button><small style="margin-top:8px">Or press Speak and say: Talk me through my day.</small></section><section class="card"><h2>Today</h2><p><b>10:00</b> &nbsp;[Meeting with name]<small>Briefing note ready</small></p><p><b>14:30</b> &nbsp;Call with [advisor]<small>Briefing note ready</small></p></section><section class="card"><h2>Key numbers</h2><div class="nums"><div><small>Cash</small><b>[USD X]</b></div><div><small>Deals in pipeline</small><b>3</b></div><div><small>Stalled 14+ days</small><b class="red">1</b></div><div><small>On watch list</small><b class="am">1</b></div></div></section></div></div></main></div></div><nav class="bar" aria-label="Phone"><a href="#">Today</a><a href="#needs">Needs you</a><button class="mic" aria-label="Speak" data-say="Listening… (preview)">🎙</button><button data-rec>Record</button><button id="more">More</button></nav><div id="toast" role="status"><span></span><button hidden>Undo</button></div><script>
+var $=function(s){return document.querySelector(s)},all=function(s){return document.querySelectorAll(s)},timer,pick=null;
+function say(m,undo){var t=$('#toast');t.firstChild.textContent=m;t.lastChild.hidden=!undo;t.lastChild.onclick=function(){undo();say('Undone.')};t.style.display='flex';clearTimeout(timer);timer=setTimeout(function(){t.style.display='none'},undo?5000:2800)}
+document.addEventListener('click',function(e){var x=e.target.closest('button,a');
+ if(!e.target.closest('#side,#menu,#more'))$('#side').classList.remove('open');if(!x)return;var d=x.dataset;
+ if(x.id=='menu'||x.id=='more')$('#side').classList.toggle('open');
+ if(d.say){e.preventDefault();say(d.say)}
+ if('file' in d)$('#f').click();
+ if('rec' in d)location.href='ihsan_recording_meetings.html#s2';
+ if('play' in d){if(!window.speechSynthesis)return say('Audio is not available here.');speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance('2 decisions and 3 approvals today. Board pack due in 7 days. 1 possible fraud attempt stopped.'))}
+ if(x.id=='fold'){var w=$('#week');w.hidden=!w.hidden;x.textContent=w.hidden?'Show ▾':'Fold ▴';x.setAttribute('aria-expanded',!w.hidden)}
+ if(d.f){pick=pick==d.f?null:d.f;all('[data-f]').forEach(function(c){var on=c.dataset.f==pick;c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)});all('[data-t]').forEach(function(i){i.style.display=!pick||i.dataset.t==pick?'':'none'});all('.sec').forEach(function(s){s.hidden=![].some.call(s.querySelectorAll('[data-t]'),function(i){return i.style.display!='none'})});if(pick){$('#week').hidden=false;$('#fold').textContent='Fold ▴'}}
+ if(d.act){var title=x.parentNode.querySelector('b').textContent;say(d.act+': “'+title+'”. Preview only; nothing leaves Ihsan.')}
+});
+$('#f').onchange=function(){if(this.files[0])say('Selected '+this.files[0].name+' (preview, not uploaded).')};
+</script></body></html>

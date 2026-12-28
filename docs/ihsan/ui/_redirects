@@ -1,0 +1,4 @@
+/phone /ihsan_phone_app.html 200
+/phone/ /phone 301
+/demos /demos.html 200
+/ihsan_home_page.html / 301!
