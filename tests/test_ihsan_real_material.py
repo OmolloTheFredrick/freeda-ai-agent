@@ -495,3 +495,59 @@ def test_row15_private_comments_deleted_thirty_days_after():
     import freeda_core.ihsan_personas.surfaces.pack as pack_mod
     source = inspect.getsource(pack_mod)
     assert "Only me" in source                               # default visibility in the box
+
+
+# -- IA §14 rows 1/2/3 — the model-analysis layer ------------------------------------
+
+from freeda_core.ihsan_personas.model_analysis import (analyse_partner_independent_gaps,
+                                                        check_sector_requirements, compare_capacity_options)
+from freeda_core.ihsan_personas.workbook import build_sector_model
+
+
+def fisheries_workbook():
+    return build_sector_model(
+        sector="fisheries",
+        partner={"price": 8.0, "variable_cost_ratio": 0.40, "capacity": 1000.0},
+        independent={"price": 5.0, "variable_cost_ratio": 0.55, "capacity": 1000.0})
+
+
+def test_row1_partner_independent_gaps_flagged_with_both_values():
+    result = analyse_partner_independent_gaps(fisheries_workbook())
+    keys = {g["assumption"] for g in result["gaps"]}
+    assert "price" in keys and "variable_cost_ratio" in keys
+    price_gap = [g for g in result["gaps"] if g["assumption"] == "price"][0]
+    assert price_gap["partner"] == 8.0 and price_gap["independent"] == 5.0
+
+
+def test_row1_missing_price_data_is_named():
+    workbook = build_sector_model(sector="fisheries", partner={"price": 8.0},
+                                  independent={"price": 0.0})
+    result = analyse_partner_independent_gaps(workbook)
+    assert result["missing_price_data"]
+    assert "unverifiable" in result["missing_price_data"][0]["detail"]
+
+
+def test_row2_real_estate_requires_contingency_plan_rental():
+    complete_inputs = {"contingency": 0.1, "sales-or-leasing-plan": "lease-first",
+                       "rental-scenario": "base"}
+    assert check_sector_requirements("real-estate", complete_inputs)["complete"] is True
+    bare = check_sector_requirements("real-estate", {})
+    assert set(bare["missing"]) == {"contingency", "sales-or-leasing-plan", "rental-scenario"}
+    assert bare["complete"] is False
+
+
+def test_row3_capacity_options_side_by_side():
+    base = {"price": 5.0, "utilization": 0.7, "variable_cost_ratio": 0.55,
+            "fixed_cost": 30000.0, "capex": 250000.0, "years": 5}
+    result = compare_capacity_options(
+        base, [{"capacity": 500, "label": "small plant"}, {"capacity": 2000, "label": "large plant"}],
+        build_sector_model)
+    assert len(result["options"]) == 2
+    for column in result["options"]:
+        assert "15%" in column["npv"] and "irr" in column   # irr may be None: a plant that
+                                                            # never turns positive has no IRR —
+                                                            # that fact is part of the comparison
+    assert result["best_at_15pct"] in ("small plant", "large plant")
+    small_npv = result["options"][0]["npv"]["15%"]
+    large_npv = result["options"][1]["npv"]["15%"]
+    assert small_npv != large_npv                                 # the comparison is real
