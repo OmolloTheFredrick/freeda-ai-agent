@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from html import escape
 
+from .icons import icon
+
 from ..design_system import FUNCTIONS, MENU_FOOTER, MENU_SHARED_BOTTOM, MENU_SHARED_TOP
 
 # the full menu per Build List sections 9, 10 and 11 — data, so a page that
@@ -114,7 +116,7 @@ def render_menu(current: str, badges: MenuBadges | None = None,
         for label, subpages in MENU[function]:
             count = badges.entry_count(label)
             badge = f'<span class="badge">{count}</span>' if count else ""
-            arrow = '<span class="arrow">▸</span>' if subpages else ""
+            arrow = f'<span class="arrow">{icon("arrow-right", 10)}</span>' if subpages else ""
             current_class = ' class="current"' if label == current else ""
             style = f' style="background:{spec["colour"]};color:{spec["text"]}"' if label == current else ""
             parts.append(f"<li{current_class}{style}>{arrow}{escape(label)}{badge}")

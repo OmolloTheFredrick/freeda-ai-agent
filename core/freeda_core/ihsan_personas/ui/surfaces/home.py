@@ -14,6 +14,7 @@ from datetime import time
 from html import escape
 
 from ..design_system import FUNCTIONS, HOME_BAND
+from .icons import icon
 from .itemrow import render_item_row
 from ...escalation import effective_urgency
 from ...scan_cycle import ScanResult
@@ -77,7 +78,7 @@ def render_right_column(scan: ScanResult, extras: HomeExtras) -> str:
     if extras.briefing_available:
         briefing = ('<div class="card" data-card="daily-briefing"><h3>Daily briefing</h3>'
                     '<a href="#briefing" class="listen-briefing" data-mic="false">'
-                    '<span class="play">▶</span> Listen to the briefing</a>'
+                    '<span class="play">' + icon("play", 12) + '</span> Listen to the briefing</a>'
                     '<p class="speak-reminder">Or press Speak and say: Talk me through my day</p></div>')
     meetings = "".join(
         f'<li>{escape(str(m.get("time", "")))} {escape(str(m.get("title", "")))}'

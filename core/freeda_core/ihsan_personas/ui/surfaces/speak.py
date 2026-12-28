@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from html import escape
 
+from .icons import icon
 from ...voice_loop import VoiceRequest, repeat_back_text, Glossary
 
 SPEAK_STATES = ("idle", "listening", "read-back", "confirmed")
@@ -28,7 +29,7 @@ def render_speak_button() -> str:
 def render_listen_link() -> str:
     """The briefing's listen control: a play symbol, never a microphone."""
     return ('<a href="#briefing" class="listen-briefing" data-mic="false">'
-            "<span class=\"play\">▶</span> Listen to the briefing</a>")
+            f'<span class="play">{icon("play", 12)}</span> Listen to the briefing</a>')
 
 
 def render_speak_panel(request: VoiceRequest | None, state: str, glossary: Glossary) -> str:

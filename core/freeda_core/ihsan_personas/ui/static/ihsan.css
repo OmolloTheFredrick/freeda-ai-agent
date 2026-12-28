@@ -166,8 +166,10 @@ li[data-function="my-office"], .item-my-office { border-left-color: var(--blue);
 .card p, .card li { font-size: 13px; color: var(--ink-soft); margin-bottom: 5px; }
 .play-link { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ink); font-size: 13.5px; }
 .play-link::before {
-  content: "▶"; background: var(--navy); color: #fff; border-radius: 50%;
-  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;
+  content: ""; background: var(--navy); border-radius: 50%;
+  width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.5v11l9-5.5z"/></svg>');
+  background-repeat: no-repeat; background-position: center; background-size: 13px;
 }
 
 /* ---- key numbers ---- */
@@ -465,3 +467,7 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
   .setting-row { flex-wrap: wrap; }
   .setting-row .current-value, .setting-row .who-can-change { flex-basis: 100%; }
 }
+
+/* the icon set: inherits colour, aligns with the words beside it */
+.icon { vertical-align: -2px; flex-shrink: 0; }
+.type-chip .icon { margin-right: 3px; }

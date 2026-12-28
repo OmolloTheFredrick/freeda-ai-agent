@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from html import escape
 
+from .icons import icon
+
 NAVY = "#12213a"
 
 # the function colours as the design fixes them — green, amber, blue
@@ -53,13 +55,16 @@ def hint_for(current: str) -> str:
     return SEARCH_HINTS["/"]
 
 def top_bar(today_label: str = "", place: str = "Nairobi", hint: str = "") -> str:
+    menu_icon = icon("menu", 18)
+    mic_icon = icon("mic", 14)
+    upload_icon = icon("upload", 14)
     return f'''<input type="checkbox" id="nav-toggle" class="nav-toggle-cb" aria-label="Menu">
 <header class="chrome-topbar">
-  <label for="nav-toggle" class="nav-toggle" aria-hidden="true">&#9776;</label>
+  <label for="nav-toggle" class="nav-toggle" aria-hidden="true">{menu_icon}</label>
   <div class="brand"><span class="brand-chip">I</span><span class="brand-text">Ihsan Fund<br><small>Agent workspace</small></span></div>
   <div class="topbar-search"><input type="search" placeholder="{escape(hint) or 'Search or ask'}" data-search-or-ask="true"></div>
-  <button class="btn-speak" data-speak="true">&#127908; Speak</button>
-  <button class="btn-light" data-add-file="true">&#8682; Add a file</button>
+  <button class="btn-speak" data-speak="true">{mic_icon} Speak</button>
+  <button class="btn-light" data-add-file="true">{upload_icon} Add a file</button>
   <button class="btn-light" data-record="true"><span class="rec-dot"></span> Record</button>
   <span class="date-place">{escape(today_label)}{' · ' + escape(place) if place else ''}</span>
   <span class="ceo-initials">CEO</span>
@@ -106,14 +111,14 @@ def sidebar(current: str, counts: dict[str, int] | None = None, total: int = 0) 
             entry_opened = " open" if in_entry else ""
             rows.append(f'<details class="nav-subtree"{entry_opened}>'
                         f'<summary class="nav-row nav-entry">{escape(entry_label)}'
-                        f'<span class="nav-arrow">&#9656;</span></summary>')
+                        f'<span class="nav-arrow">{icon("arrow-right", 11)}</span></summary>')
             for sub in subpages:
                 href = f"/p/{function}/{slugify(entry_label)}/{slugify(sub)}"
                 active = "nav-current" if current == href else ""
                 rows.append(f'<a class="nav-row nav-sub {active}" href="{href}">{escape(sub)}</a>')
             rows.append("</details>")
         rows.append("</details>")
-    rows.append('<a class="nav-row nav-external" href="/more">Files and documents <span class="ext">&#8599;</span></a>')
+    rows.append('<a class="nav-row nav-external" href="/more">Files and documents <span class="ext">' + icon("external", 11) + '</span></a>')
     rows.append(f'<a class="nav-row {"nav-current" if current == "/activity-log" else ""}" href="/activity-log">Activity log</a>')
     rows.append(f'<a class="nav-row {"nav-current" if current == "/settings" else ""}" href="/settings">Settings</a>')
     rows.append('<footer class="nav-footer">'

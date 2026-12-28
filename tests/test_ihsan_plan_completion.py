@@ -426,3 +426,38 @@ def test_tables_scroll_instead_of_crushing():
 def test_the_portal_has_narrow_rules_too():
     css = open("core/freeda_core/ihsan_personas/ui/static/portal.css").read()
     assert "@media(max-width:520px)" in css and ".tw" in css
+
+
+# ---- icons, never emojis
+def test_type_chips_are_svg_icons_never_glyphs(tmp_path):
+    from freeda_core.ihsan_personas.ui.server import build_demo_loop, compose_home
+    loop = build_demo_loop(tmp_path, date(2026, 12, 28))
+    html = compose_home(loop, date(2026, 12, 28))
+    assert '<svg class="icon"' in html
+    for entity in ("&#9888;", "&#9201;", "&#9993;", "&#9670;", "&#127908;"):
+        assert entity not in html
+
+
+def test_no_emoji_presenting_glyph_survives_on_any_page(tmp_path):
+    import re
+    import freeda_core.ihsan_personas.ui.server as srv
+    pat = re.compile('[⏰-⏿⚠✉⬆🎙◆⏱⌛⏳✅❌⭐▸☰↗◐○]')
+    loop = srv.build_demo_loop(tmp_path, date(2026, 12, 28))
+    pages = [srv.compose_home(loop, date(2026, 12, 28)), srv.compose_pipeline(loop, date(2026, 12, 28)),
+             srv.compose_settings(loop, date(2026, 12, 28)), srv.render_portal_page("/portal/sign"),
+             srv.render_portal_page("/portal/approve")]
+    from freeda_core.ihsan_personas.ui.surfaces.mobile_workspace import render_mobile_home
+    pages.append(render_mobile_home(loop.tick(date(2026, 12, 28))))
+    for html in pages:
+        assert not pat.findall(html), pat.findall(html)
+
+
+def test_the_icon_set_is_closed_and_styled_like_the_mockups():
+    from freeda_core.ihsan_personas.ui.surfaces.icons import icon, ICON_NAMES
+    for name in ("alert", "approval", "decision", "deadline", "message"):
+        svg = icon(name)
+        assert 'viewBox="0 0 24 24"' in svg and 'stroke="currentColor"' in svg  # the feather style
+        assert "aria-hidden" in svg                       # the words carry the meaning
+    import pytest as _pytest
+    with _pytest.raises(KeyError):
+        icon("whatever")                                  # additions come through the set, never glyphs

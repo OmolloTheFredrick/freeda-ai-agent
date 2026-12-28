@@ -11,11 +11,12 @@ from __future__ import annotations
 from html import escape
 
 from ...escalation import effective_urgency
+from .icons import icon
 
 ACTION_WORDS = {"approval": "Review", "decision": "Decide", "alert": "Open",
                 "deadline": "Open", "message": "Open"}
-TYPE_ICONS = {"alert": "&#9888;", "approval": "&#10003;", "decision": "&#9670;",
-              "deadline": "&#9201;", "message": "&#9993;"}
+TYPE_ICONS = {"alert": "alert", "approval": "approval", "decision": "decision",
+              "deadline": "deadline", "message": "message"}
 
 
 def render_item_row(item, today) -> str:
@@ -30,7 +31,8 @@ def render_item_row(item, today) -> str:
         when = '<span class="item-when"></span>'
     action = ACTION_WORDS.get(item.type_label, "Open")
     action_key = "open-review" if action == "Review" else action.lower()
-    icon = TYPE_ICONS.get(item.type_label, "")
+    icon_name = TYPE_ICONS.get(item.type_label, "")
+    icon_html = icon(icon_name) if icon_name else ""
     explanation = (f'<span class="item-explanation">{escape(item.explanation)}</span>'
                    if item.explanation else "")
     source = (f'<a class="source-link" href="#source">{escape(item.source)} &#8594;</a>'
@@ -38,7 +40,7 @@ def render_item_row(item, today) -> str:
     return (
         f'<li class="item item-{item.function}" data-item="{escape(item.item_id)}"'
         f' data-urgency="{urgency}" data-type="{item.type_label}" data-function="{item.function}">'
-        f'<span class="type-chip">{icon} {escape(item.type_label)}</span>'
+        f'<span class="type-chip">{icon_html} {escape(item.type_label)}</span>'
         f'<span class="item-body"><span class="item-title">{escape(item.title)}</span>'
         f'{explanation}{source}</span>'
         f'{when}'

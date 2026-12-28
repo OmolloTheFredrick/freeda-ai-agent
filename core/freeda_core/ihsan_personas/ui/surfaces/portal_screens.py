@@ -11,6 +11,7 @@ from html import escape
 from ...portal_access import Member as AccessMember, may, thread_visible_to
 from ...resolutions import WrittenResolution
 from ...chair_queue import ChairQueueItem
+from .icons import icon
 from .portal import COMMENT_DEFAULT, COMMENT_VISIBILITY, MemberContext, portal_chrome
 
 
@@ -98,7 +99,7 @@ def render_chair_approval(member: MemberContext, item: ChairQueueItem) -> str:
         f'<button class="b" data-chair-action="reject" data-request="{escape(item.request.request_id)}">Reject</button>'
         '<p class="note">You have 15 seconds to undo. Your approval is recorded with what you saw '
         'and when; that record is your sign-off. It is reported to the CEO the same day.</p></div>')
-    ticks = "".join(f'<p><span class="tick">&#10003;</span>{escape(check)}</p>' for check in item.checks)
+    ticks = "".join(f'<p><span class="tick">{icon("check", 13)}</span>{escape(check)}</p>' for check in item.checks)
     checks_card = (
         '<div class="card"><h2>Checked before it came to you</h2>' + ticks
         + '<p class="note">You see only the documents attached to this request, nothing else '
@@ -143,7 +144,7 @@ def render_paper(member: MemberContext, paper: dict) -> str:
         '<div class="card"><span class="mu">The demo holds this one paper — previous and next '
         'arrive with the rest of the pack.</span><br><br>'
         '<button class="b" data-highlight-tool>Highlight</button> '
-        f'<span class="mu">Saved to read without internet &#10003; · Page {escape(str(paper.get("page", "4 of 10")))}</span>'
+        f'<span class="mu">Saved to read without internet · Page {escape(str(paper.get("page", "4 of 10")))}</span>'
         f'<h2 style="margin-top:20px">{escape(str(paper.get("section", "")))}</h2>'
         + lines +
         f'<p class="mu" style="text-align:center">{watermark} · Confidential</p></div>')

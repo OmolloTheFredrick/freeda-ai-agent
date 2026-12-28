@@ -14,6 +14,7 @@ from pathlib import Path
 from ..board_logistics import CHECKLISTS, MeetingChecklist
 from ..payment_pipeline import PIPELINE_STAGES
 from ..establishment import STAGES, EstablishmentTracker
+from .surfaces.icons import icon
 from .surfaces.stepper import render_stepper
 
 STATE_FILE = "establishment.json"
@@ -134,7 +135,7 @@ def render_checklist(cl: MeetingChecklist) -> str:
         rows = []
         for step in steps:
             state = next(s.state for s in cl.steps if s.step == step and s.phase == phase)
-            mark = {"done": "&#10003;", "in-progress": "&#9696;", "not-started": "&#9675;"}[state]
+            mark = {"done": icon("check", 12), "in-progress": icon("half", 12), "not-started": icon("empty", 12)}[state]
             rows.append(f'<li class="check-step check-{state}" data-state="{state}">'
                         f'<span class="check-mark">{mark}</span> {step}</li>')
         parts.append(f'<div class="check-phase"><h4>{phase}</h4><ul>{"".join(rows)}</ul></div>')

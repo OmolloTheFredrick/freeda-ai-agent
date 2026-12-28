@@ -12,6 +12,7 @@ from __future__ import annotations
 from html import escape
 
 from ...escalation import CRITICAL, effective_urgency
+from .icons import icon
 from .itemrow import TYPE_ICONS
 
 
@@ -30,9 +31,9 @@ def render_mobile_home(scan) -> str:
             when = item.due.isoformat()
         if urgency == CRITICAL and item.due and item.due < scan.on:
             when = f"Overdue · {when}"
-        icon = TYPE_ICONS.get(item.type_label, "")
+        type_icon = icon(TYPE_ICONS[item.type_label], 11) if item.type_label in TYPE_ICONS else ""
         return (f'<div class="mitem" style="--c:{colour}" data-item="{escape(item.item_id)}">'
-                f'<b>{escape(item.title)}</b><small>{icon} {escape(item.type_label)}'
+                f'<b>{escape(item.title)}</b><small>{type_icon} {escape(item.type_label)}'
                 + (f' · {escape(when)}' if when else "") + "</small></div>")
 
     overdue = [i for i in items if i.due and i.due < scan.on]
@@ -56,6 +57,7 @@ def render_mobile_home(scan) -> str:
         f'<h2>Good morning. {total} things need you.</h2>{overdue_line}'
         f'<div class="mar">{area_cards}</div>'
         + group("Overdue", overdue) + group("Today", today) + group("This week", rest))
+    mic_icon = icon("mic", 20)
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ihsan</title><link rel="stylesheet" href="/static/mobile.css"></head>
@@ -63,7 +65,7 @@ def render_mobile_home(scan) -> str:
 <main class="mwrap">{body}</main>
 <nav class="mbar" data-bar="workspace">
 <a href="/m" class="on">Home</a>
-<a href="/speak" class="mspeak" data-speak="true">&#127908;<small>Speak</small></a>
+<a href="/speak" class="mspeak" data-speak="true">{mic_icon}<small>Speak</small></a>
 <a href="/record" data-record="true">Record</a>
 <a href="/more">More</a>
 </nav>

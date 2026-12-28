@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from html import escape
 
+from .icons import icon
+
 
 def render_stepper(steps: list[dict], *, colour: str = "var(--amber)",
                    label: str = "") -> str:
@@ -25,7 +27,7 @@ def render_stepper(steps: list[dict], *, colour: str = "var(--amber)",
     for index, step in enumerate(steps, start=1):
         state = step.get("state", "not-started")
         cls = {"complete": "step-done", "in-progress": "step-current"}.get(state, "step-todo")
-        marker = "&#10003;" if state == "complete" else str(index)
+        marker = icon("check", 12) if state == "complete" else str(index)
         note = step.get("note", "")
         note_html = f'<span class="step-note">{escape(note)}</span>' if note else ""
         parts.append(
