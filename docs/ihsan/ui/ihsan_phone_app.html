@@ -70,4 +70,4 @@ document.addEventListener('click',function(e){var x=e.target.closest('button,a')
  if(d.done){var k=sel;gone[k]=1;later(d.done,function(){delete gone[k]});location.hash='home'}
  if('undo' in d&&pending){var u=pending.undo;clearInterval(pending.t);pending=null;u();render();toast('Undone.')}});
 addEventListener('hashchange',render);render();
-</script></body></html>
+</script><script src="nav.js"></script></body></html>

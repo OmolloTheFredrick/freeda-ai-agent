@@ -82,4 +82,4 @@ document.addEventListener('click',function(e){var t=e.target,x;if(x=t.closest('a
  if(t.closest('[data-send]')){var i=$('#in');if(i.value){var d=document.createElement('p');d.style.textAlign='right';d.textContent=i.value;$('#th').appendChild(d);i.value=''}return}
  if(x=t.closest('[data-go]')){location.hash=x.dataset.go;return}if(x=t.closest('[data-say]'))say(x.dataset.say)});
 document.addEventListener('change',function(e){if(e.target.hasAttribute('data-big'))document.body.style.zoom=e.target.checked?1.15:1});
-addEventListener('hashchange',render);render();</script></body></html>
+addEventListener('hashchange',render);render();</script><script src="nav.js"></script></body></html>

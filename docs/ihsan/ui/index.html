@@ -89,4 +89,4 @@ if('later' in d){$('#dlg').close();say('Moved to Remind me later.',move(cur,$('#
 $('#f').onchange=function(){if(this.files[0])say('Selected '+this.files[0].name+' (preview, not uploaded).')};
 function route(){var l=location.hash=='#log',f=location.hash=='#files';$('#log').hidden=!l;$('#files').hidden=!f;$('#home').hidden=l||f;if(location.hash=='#needs')$('#needs').scrollIntoView();else scrollTo(0,0)}
 addEventListener('hashchange',route);count();route();
-</script></body></html>
+</script><script src="nav.js"></script></body></html>
