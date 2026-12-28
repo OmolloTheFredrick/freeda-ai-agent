@@ -15,7 +15,7 @@ from html import escape
 
 from ..design_system import FUNCTIONS
 from ...escalation import CRITICAL, IMPORTANT, effective_urgency
-from .itemrow import render_item_row
+from .itemrow import render_item_row, routine_fold_line
 from ...scan_cycle import ScanResult
 
 # the one-time card's two groups, contents fixed by the spec
@@ -63,6 +63,7 @@ def render_cos_tasks(scan: ScanResult, extras: CoSExtras | None = None) -> str:
 
     critical = [i for i in items if effective_urgency(i, scan.on) == CRITICAL]
     important = [i for i in items if effective_urgency(i, scan.on) == IMPORTANT]
+    routine = [i for i in items if effective_urgency(i, scan.on) not in (CRITICAL, IMPORTANT)]
 
     def rows(group):
         return "".join(render_item_row(i, scan.on) for i in group)
@@ -73,7 +74,7 @@ def render_cos_tasks(scan: ScanResult, extras: CoSExtras | None = None) -> str:
         + (f'<section data-group="important"><h2>Important ({len(important)})<span class="group-rule">Needs your decision or approval by its due date</span></h2><ul>{rows(important)}</ul></section>'
            if important else '<section data-group="important" class="empty">Nothing important today</section>')
         + '<section data-group="routine" data-state="folded">'
-          f'<p>{counts["routine"]} routine <button class="show">Show</button></p></section>'
+          f'<p>{escape(routine_fold_line(routine))} <button class="show">Show</button></p></section>'
     )
 
     # the one-time card: progress bar, two groups, disappears entirely when done

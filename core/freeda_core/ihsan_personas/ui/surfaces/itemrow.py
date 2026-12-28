@@ -48,3 +48,24 @@ def render_item_row(item, today) -> str:
         f'<a class="btn-act" href="/review/{escape(item.item_id)}">{action}</a>'
         f"</li>"
     )
+
+def routine_fold_line(routine_items) -> str:
+    """The design's folded routine line: not a bare count but what the agent
+    is doing — 'ROUTINE · 6 — 2 in progress · 1 waiting on others. Nothing
+    needed from you.' Every segment is counted from the items themselves;
+    'nothing needed' is said only when it is true — when everything routine
+    is waiting on someone else or done, never as a stock phrase."""
+    total = len(routine_items)
+    if not total:
+        return "0 routine"
+    in_progress = sum(1 for i in routine_items if i.status == "in-progress")
+    waiting = sum(1 for i in routine_items if i.status == "waiting-on")
+    parts = []
+    if in_progress:
+        parts.append(f"{in_progress} in progress")
+    if waiting:
+        parts.append(f"{waiting} waiting on others")
+    composition = f" — {' · '.join(parts)}" if parts else ""
+    nothing_needed = " Nothing needed from you." if waiting + sum(
+        1 for i in routine_items if i.done) == total else ""
+    return f"{total} routine{composition}.{nothing_needed}".replace("..", ".")

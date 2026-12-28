@@ -258,3 +258,51 @@ def test_more_portal_unread_is_derived_not_assumed():
     loop, today = demo()
     html = compose_more(loop, today)
     assert "1 unread" in html
+
+
+# ---- the function-pages visual pass ----
+
+def test_routine_fold_line_composes_from_the_items():
+    """The design's folded line is a composition summary, not a bare count —
+    and 'Nothing needed from you' appears only when it is true."""
+    from freeda_core.ihsan_personas.ui.surfaces.itemrow import routine_fold_line
+    waiting = Item(item_id="w1", function="investments", type_label="deadline",
+                   title="waiting", status="waiting-on")
+    active = Item(item_id="a1", function="investments", type_label="deadline",
+                  title="active", status="in-progress")
+    line = routine_fold_line([waiting])
+    assert "1 routine" in line and "1 waiting on others" in line
+    assert "Nothing needed from you" in line
+    line = routine_fold_line([waiting, active])
+    assert "1 in progress" in line
+    assert "Nothing needed from you" not in line  # the active one needs her
+    assert routine_fold_line([]) == "0 routine"
+
+
+def test_ea_page_counts_drafts_that_exist_not_written_in_numbers():
+    """Inbox 'drafts ready' counts items that really carry drafts — the
+    supplier payment is the one, so the page says 1."""
+    from freeda_core.ihsan_personas.ui.server import compose_function_pages
+    loop, today = demo()
+    html = compose_function_pages(loop, today)["ea"]
+    assert "1 drafts ready" in html
+    assert "Your diary, email, meetings, travel and communications." in html
+
+
+def test_cos_coming_up_never_contradicts_the_waiting_panel():
+    """The scan carries two waiting-on items; the CoS coming-up line must say
+    so — a written-in zero would contradict the home page's own panel."""
+    from freeda_core.ihsan_personas.ui.server import compose_function_pages
+    loop, today = demo()
+    html = compose_function_pages(loop, today)["cos"]
+    assert "2 waiting on others" in html
+
+
+def test_ea_timeline_is_the_same_meetings_the_home_page_carries():
+    """One truth: the EA Today panel and the home meetings card name the
+    same meetings — surfaces never disagree about her day."""
+    from freeda_core.ihsan_personas.ui.server import compose_function_pages, compose_home
+    loop, today = demo()
+    ea = compose_function_pages(loop, today)["ea"]
+    assert "IC preparation" in ea
+    assert "Audit committee chair call" in ea

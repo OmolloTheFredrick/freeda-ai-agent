@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from html import escape
 
 from ..design_system import FUNCTIONS
-from .itemrow import render_item_row
+from .itemrow import render_item_row, routine_fold_line
 from ...escalation import CRITICAL, IMPORTANT, effective_urgency
 from ...items import Item
 from ...scan_cycle import ScanResult
@@ -44,7 +44,7 @@ def _band(function: str, counts: dict[str, int], hint: str) -> str:
     return (
         f'<header class="band" style="background:{spec["colour"]};color:{spec["text"]}">'
         f'<span class="where">My office (EA)</span><h1>Executive Assistant tasks</h1>'
-        f'<p>Your time and your communication.</p>'
+        f'<p>Your diary, email, meetings, travel and communications.</p>'
         f'<a href="#what">What is this?</a> <span class="updated">Updated just now</span>'
         f'<div class="boxes">{boxes}</div>'
         f'<div class="search" data-hint="{escape(hint)}"></div>'
@@ -70,7 +70,7 @@ def _grouped_items(items: list[Item], today) -> str:
     # Routine is always folded to one line with a Show button
     parts.append(
         f'<section data-group="routine" data-state="folded">'
-        f'<p>{len(routine)} routine <button class="show">Show</button></p></section>')
+        f'<p>{escape(routine_fold_line(routine))} <button class="show">Show</button></p></section>')
     return "".join(parts)
 
 

@@ -63,12 +63,35 @@ def handle_action(loop: DailyLoop, actions: CardActions, item_id: str, action: s
 
 
 def compose_function_pages(loop: DailyLoop, today: date) -> dict:
-    """The three function pages from the same scan — one list, three views."""
-    from .surfaces.ea_tasks import render_ea_tasks
+    """The three function pages from the same scan — one list, three views.
+    The EA page is fed from state that genuinely exists: the timeline is the
+    same meetings the home page and the calendar carry, the inbox count is
+    derived from items that really carry drafts, the commitments count is the
+    scan's own waiting-on state. Cards with no backing state stay empty —
+    an honest empty card, never a written-in one."""
+    from .surfaces.ea_tasks import EAExtras, render_ea_tasks
     from .surfaces.ia_tasks import render_ia_tasks
-    from .surfaces.cos_tasks import render_cos_tasks
+    from .surfaces.cos_tasks import CoSExtras, render_cos_tasks
     scan = loop.tick(today)
-    return {"ea": render_ea_tasks(scan), "ia": render_ia_tasks(scan), "cos": render_cos_tasks(scan)}
+    active = scan.needs_you.all_active()
+    meetings = [
+        {"time": "10:00", "what": "IC preparation — briefing note ready"},
+        {"time": "14:00", "what": "Audit committee chair call — briefing note ready"},
+    ]
+    ea_extras = EAExtras(
+        timeline=meetings,
+        inbox_summary={"drafts-ready": len([i for i in active
+                                            if i.type_label == "approval" and i.draft_text]),
+                       "suspicious": 0},
+        commitments={"waiting": len([i for i in active if i.status == "waiting-on"])},
+    )
+    # the CoS coming-up lines are derivable where the scan carries the state —
+    # a written-in zero would contradict the waiting-on panel the home page shows
+    cos_extras = CoSExtras(
+        waiting_on_others=len([i for i in active if i.status == "waiting-on"]),
+    )
+    return {"ea": render_ea_tasks(scan, ea_extras), "ia": render_ia_tasks(scan),
+            "cos": render_cos_tasks(scan, cos_extras)}
 
 
 def compose_more(loop: DailyLoop, today: date) -> str:

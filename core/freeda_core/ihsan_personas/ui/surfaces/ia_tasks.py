@@ -17,7 +17,7 @@ from html import escape
 
 from ..design_system import FUNCTIONS
 from ...escalation import CRITICAL, IMPORTANT, effective_urgency
-from .itemrow import render_item_row
+from .itemrow import render_item_row, routine_fold_line
 from ...items import Item
 from ...scan_cycle import ScanResult
 
@@ -91,7 +91,7 @@ def render_ia_tasks(scan: ScanResult, extras: IAExtras | None = None) -> str:
         + (f'<section data-group="important"><h2>Important ({len(important)})<span class="group-rule">Needs your decision or approval by its due date</span></h2><ul>{rows(important)}</ul></section>'
            if important else '<section data-group="important" class="empty">Nothing important today</section>')
         + (f'<section data-group="routine" data-state="folded">'
-           f'<p>{len(routine)} routine <button class="show">Show</button></p>'
+           f'<p>{escape(routine_fold_line(routine))} <button class="show">Show</button></p>'
            f'<ul class="routine-rows">{rows(routine)}</ul></section>')
     )
 

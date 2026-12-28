@@ -530,17 +530,32 @@ a.nav-sub:hover, a.nav-entry:hover { background: #f3f5f9; }
 
 /* home as the design draws it: the list in the centre, the right column a
    true column — briefing, today, board portal, key numbers down the side */
-body[data-page="/"] .chrome-content > main {
+body[data-page="/"] .chrome-content > main,
+body[data-page="/ia"] .chrome-content > main,
+body[data-page="/ea"] .chrome-content > main,
+body[data-page="/cos"] .chrome-content > main {
   display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 12px 20px; align-items: start;
 }
-body[data-page="/"] .chrome-content > main > * { grid-column: 1; }
-body[data-page="/"] .chrome-content > main > .right-column {
+body[data-page="/"] .chrome-content > main > *,
+body[data-page="/ia"] .chrome-content > main > *,
+body[data-page="/ea"] .chrome-content > main > *,
+body[data-page="/cos"] .chrome-content > main > * { grid-column: 1; }
+body[data-page="/"] .chrome-content > main > .right-column,
+body[data-page="/ia"] .chrome-content > main > .right-column,
+body[data-page="/ea"] .chrome-content > main > .right-column,
+body[data-page="/cos"] .chrome-content > main > .right-column {
   grid-column: 2; grid-row: 1 / span 30; margin-top: 0;
   display: grid; grid-template-columns: 1fr; gap: 12px; align-content: start;
 }
 @media (max-width: 900px) {
-  body[data-page="/"] .chrome-content > main { grid-template-columns: 1fr; }
-  body[data-page="/"] .chrome-content > main > .right-column { grid-column: 1; grid-row: auto; }
+  body[data-page="/"] .chrome-content > main,
+  body[data-page="/ia"] .chrome-content > main,
+  body[data-page="/ea"] .chrome-content > main,
+  body[data-page="/cos"] .chrome-content > main { grid-template-columns: 1fr; }
+  body[data-page="/"] .chrome-content > main > .right-column,
+  body[data-page="/ia"] .chrome-content > main > .right-column,
+  body[data-page="/ea"] .chrome-content > main > .right-column,
+  body[data-page="/cos"] .chrome-content > main > .right-column { grid-column: 1; grid-row: auto; }
 }
 
 /* the review panel as the mockups draw it: consequence bar, full-width primary */
@@ -556,3 +571,25 @@ body[data-page="/"] .chrome-content > main > .right-column {
   background: #fff; color: #141a2b; font-weight: 600; cursor: pointer; font-size: 13.5px; }
 .draft-card .card-actions .secondary-reject { color: #c0261d; }
 .review-provenance { color: #5b6478; font-size: 13px; margin: 2px 0 0; }
+
+/* the memo route as the design draws it: six dots in one row, done green,
+   current numbered and ringed, the rest grey — connected by the line */
+.route-dots { display: flex; align-items: center; gap: 0; margin: 4px 0 8px; flex-wrap: wrap; }
+.route-dots .dot { width: 22px; height: 22px; border-radius: 50%; background: #d6dbe4;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+  font-weight: 700; color: #fff; position: relative; flex: 0 0 auto; }
+.route-dots .dot::before { content: attr(data-step); }
+.route-dots .dot[data-state="done"] { background: #0f6f58; }
+.route-dots .dot[data-state="done"]::before {
+  content: ""; width: 10px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) translateY(-1px); }
+.route-dots .dot[data-state="current"] { background: #fff; border: 2px solid #0f6f58; color: #0f6f58; }
+.route-dots .dot + .dot { margin-left: 18px; }
+.route-dots .dot + .dot::after { content: ""; position: absolute; left: -18px; top: 50%;
+  width: 18px; height: 2px; background: #d6dbe4; transform: translateY(-50%); z-index: -1; }
+.route-dots p { flex-basis: 100%; margin: 8px 0 0; font-size: 13px; }
+
+/* the Today timeline: the hour in the left margin as the design draws it */
+section[data-panel="today"] li { display: flex; gap: 12px; padding: 6px 0; }
+section[data-panel="today"] li::before { content: attr(data-time); flex: 0 0 44px;
+  font-weight: 700; font-size: 13px; color: var(--ink); }
