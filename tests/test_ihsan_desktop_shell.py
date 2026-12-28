@@ -59,3 +59,12 @@ def test_item_rows_carry_urgency_for_filtering():
     html = render_item_row(item, date(2026, 12, 28))
     assert 'data-urgency="critical"' in html
     assert "why" in html and "Email" in html
+
+
+def test_search_hints_are_page_contextual():
+    from freeda_core.ihsan_personas.ui.surfaces.chrome import hint_for, top_bar
+    assert "payroll" in hint_for("/cos")
+    assert "new company" in hint_for("/p/governance/companies/new-companies")
+    assert "signed in" in hint_for("/p/governance/board-and-committees/board-portal")
+    html = top_bar(hint=hint_for("/cos"))
+    assert "Is the December payroll ready?" in html

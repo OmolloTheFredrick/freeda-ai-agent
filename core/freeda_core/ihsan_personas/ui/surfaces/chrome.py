@@ -26,10 +26,36 @@ ROUTE_FOR_FUNCTION = {"investments": "/ia", "governance": "/cos", "my-office": "
 CSS_LINK = '<link rel="stylesheet" href="/static/ihsan.css">'
 
 
-def top_bar(today_label: str = "", place: str = "Nairobi") -> str:
+
+
+# page-contextual prompts — the spec's examples are the shape: a question
+# the page you are on can answer, not a generic search box
+SEARCH_HINTS = {
+    "/": "Search or ask: When is the board meeting?",
+    "/ia": "Search or ask: Which deals have stalled?",
+    "/cos": "Search or ask: Is the December payroll ready?",
+    "/ea": "Search or ask: What meetings clash this week?",
+    "/settings": "Search or ask: When do quiet hours start?",
+    "/activity-log": "Search or ask: What was corrected this week?",
+    "/p/governance/companies/new-companies": "Search or ask: What stage is the new company at?",
+    "/p/governance/people-and-hr/payroll": "Search or ask: Is the December payroll ready?",
+    "/p/governance/board-and-committees/board-portal": "Search or ask: Who has not signed in yet?",
+    "/p/investments/projects/in-pipeline": "Search or ask: Which deals have stalled?",
+    "/p/my-office/travel-expenses/advances-expense-claims": "Search or ask: Which claims are missing receipts?",
+}
+
+
+def hint_for(current: str) -> str:
+    if current in SEARCH_HINTS:
+        return SEARCH_HINTS[current]
+    if current.startswith("/p/"):
+        return "Search or ask: anything on this page"
+    return SEARCH_HINTS["/"]
+
+def top_bar(today_label: str = "", place: str = "Nairobi", hint: str = "") -> str:
     return f'''<header class="chrome-topbar">
   <div class="brand"><span class="brand-chip">I</span><span class="brand-text">Ihsan Fund<br><small>Agent workspace</small></span></div>
-  <div class="topbar-search"><input type="search" placeholder="Search or ask: When is the board meeting?" data-search-or-ask="true"></div>
+  <div class="topbar-search"><input type="search" placeholder="{escape(hint) or 'Search or ask'}" data-search-or-ask="true"></div>
   <button class="btn-speak" data-speak="true">&#127908; Speak</button>
   <button class="btn-light" data-add-file="true">&#8682; Add a file</button>
   <button class="btn-light" data-record="true"><span class="rec-dot"></span> Record</button>
@@ -135,7 +161,7 @@ def chromify(html: str, current: str, *, counts: dict[str, int] | None = None,
 <html><head><meta charset="utf-8"><title>Ihsan</title>{CSS_LINK}
 <meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body data-page="{escape(current)}">
-{top_bar(today_label)}
+{top_bar(today_label, hint=hint_for(current))}
 <div class="chrome-body">
 {sidebar(current, counts, total)}
 <main class="chrome-content">
