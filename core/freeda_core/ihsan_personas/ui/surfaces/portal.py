@@ -73,7 +73,7 @@ def portal_chrome(member: MemberContext, content: str, *, current_tab: str = "Ho
         "<header><b style=\"margin-right:8px\">Ihsan Fund · Board portal</b>"
         + "".join(tabs)
         + "<input type=\"search\" placeholder=\"Search papers, minutes and documents\">"
-          "<a href=\"#help\">Help</a>"
+          ""
           f"<span class=\"mu\" style=\"color:#c6cdee\">{escape(member.name)} · {escape(initials)}</span>"
           "</header>"
         f"<main>{content}</main>"
@@ -88,15 +88,19 @@ def portal_chrome(member: MemberContext, content: str, *, current_tab: str = "Ho
 
 
 def render_for_you(items: list[ForYouItem]) -> str:
+    destinations = {"sign": "/portal/sign", "declare": "/portal/declare", "read": "/portal/paper",
+                    "approve": "/portal/approve", "review": "/portal/approve", "vote": "/portal/sign",
+                    "comment": "/portal/paper"}
     rows = []
     for item in items:
         item.validate()
+        href = destinations.get(item.action, "/portal")
         rows.append(
             f'<div class="row"><span class="tag">{escape(item.action)}</span>'
             f'<div class="x"><b>{escape(item.what)}</b><small>{escape(item.kind)}</small></div>'
             f'<small>{escape(item.due)}</small>'
-            f'<button class="b dk one-button" data-action="{escape(item.action)}">'
-            f'{escape(item.action).capitalize()}</button></div>')
+            f'<a class="b dk one-button" href="{href}">'
+            f'{escape(item.action).capitalize()}</a></div>')
     if not rows:
         return '<div class="card top"><h2>For you</h2><p class="mu">Nothing waiting.</p></div>'
     return ('<div class="card top"><h2>For you · ' + str(len(rows)) + "</h2>"
@@ -119,21 +123,21 @@ def render_portal_home(member: MemberContext, items: list[ForYouItem],
         progress = (f'<p class="reading-progress">You have read {member.papers_read} of '
                     f'{member.papers_total}</p>')
         if member.papers_read < member.papers_total:
-            progress += ('<a href="#next-unread" data-action="continue-reading" class="b dk">'
+            progress += ('<a href="/portal/paper" class="b dk">'
                          'Continue reading</a>')
     rail = ""
     if member.unread_messages:
         rail = (f'<div class="card top"><h2>Messages · {member.unread_messages} unread</h2>'
                 '<p class="note">Messages to you come first.</p>'
-                '<a href="#msg">All messages &#8594;</a></div>')
+                '<a href="/portal/messages">All messages &#8594;</a></div>')
     meeting = ""
     if next_meeting:
         meeting_title = escape(str(next_meeting.get("title", "Board meeting")))
         meeting_detail = escape(str(next_meeting.get("detail", "")))
         meeting = (f'<div class="card"><h2>{meeting_title}</h2>'
                    f'<p class="mu">{meeting_detail}</p>'
-                   '<a class="b dk" href="#join" data-action="join-teams">Join on Teams</a> '
-                   '<a href="#calendar" data-action="add-to-calendar">Add to calendar</a></div>')
+                   '<a class="b dk" href="/portal/day">Join on Teams</a> '
+                   '<a href="/portal/meetings">Add to calendar</a></div>')
     pack = ""
     if member.papers_total:
         pack = ('<div class="card"><h2>Board pack</h2>'

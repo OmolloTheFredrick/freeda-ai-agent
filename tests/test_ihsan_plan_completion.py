@@ -252,3 +252,50 @@ def test_shared_comments_keep_seven_years(fresh_portal):
     perform_portal_action("/portal/api/comment", {"text": "agreed", "visibility": "everyone"})
     comment = portal_records()["comments"][0]
     assert comment.visible_to("ceo") and comment.visible_to("ceo-agent")   # both, as written
+
+
+# ---- declarations and link integrity
+def test_the_declaration_flow_end_to_end(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action, render_portal_page
+    assert "data-sign-declaration" in render_portal_page("/portal/declare")
+    perform_portal_action("/portal/api/interest-add", {"detail": "[Hotel], shareholder",
+                                                       "category": "Shareholdings"})
+    result = perform_portal_action("/portal/api/declare-sign", {})
+    assert result["signed"]
+    html = render_portal_page("/portal/declare")
+    assert "submitted, visible" in html and "data-sign-declaration" not in html
+
+
+def test_a_signed_declaration_does_not_grow(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action
+    perform_portal_action("/portal/api/declare-sign", {})
+    result = perform_portal_action("/portal/api/interest-add", {"detail": "late addition"})
+    assert "new declaration" in result["refused"]
+
+
+def test_an_empty_interest_is_not_an_interest(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import perform_portal_action
+    result = perform_portal_action("/portal/api/interest-add", {"detail": "  "})
+    assert "refused" in result
+
+
+def test_no_dead_links_on_any_portal_page():
+    import re
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    valid = {"/portal", "/portal/sign", "/portal/approve", "/portal/paper", "/portal/day",
+             "/portal/messages", "/portal/members", "/portal/meetings", "/portal/documents",
+             "/portal/declare"}
+    for path in sorted(valid):
+        for match in re.finditer(r'href="([^"]*)"', render_portal_page(path)):
+            href = match.group(1)
+            if href.startswith("#"):
+                assert href == "#changes", f"{path}: dead anchor {href}"
+            elif href.startswith("/portal"):
+                assert href in valid, f"{path}: link to nowhere {href}"
+
+
+def test_for_you_rows_navigate_and_never_perform(fresh_portal):
+    from freeda_core.ihsan_personas.ui.server import render_portal_page
+    html = render_portal_page("/portal")
+    assert 'href="/portal/sign"' in html and 'href="/portal/declare"' in html
+    assert 'data-action="sign"' not in html   # a row must never post a signature

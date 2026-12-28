@@ -292,6 +292,11 @@ def portal_records() -> dict:
         from ..chair_queue import demo_queue
         _PORTAL_RECORDS["resolution"] = demo_resolution()
         _PORTAL_RECORDS["chair_queue"] = demo_queue()
+        from ..declarations import Declaration, Interest
+        declaration = Declaration(member="You", year=2027)
+        declaration.interests.append(Interest(category="Directorships",
+                                              detail="[Company], director · Livestock trading"))
+        _PORTAL_RECORDS["declaration"] = declaration
     return _PORTAL_RECORDS
 
 
@@ -312,6 +317,20 @@ def perform_portal_action(path: str, payload: dict) -> dict:
         except Exception as refusal:
             return {"refused": str(refusal)}
         return {"signed": True, "status": records["resolution"].status()}
+    if path == "/portal/api/interest-add":
+        declaration = records["declaration"]
+        try:
+            interest = declaration.add(str(payload.get("category", "Directorships")),
+                                       str(payload.get("detail", "")))
+        except Exception as refusal:
+            return {"refused": str(refusal)}
+        return {"added": interest.detail, "category": interest.category}
+    if path == "/portal/api/declare-sign":
+        try:
+            records["declaration"].sign(dt.now().date())
+        except Exception as refusal:
+            return {"refused": str(refusal)}
+        return {"signed": True, "on": str(records["declaration"].signed_on)}
     if path == "/portal/api/comment":
         from ..portal_comments import PaperComment
         text = str(payload.get("text", "")).strip()
@@ -458,6 +477,9 @@ def render_portal_page(path: str) -> str:
     if path == "/portal/meetings":
         from .surfaces.portal_screens import render_meetings
         return render_meetings(demo_member())
+    if path == "/portal/declare":
+        from .surfaces.portal_screens import render_declare
+        return render_declare(demo_member(), portal_records()["declaration"])
     from .surfaces.portal import portal_chrome
     return portal_chrome(demo_member(), "<h1>Not found</h1>", current_tab="Home")
 

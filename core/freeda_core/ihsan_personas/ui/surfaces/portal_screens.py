@@ -32,7 +32,7 @@ def render_signing(member: MemberContext, resolution: WrittenResolution,
     conflicted = (access is not None and resolution.resolution_id in access.declared_conflicts)
     viewer = next((sg for sg in resolution.signatories if sg.name == "You"), None)
     attachments = " · ".join(
-        f'<a href="#doc">{escape(label)} ({pages} page{"s" if pages != 1 else ""})</a>'
+        f'{escape(label)} ({pages} page{"s" if pages != 1 else ""})'
         for label, pages in resolution.attachments)
     signatory_rows = []
     for signer in resolution.signatories:
@@ -90,7 +90,7 @@ def render_chair_approval(member: MemberContext, item: ChairQueueItem) -> str:
     rows = "".join(
         f'<div class="row"><div class="x"><b>{escape(label)}</b><small>{escape(value)}</small></div></div>'
         for label, value in fields)
-    links = " ".join(f'<a href="#doc">{escape(a)}</a>' for a in r.attachments)
+    links = " · ".join(escape(a) for a in r.attachments)
     request_card = (
         '<div class="card"><h2>The request</h2>' + rows + f'<p>{links}</p>'
         f'<button class="b dk" data-chair-action="approve" data-request="{escape(item.request.request_id)}">Approve</button> '
@@ -170,7 +170,7 @@ def render_meeting_day(member: MemberContext, meeting: dict) -> str:
         time_, item = entry[0], entry[1]
         paper_link = entry[2] if len(entry) > 2 else ""
         notes = entry[3] if len(entry) > 3 else ""
-        link_html = f'<a href="#paper">{escape(paper_link)} &#8594;</a>' if paper_link else ""
+        link_html = f'<a href="/portal/paper">{escape(paper_link)} &#8594;</a>' if paper_link else ""
         notes_html = f'<small>Your notes: {escape(str(notes))}</small>' if notes else ""
         agenda_rows.append(
             f'<div class="row"><small>{escape(time_)}</small><div class="x"><b>{escape(item)}</b>'
@@ -269,3 +269,41 @@ def render_meetings(member: MemberContext) -> str:
                '<p><a href="/portal/day">The meeting day</a> — venue, pick-up, prayer space, '
                'agenda and logistics.</p></div>')
     return portal_chrome(member, content, current_tab="Meetings")
+
+
+def render_declare(member: MemberContext, declaration) -> str:
+    """The annual declaration: the four categories, what the member has
+    declared, Sign and submit — and the automatic-exclusion rule stated
+    where the member signs, because it is the point of the whole exercise."""
+    rows = []
+    for category in ("Directorships", "Shareholdings", "Family and close ties",
+                     "Gifts and hospitality"):
+        declared = [i.detail for i in declaration.interests if i.category == category]
+        detail = "; ".join(declared) if declared else "None"
+        rows.append(f'<div class="row"><div class="x"><b>{escape(category)}</b>'
+                    f'<small>{escape(detail)}</small></div></div>')
+    if declaration.signed:
+        controls = (f'<p><span class="p ok">Signed</span> submitted, visible to the board, '
+                    'the CEO and the Chief of Staff function.</p>')
+    else:
+        controls = ('<input type="text" data-interest-detail placeholder="Add an interest — '
+                    'the detail, in your words" style="width:100%;margin-bottom:8px">'
+                    '<button class="b" data-add-interest>+ Add an interest</button> '
+                    '<button class="b dk" data-sign-declaration>Sign and submit</button>')
+    exclusions = ""
+    if declaration.exclusions:
+        exclusions = ('<p class="note">You are currently out of: '
+                      + ", ".join(escape(x) for x in declaration.exclusions) + '.</p>')
+    content = (
+        '<span class="mu">For you · Declare · due January 15</span>'
+        f'<h1>Declaration of interest, {declaration.year}</h1>'
+        '<p class="mu">Once a year, and again whenever something changes. Every board member, '
+        'the CEO and the Chief of Staff function can see the declarations, so everyone is aware.</p>'
+        '<div class="card"><h2>Your interests</h2>'
+        '<p class="note">List anything that could affect, or look as if it affects, your '
+        'judgement on Ihsan&#8217;s work.</p>'
+        + "".join(rows) + controls
+        + '<p class="note">If an interest touches a deal, you are left out of discussions on '
+          'that deal automatically, and the deal is flagged before any meeting.</p></div>'
+        + exclusions)
+    return portal_chrome(member, content, current_tab="Home")

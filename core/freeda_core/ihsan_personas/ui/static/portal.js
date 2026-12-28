@@ -75,3 +75,24 @@ document.addEventListener('click', async (event) => {
     : `Saved — visible to ${picked ? picked.closest('label').textContent.trim().split(/\\s{2,}/)[0] : 'only you'}; ${result.deletion}.`;
   if (!result.refused) card.querySelector('[data-comment-text]').value = '';
 });
+
+// the declaration: adding and signing are posts into the declarations kernel
+document.addEventListener('click', async (event) => {
+  const add = event.target.closest('[data-add-interest]');
+  if (add) {
+    const input = document.querySelector('[data-interest-detail]');
+    const result = await portalPost('/portal/api/interest-add',
+      {detail: input.value, category: 'Directorships'});
+    if (!result.refused) window.location.reload();
+    return;
+  }
+  const signDecl = event.target.closest('[data-sign-declaration]');
+  if (signDecl) {
+    const result = await portalPost('/portal/api/declare-sign', {});
+    if (result.refused) {
+      signDecl.insertAdjacentText('afterend', ' ' + result.refused);
+      return;
+    }
+    window.location.reload();
+  }
+});
